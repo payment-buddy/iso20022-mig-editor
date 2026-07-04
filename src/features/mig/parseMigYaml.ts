@@ -8,45 +8,50 @@ export type ParseResult = {
 }
 
 /**
- * Parse MIG YAML text into validated MIGs. Accepts a single MIG, a
- * multi-document stream (`---`-separated, the bulk/backup form), or the legacy
- * single-document YAML array. Each entry is checked with `validateMigImport`
- * (Zod): valid MIGs are returned, malformed ones are skipped and reported as
- * readable error lines for the caller to surface. An empty file yields no MIGs,
- * no errors.
+ * Parse MIG YAML text into validated MIGs. The file is a multi-document YAML
+ * stream — one MIG per `---` document; a single-MIG file is just a one-document
+ * stream. Each document is checked with `validateMigImport` (Zod): valid MIGs
+ * are returned, malformed ones are skipped and reported as readable error lines
+ * for the caller to surface. A document with a YAML syntax error is reported
+ * without discarding the other documents. An empty file yields no MIGs, no
+ * errors.
+ *
+ * A document holding a YAML array of MIGs (the pre-v1-rebuild backup form) is
+ * still accepted transitionally; stream export replaces it.
  */
 export function parseMigYaml(text: string): ParseResult {
-  let docs
-  try {
-    docs = parseAllDocuments(text)
-  } catch {
-    return { migs: [], errors: ["The file isn't valid YAML."] }
-  }
-  if (docs.some((doc) => doc.errors.length > 0)) {
-    return { migs: [], errors: ["The file isn't valid YAML."] }
-  }
+  const docs = parseAllDocuments(text)
+  const entries: { value: unknown; prefix: string }[] = []
+  const errors: string[] = []
 
-  // One MIG per document; a legacy backup is a single document holding a YAML
-  // array of MIGs, so flatten arrays. Empty documents are ignored.
-  const items: unknown[] = []
-  for (const doc of docs) {
-    const value = doc.toJS()
-    if (value == null) continue
-    if (Array.isArray(value)) items.push(...value)
-    else items.push(value)
-  }
-  if (items.length === 0) return { migs: [], errors: [] }
+  docs.forEach((doc, i) => {
+    const docPrefix = docs.length > 1 ? `Document ${i + 1} — ` : ""
+    if (doc.errors.length > 0) {
+      errors.push(docPrefix + "The document isn't valid YAML.")
+      return
+    }
+    const value = doc.toJS() as unknown
+    if (value == null) return // empty document — nothing to import
+    if (Array.isArray(value)) {
+      // Legacy array form: each entry is one MIG.
+      value.forEach((item, j) => {
+        const prefix =
+          docPrefix || (value.length > 1 ? `Entry ${j + 1} — ` : "")
+        entries.push({ value: item, prefix })
+      })
+      return
+    }
+    entries.push({ value, prefix: docPrefix })
+  })
 
   const migs: MessageImplementationGuide[] = []
-  const errors: string[] = []
-  items.forEach((item, i) => {
-    const result = validateMigImport(item)
+  for (const { value, prefix } of entries) {
+    const result = validateMigImport(value)
     if (result.ok) {
       migs.push(result.mig)
     } else {
-      const prefix = items.length > 1 ? `Entry ${i + 1} — ` : ""
       for (const message of result.errors) errors.push(prefix + message)
     }
-  })
+  }
   return { migs, errors }
 }

@@ -18,17 +18,47 @@ describe("parseMigYaml", () => {
     expect(migs[0]).toMatchObject({ name: "EPC", version: "1.0" })
   })
 
-  it("parses a multi-document stream of MIGs", () => {
+  it("parses an array of MIGs", () => {
+    const { migs } = parseMigYaml(item("A", "1") + item("B", "1"))
+    expect(migs.map((m) => m.name)).toEqual(["A", "B"])
+  })
+
+  it("parses a multi-document stream", () => {
     const { migs, errors } = parseMigYaml(
-      yaml("A", "1") + "---\n" + yaml("B", "1")
+      "---\n" + yaml("A", "1") + "---\n" + yaml("B", "1")
     )
     expect(errors).toEqual([])
     expect(migs.map((m) => m.name)).toEqual(["A", "B"])
   })
 
-  it("still parses the legacy single-document array of MIGs", () => {
-    const { migs } = parseMigYaml(item("A", "1") + item("B", "1"))
-    expect(migs.map((m) => m.name)).toEqual(["A", "B"])
+  it("parses a single document with a leading --- marker", () => {
+    const { migs, errors } = parseMigYaml("---\n" + yaml("EPC", "1.0"))
+    expect(errors).toEqual([])
+    expect(migs).toHaveLength(1)
+  })
+
+  it("skips empty documents in a stream", () => {
+    const { migs, errors } = parseMigYaml("---\n---\n" + yaml("B", "1"))
+    expect(errors).toEqual([])
+    expect(migs.map((m) => m.name)).toEqual(["B"])
+  })
+
+  it("keeps valid documents when one has a YAML syntax error", () => {
+    const { migs, errors } = parseMigYaml(
+      "---\nname: [unterminated\n---\n" + yaml("B", "1")
+    )
+    expect(migs.map((m) => m.name)).toEqual(["B"])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatch(/^Document 1 — /)
+  })
+
+  it("keeps valid documents and reports the invalid ones by document", () => {
+    // Second document has no messageIdentifier.
+    const { migs, errors } = parseMigYaml(
+      "---\n" + yaml("Good", "1") + "---\nname: Bad\nversion: '1'\n"
+    )
+    expect(migs.map((m) => m.name)).toEqual(["Good"])
+    expect(errors[0]).toMatch(/^Document 2 — /)
   })
 
   it("yields nothing (no error) for empty content", () => {
