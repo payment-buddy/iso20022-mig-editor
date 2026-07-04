@@ -25,3 +25,6 @@ tools/errata/out/
 *.njsproj
 *.sln
 *.sw?
+
+# Local working folder with downloaded repositories/rulebooks (not project data)
+eRepository/
