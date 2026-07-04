@@ -142,8 +142,8 @@ export interface ElementOverride {
   minLength?: number | null
   maxLength?: number | null
   pattern?: string | null
-  allowedValues?: string[]
-  examples?: string[]
+  allowedValues?: string[] | null
+  examples?: string[] | null
   annotations?: Record<string, string>
   /** MIG-added constraints, keyed by constraint name (the name is the key). */
   additionalConstraints?: Record<string, AdditionalConstraint>

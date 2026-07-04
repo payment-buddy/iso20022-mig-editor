@@ -5,6 +5,11 @@
 
 import { looseningWarning, patternWarning } from "./fieldValidation"
 import { elementAtPath } from "@/core/erepository/elementPath"
+import {
+  fieldBaseline,
+  NUMERIC_FIELD_SPECS,
+  type NumericFieldKey,
+} from "@/core/model/fields"
 import type {
   ElementOverride,
   ElementOverrides,
@@ -37,151 +42,55 @@ function elementDiagnostics(
   own: ElementOverride
 ): { field: string; message: string; kind: DiagnosticKind }[] {
   const out: { field: string; message: string; kind: DiagnosticKind }[] = []
-  const inh = (f: keyof ElementOverride) =>
-    inherited !== undefined && f in inherited
   const ownHas = (f: keyof ElementOverride) => f in own
   const add = (field: string, message: string | null, kind: DiagnosticKind) => {
     if (message) out.push({ field, message, kind })
   }
   // Effective value (own → inherited → ISO) and the baseline it loosens against.
-  const numAt = (f: keyof ElementOverride, iso: number | null) => {
-    const baseline = inh(f) ? (inherited![f] as number | null) : iso
-    const effective = ownHas(f) ? (own[f] as number | null) : baseline
+  const numAt = (f: NumericFieldKey) => {
+    const baseline = fieldBaseline(f, element, inherited) as number | null
+    const effective = ownHas(f) ? ((own[f] ?? null) as number | null) : baseline
     return { baseline, effective }
   }
+  const values = new Map(NUMERIC_FIELD_SPECS.map((s) => [s.key, numAt(s.key)]))
 
-  const minOccurs = numAt("minOccurs", element.minOccurs)
-  const maxOccurs = numAt("maxOccurs", element.maxOccurs)
-  const minLength = numAt("minLength", element.minLength ?? element.length)
-  const maxLength = numAt("maxLength", element.maxLength ?? element.length)
-  const minInclusive = numAt("minInclusive", element.minInclusive)
-  const maxInclusive = numAt("maxInclusive", element.maxInclusive)
-  const totalDigits = numAt("totalDigits", element.totalDigits)
-  const fractionDigits = numAt("fractionDigits", element.fractionDigits)
-
-  // Min facets loosen when lowered below the baseline.
-  if (ownHas("minOccurs"))
-    add(
-      "Min occurs",
-      looseningWarning(
-        "min occurs",
-        minOccurs.baseline,
-        minOccurs.effective,
-        "min"
-      ),
-      "loosening"
-    )
-  if (ownHas("minLength"))
-    add(
-      "Min length",
-      looseningWarning(
-        "min length",
-        minLength.baseline,
-        minLength.effective,
-        "min"
-      ),
-      "loosening"
-    )
-  if (ownHas("minInclusive"))
-    add(
-      "Min inclusive",
-      looseningWarning(
-        "min inclusive",
-        minInclusive.baseline,
-        minInclusive.effective,
-        "min"
-      ),
-      "loosening"
-    )
-
-  // Max facets: an empty range (max below min) when this MIG touches either side,
-  // otherwise loosening when the max is raised.
-  type Num = { baseline: number | null; effective: number | null }
-  const maxPair = (
-    maxField: keyof ElementOverride,
-    minField: keyof ElementOverride,
-    label: string,
-    rangeLabel: string,
-    max: Num,
-    min: Num
-  ) => {
-    if (
-      (ownHas(maxField) || ownHas(minField)) &&
-      max.effective !== null &&
-      min.effective !== null &&
-      max.effective < min.effective
-    ) {
-      add(
-        label,
-        `${rangeLabel}: max ${max.effective} is below min ${min.effective}.`,
-        "consistency"
-      )
-      return
+  // One pass over the numeric facets, in registry order. A `min` facet loosens
+  // when lowered below its baseline. A `max` facet first checks for an empty
+  // range against its min partner when this MIG touches either side —
+  // `maxOccurs: 0` only consistently excludes when min is 0 too, so an
+  // exclusion that still requires the element is flagged like the others —
+  // otherwise it loosens when raised (for digits: when allowing more digits).
+  for (const spec of NUMERIC_FIELD_SPECS) {
+    const { key, label, tightenDir, range } = spec
+    const v = values.get(key)!
+    if (range) {
+      const min = values.get(range.minKey)!
+      if (
+        (ownHas(key) || ownHas(range.minKey)) &&
+        v.effective !== null &&
+        min.effective !== null &&
+        v.effective < min.effective
+      ) {
+        add(
+          label,
+          `${range.label}: max ${v.effective} is below min ${min.effective}.`,
+          "consistency"
+        )
+        continue
+      }
     }
-    if (ownHas(maxField))
+    if (ownHas(key))
       add(
         label,
         looseningWarning(
           label.toLowerCase(),
-          max.baseline,
-          max.effective,
-          "max"
+          v.baseline,
+          v.effective,
+          tightenDir
         ),
         "loosening"
       )
   }
-
-  // occurs included: `maxOccurs: 0` only consistently excludes when min is 0 too;
-  // any max below min (e.g. an exclusion that still requires the element) is an
-  // empty range and flagged like the others.
-  maxPair(
-    "maxOccurs",
-    "minOccurs",
-    "Max occurs",
-    "Occurs",
-    maxOccurs,
-    minOccurs
-  )
-  maxPair(
-    "maxLength",
-    "minLength",
-    "Max length",
-    "Length",
-    maxLength,
-    minLength
-  )
-  maxPair(
-    "maxInclusive",
-    "minInclusive",
-    "Max inclusive",
-    "Inclusive",
-    maxInclusive,
-    minInclusive
-  )
-
-  // Digit facets loosen when raised (allow more digits).
-  if (ownHas("totalDigits"))
-    add(
-      "Total digits",
-      looseningWarning(
-        "total digits",
-        totalDigits.baseline,
-        totalDigits.effective,
-        "max"
-      ),
-      "loosening"
-    )
-  if (ownHas("fractionDigits"))
-    add(
-      "Fraction digits",
-      looseningWarning(
-        "fraction digits",
-        fractionDigits.baseline,
-        fractionDigits.effective,
-        "max"
-      ),
-      "loosening"
-    )
 
   if (ownHas("pattern"))
     add("Pattern", patternWarning(own.pattern ?? null), "consistency")

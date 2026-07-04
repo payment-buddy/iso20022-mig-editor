@@ -4,6 +4,7 @@
 // compile error. Unknown keys (e.g. the exported `formatVersion`) are stripped.
 
 import { z } from "zod"
+import type { CompositeKey, FieldKey } from "@/core/model/fields"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 const additionalConstraint = z.object({
@@ -31,12 +32,26 @@ const elementOverride = z.object({
   minLength: z.number().nullable().optional(),
   maxLength: z.number().nullable().optional(),
   pattern: z.string().nullable().optional(),
-  allowedValues: z.array(z.string()).optional(),
-  examples: z.array(z.string()).optional(),
+  // Lists are tri-state too: `null` removes the restriction (MIG_FORMAT §5).
+  allowedValues: z.array(z.string()).nullable().optional(),
+  examples: z.array(z.string()).nullable().optional(),
   annotations: z.record(z.string(), z.string()).optional(),
   additionalConstraints: z.record(z.string(), additionalConstraint).optional(),
   constraintOverrides: z.record(z.string(), constraintOverride).optional(),
 })
+
+// Drift guard against the field registry: every registry field and composite
+// key must appear in the zod shape above, and nothing else may. Combined with
+// the registry's own exhaustiveness check against `ElementOverride`, adding or
+// renaming an override field without updating this schema is a compile error.
+type ZodOverrideKeys = keyof z.infer<typeof elementOverride>
+const _zodDrift: [
+  Exclude<FieldKey | CompositeKey, ZodOverrideKeys>,
+  Exclude<ZodOverrideKeys, FieldKey | CompositeKey>,
+] extends [never, never]
+  ? true
+  : never = true
+void _zodDrift
 
 export const migSchema = z.object({
   name: z.string(),

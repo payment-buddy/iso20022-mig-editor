@@ -9,6 +9,7 @@
 import { getMigKey } from "./migKey"
 import { resolveConstraints } from "./constraints"
 import { rootPath } from "@/core/erepository/elementPath"
+import { NUMERIC_FIELD_SPECS, type NumericFieldKey } from "@/core/model/fields"
 import type { EffectiveMig } from "./effectiveMig"
 import type {
   Constraint,
@@ -71,35 +72,6 @@ export type MigDiff = {
   missingParent?: string
 }
 
-type NumericKey =
-  | "minOccurs"
-  | "maxOccurs"
-  | "minInclusive"
-  | "maxInclusive"
-  | "totalDigits"
-  | "fractionDigits"
-  | "minLength"
-  | "maxLength"
-
-// Each numeric facet and the direction that *tightens* it.
-const NUMERIC_FIELDS: { key: NumericKey; label: string; dir: "min" | "max" }[] =
-  [
-    { key: "minOccurs", label: "Min occurs", dir: "min" },
-    { key: "maxOccurs", label: "Max occurs", dir: "max" },
-    { key: "minInclusive", label: "Min inclusive", dir: "min" },
-    { key: "maxInclusive", label: "Max inclusive", dir: "max" },
-    { key: "totalDigits", label: "Total digits", dir: "max" },
-    { key: "fractionDigits", label: "Fraction digits", dir: "max" },
-    { key: "minLength", label: "Min length", dir: "min" },
-    { key: "maxLength", label: "Max length", dir: "max" },
-  ]
-
-function numericBaseline(el: MessageElement, key: NumericKey): number | null {
-  if (key === "minLength") return el.minLength ?? el.length
-  if (key === "maxLength") return el.maxLength ?? el.length
-  return el[key]
-}
-
 function classifyNumeric(
   baseline: number | null,
   value: number | null,
@@ -112,7 +84,7 @@ function classifyNumeric(
   return value < baseline ? "tightened" : "loosened"
 }
 
-const fmtNum = (key: NumericKey, v: number | null) =>
+const fmtNum = (key: NumericFieldKey, v: number | null) =>
   v === null ? (key === "maxOccurs" ? "unbounded" : "none") : String(v)
 
 const sameSet = (a: string[], b: string[]) => {
@@ -199,13 +171,14 @@ function diffElement(
     if (kind) changes.push({ label, kind, baseline, value })
   }
 
-  for (const { key, label, dir } of NUMERIC_FIELDS) {
+  for (const spec of NUMERIC_FIELD_SPECS) {
+    const { key, label } = spec
     if (!(key in ov)) continue
-    const baseline = numericBaseline(el, key)
+    const baseline = spec.isoBaseline(el) as number | null
     const value = ov[key] ?? null
     push(
       label,
-      classifyNumeric(baseline, value, dir),
+      classifyNumeric(baseline, value, spec.tightenDir),
       fmtNum(key, baseline),
       fmtNum(key, value)
     )
@@ -284,7 +257,7 @@ function diffElement(
 function diffOrphan(path: string, ov: ElementOverride): ElementDiff {
   const name = path.slice(path.lastIndexOf("/") + 1)
   const changes: FieldChange[] = []
-  for (const { key, label } of NUMERIC_FIELDS) {
+  for (const { key, label } of NUMERIC_FIELD_SPECS) {
     if (key in ov)
       changes.push({
         label,

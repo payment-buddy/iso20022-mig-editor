@@ -27,6 +27,7 @@ import { effectiveMig } from "./effectiveMig"
 import { resolveConstraints } from "./constraints"
 import { rootPath } from "@/core/erepository/elementPath"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
+import { TYPE_FACET_KEYS } from "@/core/model/fields"
 import {
   writeXlsx,
   writeXlsxWorkbook,
@@ -89,18 +90,6 @@ export const fillForKind = (kind: RowKind): string | null => FILL_FOR_KIND[kind]
 
 export const fontColorForKind = (kind: RowKind): string | null =>
   FONT_COLOR_FOR_KIND[kind]
-
-// Override keys that describe the data type (vs. occurs / definition / examples).
-const TYPE_FACET_KEYS: (keyof ElementOverride)[] = [
-  "minInclusive",
-  "maxInclusive",
-  "totalDigits",
-  "fractionDigits",
-  "minLength",
-  "maxLength",
-  "pattern",
-  "allowedValues",
-]
 
 // Common (element) columns. The "Annotations" column holds the element's own
 // annotations as multiline `key: value`; it is appended only when the MIG

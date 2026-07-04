@@ -11,39 +11,16 @@ import {
   patternWarning,
   rangeWarning,
 } from "@/core/mig/fieldValidation"
+import {
+  arraysEqual,
+  FIELDS,
+  fieldBaseline,
+  type NumericFieldKey,
+} from "@/core/model/fields"
 import { EditableList } from "@/components/ui/editable-list"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailPanel, Field } from "@/features/repository/ElementTree"
 import { ProvenanceDot } from "./ProvenanceDot"
-
-/** Base types that carry a length facet. */
-const LENGTH_BASE_TYPES = new Set([
-  "Text",
-  "CodeSet",
-  "IdentifierSet",
-  "Binary",
-])
-
-/** Base types that carry an inclusive-range facet (values may be decimals). */
-const INCLUSIVE_BASE_TYPES = new Set(["Year", "Amount", "Quantity", "Rate"])
-
-/** Base types that carry total/fraction-digits facets. */
-const DIGITS_BASE_TYPES = new Set(["Amount", "Quantity", "Rate"])
-
-/** Base types that carry a pattern (regex) facet. */
-const PATTERN_BASE_TYPES = new Set([
-  "Text",
-  "CodeSet",
-  "IdentifierSet",
-  "DateTime",
-  "Quantity",
-])
-
-/** Base types that carry an enumerated allowed-values facet. */
-const ALLOWED_VALUES_BASE_TYPES = new Set(["Text", "CodeSet"])
-
-const arraysEqual = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((v, i) => v === b[i])
 
 /**
  * Element detail/edit panel for the MIG Editor. Read-only
@@ -91,21 +68,11 @@ export function MigElementDetail({
   // A field shown without its own override but set by a parent reads "inherited".
   const inheritedHere = (field: keyof ElementOverride) =>
     !has(field) && inh(field)
-  // Baseline number = the parent's value if it sets one, else the ISO standard.
-  // NOTE: these per-field baseline rules are mirrored by `core/mig/baseline.ts`
-  // (`fieldBaseline`), which `normalizeMig` uses to slim imported MIGs the same
-  // way these `commit*` handlers slim edits. Keep the two in sync.
-  const numBaseline = (
-    field: keyof ElementOverride,
-    iso: number | null
-  ): number | null => {
-    const v = inherited?.[field]
-    return inh(field) && (typeof v === "number" || v === null) ? v : iso
-  }
-  // Per-field state for a numeric facet: baseline (inherited-or-ISO), own-override
-  // and inherited flags, and the effective value in force.
-  const numField = (field: keyof ElementOverride, iso: number | null) => {
-    const baseline = numBaseline(field, iso)
+  // Per-field state for a numeric facet: baseline (inherited-or-ISO, from the
+  // field registry — the same rule `normalizeMig` slims imports with), own-
+  // override and inherited flags, and the effective value in force.
+  const numField = (field: NumericFieldKey) => {
+    const baseline = fieldBaseline(field, element, inherited) as number | null
     const overridden = has(field)
     const raw = override?.[field]
     return {
@@ -118,25 +85,23 @@ export function MigElementDetail({
 
   // Definition (text). Inherited-or-ISO baseline.
   const defOverridden = has("definition")
-  const defBaseline = inh("definition")
-    ? (inherited?.definition ?? "")
-    : element.definition
+  const defBaseline = fieldBaseline("definition", element, inherited) as string
   const defEffective = defOverridden
     ? (override?.definition ?? "")
     : defBaseline
   const commitDefinition = (text: string) =>
     text === defBaseline ? onClear("definition") : onSet("definition", text)
 
-  // Numeric facets (occurs / length / inclusive / digits). An exact `length`
-  // acts as the ISO baseline for both min and max length.
-  const minOccurs = numField("minOccurs", element.minOccurs)
-  const maxOccurs = numField("maxOccurs", element.maxOccurs)
-  const minLength = numField("minLength", element.minLength ?? element.length)
-  const maxLength = numField("maxLength", element.maxLength ?? element.length)
-  const minInclusive = numField("minInclusive", element.minInclusive)
-  const maxInclusive = numField("maxInclusive", element.maxInclusive)
-  const totalDigits = numField("totalDigits", element.totalDigits)
-  const fractionDigits = numField("fractionDigits", element.fractionDigits)
+  // Numeric facets (occurs / length / inclusive / digits). The registry folds
+  // an exact `length` into the min/max-length baselines.
+  const minOccurs = numField("minOccurs")
+  const maxOccurs = numField("maxOccurs")
+  const minLength = numField("minLength")
+  const maxLength = numField("maxLength")
+  const minInclusive = numField("minInclusive")
+  const maxInclusive = numField("maxInclusive")
+  const totalDigits = numField("totalDigits")
+  const fractionDigits = numField("fractionDigits")
 
   // Loosening / range warnings (advisory).
   const minOccursWarn = looseningWarning(
@@ -200,20 +165,17 @@ export function MigElementDetail({
     "max"
   )
 
-  const showLength =
-    element.baseType !== null && LENGTH_BASE_TYPES.has(element.baseType)
-  const showInclusive =
-    element.baseType !== null && INCLUSIVE_BASE_TYPES.has(element.baseType)
-  const showDigits =
-    element.baseType !== null && DIGITS_BASE_TYPES.has(element.baseType)
-  const showPattern =
-    element.baseType !== null && PATTERN_BASE_TYPES.has(element.baseType)
+  // Base-type applicability comes from the field registry.
+  const showLength = FIELDS.minLength.appliesTo(element)
+  const showInclusive = FIELDS.minInclusive.appliesTo(element)
+  const showDigits = FIELDS.totalDigits.appliesTo(element)
+  const showPattern = FIELDS.pattern.appliesTo(element)
 
   // Pattern (regex text). Empty means "no pattern" (null = remove the constraint).
   const patternOverridden = has("pattern")
-  const basePattern = inh("pattern")
-    ? (inherited?.pattern ?? null)
-    : element.pattern
+  const basePattern = fieldBaseline("pattern", element, inherited) as
+    | string
+    | null
   const patternEffective = patternOverridden
     ? (override?.pattern ?? "")
     : (basePattern ?? "")
@@ -225,11 +187,10 @@ export function MigElementDetail({
   }
 
   // Allowed values (enumerated). Baseline is the inherited list, else the ISO code set.
-  const showAllowedValues =
-    element.baseType !== null && ALLOWED_VALUES_BASE_TYPES.has(element.baseType)
-  const baseAllowedValues = inh("allowedValues")
-    ? (inherited?.allowedValues ?? [])
-    : element.codes.map((c) => c.codeName)
+  const showAllowedValues = FIELDS.allowedValues.appliesTo(element)
+  const baseAllowedValues =
+    (fieldBaseline("allowedValues", element, inherited) as string[] | null) ??
+    []
   const allowedOverridden = has("allowedValues")
   const effectiveAllowed = allowedOverridden
     ? (override?.allowedValues ?? [])
@@ -242,10 +203,9 @@ export function MigElementDetail({
   }
 
   // Examples (simple types only).
-  const showExamples = element.baseType !== null
-  const baseExamples = inh("examples")
-    ? (inherited?.examples ?? [])
-    : element.examples
+  const showExamples = FIELDS.examples.appliesTo(element)
+  const baseExamples =
+    (fieldBaseline("examples", element, inherited) as string[] | null) ?? []
   const examplesOverridden = has("examples")
   const effectiveExamples = examplesOverridden
     ? (override?.examples ?? [])

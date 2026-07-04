@@ -11,6 +11,7 @@
 // in a FieldChange) reads as "inherits", a stored `null` renders as "cleared".
 
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
+import { FIELD_SPECS, type FieldKey } from "@/core/model/fields"
 import type {
   Constraint,
   ElementOverride,
@@ -70,19 +71,10 @@ type MigInput = Pick<
   "name" | "version" | "messageIdentifier" | "elementOverrides"
 >
 
-// Scalar override fields and their display labels, in serialization order.
-const SCALAR_FIELDS: { key: keyof ElementOverride; label: string }[] = [
-  { key: "definition", label: "Definition" },
-  { key: "minOccurs", label: "Min occurs" },
-  { key: "maxOccurs", label: "Max occurs" },
-  { key: "minInclusive", label: "Min inclusive" },
-  { key: "maxInclusive", label: "Max inclusive" },
-  { key: "totalDigits", label: "Total digits" },
-  { key: "fractionDigits", label: "Fraction digits" },
-  { key: "minLength", label: "Min length" },
-  { key: "maxLength", label: "Max length" },
-  { key: "pattern", label: "Pattern" },
-]
+// Scalar fields (labels + serialization order) come from the field registry.
+const SCALAR_FIELDS = FIELD_SPECS.filter((s) => s.kind !== "stringList")
+// List fields ordered per the registry, labels included.
+const LIST_FIELDS = FIELD_SPECS.filter((s) => s.kind === "stringList")
 
 const sameSet = (a: string[], b: string[]) => {
   const sb = new Set(b)
@@ -101,10 +93,7 @@ const summarize = (xs: string[]) =>
       : xs.join(", ")
 
 /** Render a declared scalar value for display. `null` (a cleared constraint) is explicit. */
-function renderScalar(
-  key: keyof ElementOverride,
-  v: number | string | null
-): string {
+function renderScalar(key: FieldKey, v: number | string | null): string {
   if (v === null) return "cleared"
   if (key === "definition") return v === "" ? "(empty)" : String(v)
   return String(v)
@@ -177,23 +166,25 @@ function diffOverride(
     )
   }
 
-  for (const [key, label] of [
-    ["allowedValues", "Allowed values"],
-    ["examples", "Examples"],
-  ] as const) {
+  for (const { key, label } of LIST_FIELDS) {
     const inA = key in ovA
     const inB = key in ovB
-    const valA = ovA[key] ?? []
-    const valB = ovB[key] ?? []
-    if (inA && inB && sameSet(valA, valB)) continue
+    // A stored `null` removes the list restriction — kept distinct from a list.
+    const valA = (ovA[key] ?? null) as string[] | null
+    const valB = (ovB[key] ?? null) as string[] | null
+    const same =
+      valA === null || valB === null ? valA === valB : sameSet(valA, valB)
+    if (inA && inB && same) continue
+    const render = (v: string[] | null) =>
+      v === null ? "cleared" : summarize(v)
     push(
       pair(
         label,
         { type: "field", field: key },
         inA,
         inB,
-        inA ? summarize(valA) : null,
-        inB ? summarize(valB) : null
+        inA ? render(valA) : null,
+        inB ? render(valB) : null
       )
     )
   }

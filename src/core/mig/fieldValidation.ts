@@ -1,3 +1,4 @@
+import { fieldValue } from "@/core/model/fields"
 import type { ElementOverride, MessageElement } from "@/core/types/types"
 
 /**
@@ -32,23 +33,17 @@ export function createValueValidator(
   element: MessageElement,
   override: ElementOverride | undefined
 ): (value: string) => string | null {
-  const has = (field: keyof ElementOverride) =>
-    override !== undefined && field in override
-
-  // An exact `length` acts as both min and max when the dedicated facets are unset.
-  const minLength = has("minLength")
-    ? override!.minLength
-    : (element.minLength ?? element.length)
-  const maxLength = has("maxLength")
-    ? override!.maxLength
-    : (element.maxLength ?? element.length)
-  const pattern = has("pattern") ? override!.pattern : element.pattern
-  const totalDigits = has("totalDigits")
-    ? override!.totalDigits
-    : element.totalDigits
-  const fractionDigits = has("fractionDigits")
-    ? override!.fractionDigits
-    : element.fractionDigits
+  // Effective facets via the registry: the override when it sets the key
+  // (tri-state `null` removes the constraint), else the ISO baseline — which
+  // already folds an exact `length` into min/max when those are unset.
+  const num = (
+    f: "minLength" | "maxLength" | "totalDigits" | "fractionDigits"
+  ) => fieldValue(f, element, override) as number | null
+  const minLength = num("minLength")
+  const maxLength = num("maxLength")
+  const pattern = fieldValue("pattern", element, override) as string | null
+  const totalDigits = num("totalDigits")
+  const fractionDigits = num("fractionDigits")
 
   return (value: string): string | null => {
     if (minLength != null && value.length < minLength)

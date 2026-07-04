@@ -1,47 +1,34 @@
-// Canonical serialization order for MIG YAML export.
-// Used by the export normalization; the data model itself lives in
-// src/core/types/types.ts.
+// Canonical serialization order for MIG YAML export. The element-override
+// field order is derived from the field registry (`core/model/fields.ts`) —
+// the single source of truth — with the composite maps appended; the other
+// orders cover keys that have no registry (MIG metadata, constraint entries).
 
-export const MIG_PROPERTY_ORDER = [
-  "name",
-  "version",
-  "messageIdentifier",
-  "parentMIG",
-  "description",
-  "elementAnnotationNames",
-  "constraintAnnotationNames",
-  "elementOverrides",
-] as const
+import { FIELD_KEYS } from "@/core/model/fields"
+import type {
+  AdditionalConstraint,
+  ConstraintOverride,
+  ElementOverride,
+  MessageImplementationGuide,
+} from "@/core/types/types"
 
-export const ELEMENT_OVERRIDE_PROPERTY_ORDER = [
-  "definition",
-  "minOccurs",
-  "maxOccurs",
-  "minInclusive",
-  "maxInclusive",
-  "totalDigits",
-  "fractionDigits",
-  "minLength",
-  "maxLength",
-  "pattern",
-  "allowedValues",
-  "examples",
-  "annotations",
-  "additionalConstraints",
-  "constraintOverrides",
-] as const
+export const MIG_PROPERTY_ORDER: readonly (keyof MessageImplementationGuide)[] =
+  [
+    "name",
+    "version",
+    "messageIdentifier",
+    "parentMIG",
+    "description",
+    "elementAnnotationNames",
+    "constraintAnnotationNames",
+    "elementOverrides",
+  ]
+
+export const ELEMENT_OVERRIDE_PROPERTY_ORDER: readonly (keyof ElementOverride)[] =
+  [...FIELD_KEYS, "annotations", "additionalConstraints", "constraintOverrides"]
 
 // Field order within each `additionalConstraints` entry (the name is the map key).
-export const ADDITIONAL_CONSTRAINT_PROPERTY_ORDER = [
-  "definition",
-  "expression",
-  "enabled",
-  "annotations",
-] as const
+export const ADDITIONAL_CONSTRAINT_PROPERTY_ORDER: readonly (keyof AdditionalConstraint)[] =
+  ["definition", "expression", "enabled", "annotations"]
 
-export const CONSTRAINT_OVERRIDE_PROPERTY_ORDER = [
-  "definition",
-  "expression",
-  "disabled",
-  "annotations",
-] as const
+export const CONSTRAINT_OVERRIDE_PROPERTY_ORDER: readonly (keyof ConstraintOverride)[] =
+  ["definition", "expression", "disabled", "annotations"]

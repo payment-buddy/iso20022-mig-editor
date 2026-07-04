@@ -9,7 +9,13 @@ import type {
   MessageElement,
   MessageImplementationGuide,
 } from "@/core/types/types"
-import { arraysEqual, fieldBaseline, NUMERIC_FACETS } from "./baseline"
+import {
+  arraysEqual,
+  FIELD_KEYS,
+  FIELDS,
+  fieldBaseline,
+  type FieldKey,
+} from "@/core/model/fields"
 import { effectiveMig } from "./effectiveMig"
 import { getMigKey } from "./migKey"
 
@@ -21,19 +27,10 @@ import { getMigKey } from "./migKey"
 // then leak into storage, revisions, diffs, and exports. Run this at the import
 // boundary to make imported MIGs as slim as hand-edited ones.
 
-/** Scalar/list facets that carry a single inherited-or-ISO baseline. */
-const SCALAR_OR_LIST_FIELDS: (keyof ElementOverride)[] = [
-  "definition",
-  "pattern",
-  "allowedValues",
-  "examples",
-  ...NUMERIC_FACETS,
-]
-
 /** Whether a scalar/list override field equals its baseline (so it can be dropped). */
 function isBaselineNoOp(
-  field: keyof ElementOverride,
-  value: ElementOverride[keyof ElementOverride],
+  field: FieldKey,
+  value: ElementOverride[FieldKey],
   element: MessageElement,
   inherited: ElementOverride | undefined
 ): boolean {
@@ -43,9 +40,12 @@ function isBaselineNoOp(
     // The editor treats an empty pattern as `null` ("no pattern").
     return (value === "" ? null : value) === baseline
   }
-  if (field === "allowedValues" || field === "examples") {
+  if (FIELDS[field].kind === "stringList") {
+    const base = (baseline as string[] | null) ?? []
+    // `null` removes the list restriction — a no-op only when there was none.
+    if (value === null) return base.length === 0
     const list = value as string[]
-    return list.length === 0 || arraysEqual(list, (baseline as string[]) ?? [])
+    return list.length === 0 || arraysEqual(list, base)
   }
   return value === baseline
 }
@@ -83,7 +83,7 @@ function pruneOverride(
 ): ElementOverride {
   const next: ElementOverride = { ...override }
 
-  for (const field of SCALAR_OR_LIST_FIELDS) {
+  for (const field of FIELD_KEYS) {
     if (field in next && isBaselineNoOp(field, next[field], element, inherited))
       delete next[field]
   }
