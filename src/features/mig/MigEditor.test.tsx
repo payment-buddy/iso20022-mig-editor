@@ -19,6 +19,7 @@ import type {
   MessageElement,
   MessageImplementationGuide,
 } from "@/core/types/types"
+import { projectMig } from "@/core/mig/projectMig"
 import { MigEditor } from "./MigEditor"
 import {
   downloadMigExcel,
@@ -33,6 +34,13 @@ vi.mock("./downloadMigs", () => ({
   downloadMigMarkdown: vi.fn(),
   downloadMigExcel: vi.fn(),
 }))
+
+// Wrap (not replace) projectMig so the "renders never re-merge" test below can
+// count invocations of the real implementation.
+vi.mock("@/core/mig/projectMig", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/core/mig/projectMig")>()
+  return { ...mod, projectMig: vi.fn(mod.projectMig) }
+})
 
 function el(name: string, props: Partial<MessageElement> = {}): MessageElement {
   return {
@@ -132,6 +140,26 @@ describe("MigEditor", () => {
     expect(
       screen.queryByRole("treeitem", { name: "Amt" })
     ).not.toBeInTheDocument()
+  })
+
+  it("projects the chain once — tree interaction never re-merges", async () => {
+    const user = userEvent.setup()
+    vi.mocked(projectMig).mockClear()
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    const initial = vi.mocked(projectMig).mock.calls.length
+    expect(initial).toBeGreaterThan(0)
+
+    // Expanding, navigating, and filtering are pure view state — the memoized
+    // projection must be reused, not recomputed per render.
+    await user.click(screen.getByRole("treeitem", { name: "Document" }))
+    await user.keyboard("{ArrowRight}{ArrowDown}")
+    await user.type(
+      screen.getByLabelText("Filter elements and constraints"),
+      "Grp"
+    )
+    expect(vi.mocked(projectMig).mock.calls.length).toBe(initial)
   })
 
   it("downloads the current MIG as YAML from the header button", async () => {

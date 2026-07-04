@@ -6,6 +6,7 @@ import type {
   MessageElement,
   MessageImplementationGuide,
 } from "@/core/types/types"
+import { projectMig } from "./projectMig"
 import { validateMigConsistency } from "./validateMig"
 
 function el(name: string, props: Partial<MessageElement> = {}): MessageElement {
@@ -59,14 +60,27 @@ const MESSAGE: MessageDefinition = {
   }),
 }
 
+/** Validate `overrides` as the leaf of a (possibly one-deep) projected chain. */
 function run(overrides: ElementOverrides, inherited: ElementOverrides = {}) {
+  const parent: MessageImplementationGuide | null =
+    Object.keys(inherited).length > 0
+      ? {
+          name: "Parent",
+          version: "1.0",
+          messageIdentifier: "pacs.008.001.08",
+          elementOverrides: inherited,
+        }
+      : null
   const mig: MessageImplementationGuide = {
     name: "EPC",
     version: "1.0",
     messageIdentifier: "pacs.008.001.08",
+    ...(parent ? { parentMIG: "Parent:1.0" } : {}),
     elementOverrides: overrides,
   }
-  return validateMigConsistency(mig, inherited, MESSAGE)
+  return validateMigConsistency(
+    projectMig(MESSAGE, parent ? [parent, mig] : [mig])
+  )
 }
 
 describe("validateMigConsistency", () => {

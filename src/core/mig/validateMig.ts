@@ -1,22 +1,22 @@
 // Consolidated MIG consistency check. A MIG should only *tighten* the message; this flags where it loosens
 // or is internally inconsistent, across every path it overrides — the same
 // per-field rules the editor shows, aggregated for the diagnostics drawer.
-// Advisory only (all warnings). Pure.
+// Advisory only (all warnings). Pure. Reads the provenance projection: "own"
+// is a leaf-depth touch, the baseline is the value in force below the leaf.
 
 import { looseningWarning, patternWarning } from "./fieldValidation"
-import { elementAtPath } from "@/core/erepository/elementPath"
 import {
-  fieldBaseline,
   NUMERIC_FIELD_SPECS,
+  type FieldValue,
   type NumericFieldKey,
 } from "@/core/model/fields"
-import type {
-  ElementOverride,
-  ElementOverrides,
-  MessageDefinition,
-  MessageElement,
-  MessageImplementationGuide,
-} from "@/core/types/types"
+import {
+  projectedBelow,
+  touchedAt,
+  type MigNode,
+  type MigProjection,
+  type Projected,
+} from "./projectMig"
 
 /**
  * `loosening` — the MIG relaxes the message (a dropped restriction); often
@@ -35,21 +35,42 @@ export type Diagnostic = {
   kind: DiagnosticKind
 }
 
-/** Per-field diagnostics for one element vs its inherited/ISO baseline. */
+/**
+ * The baseline a leaf-set field loosens against: the value in force below the
+ * leaf. Mirrors the classic `fieldBaseline` conventions — a corrupt non-number
+ * on a numeric facet falls back to the ISO baseline.
+ */
+function numericBaseline(
+  p: Projected<FieldValue>,
+  leafDepth: number
+): number | null {
+  const below = projectedBelow(p, leafDepth)
+  if (below.state === "iso") return p.iso as number | null
+  if (below.value === null) return null
+  return typeof below.value === "number" ? below.value : (p.iso as number | null)
+}
+
+/** Per-field diagnostics for one element vs its below-leaf baseline. */
 function elementDiagnostics(
-  element: MessageElement,
-  inherited: ElementOverride | undefined,
-  own: ElementOverride
+  node: MigNode,
+  leafDepth: number
 ): { field: string; message: string; kind: DiagnosticKind }[] {
   const out: { field: string; message: string; kind: DiagnosticKind }[] = []
-  const ownHas = (f: keyof ElementOverride) => f in own
   const add = (field: string, message: string | null, kind: DiagnosticKind) => {
     if (message) out.push({ field, message, kind })
   }
+  const ownHas = (f: keyof MigNode["fields"]) => {
+    const p = node.fields[f]
+    return p !== undefined && touchedAt(p, leafDepth)
+  }
   // Effective value (own → inherited → ISO) and the baseline it loosens against.
   const numAt = (f: NumericFieldKey) => {
-    const baseline = fieldBaseline(f, element, inherited) as number | null
-    const effective = ownHas(f) ? ((own[f] ?? null) as number | null) : baseline
+    const p = node.fields[f]
+    if (!p) return { baseline: null, effective: null }
+    const baseline = numericBaseline(p, leafDepth)
+    const effective = touchedAt(p, leafDepth)
+      ? ((p.effective ?? null) as number | null)
+      : baseline
     return { baseline, effective }
   }
   const values = new Map(NUMERIC_FIELD_SPECS.map((s) => [s.key, numAt(s.key)]))
@@ -92,51 +113,65 @@ function elementDiagnostics(
       )
   }
 
-  if (ownHas("pattern"))
-    add("Pattern", patternWarning(own.pattern ?? null), "consistency")
+  if (ownHas("pattern")) {
+    const pattern = node.fields.pattern?.effective
+    add(
+      "Pattern",
+      patternWarning(typeof pattern === "string" ? pattern : null),
+      "consistency"
+    )
+  }
 
   // Allowed values are intentionally NOT validated against the inherited/ISO
   // code set: an override's listed codes are never checked for membership in the
   // standard set (external or not). Such lists are only validated against simple
   // facets (pattern/length) elsewhere, at edit time. See `fieldValidation.ts`.
 
-  // Disabling a rule drops a restriction — looser, unless an ancestor already
-  // disabled it (then this MIG adds nothing).
-  for (const [name, co] of Object.entries(own.constraintOverrides ?? {})) {
-    const inhDisabled =
-      inherited?.constraintOverrides?.[name]?.disabled === true
-    if (co.disabled === true && !inhDisabled) {
-      add(
-        "Constraint",
-        `Disables the "${name}" rule — looser than the original.`,
-        "loosening"
-      )
-    }
-  }
-
   return out
 }
 
 /**
- * Validate a MIG against its inherited baseline and the ISO message, returning
- * advisory loosening/consistency diagnostics for every path it overrides.
- * `inherited` is the merged parent-chain overrides (empty when there's no parent).
+ * Validate the chain's leaf MIG against its inherited baseline and the ISO
+ * message, returning advisory loosening/consistency diagnostics for every path
+ * it overrides. Orphan paths (absent from this message version) are skipped.
  */
 export function validateMigConsistency(
-  mig: MessageImplementationGuide,
-  inherited: ElementOverrides,
-  message: MessageDefinition
+  projection: MigProjection
 ): Diagnostic[] {
+  const leaf = projection.chain[projection.chain.length - 1]
+  if (!leaf) return []
+  const { leafDepth } = projection
+
   const out: Diagnostic[] = []
-  for (const [path, own] of Object.entries(mig.elementOverrides)) {
-    const element = elementAtPath(message.rootElement, path)
-    if (!element) continue
-    for (const { field, message: msg, kind } of elementDiagnostics(
-      element,
-      inherited[path],
-      own
+  for (const [path, own] of Object.entries(leaf.elementOverrides)) {
+    const node = projection.byPath.get(path)
+    if (!node) continue
+    for (const { field, message, kind } of elementDiagnostics(
+      node,
+      leafDepth
     )) {
-      out.push({ path, elementName: element.name, field, message: msg, kind })
+      out.push({ path, elementName: node.element.name, field, message, kind })
+    }
+
+    // Disabling a rule drops a restriction — looser, unless an ancestor
+    // already disabled it (then this MIG adds nothing). Checked against the
+    // fold's overlay stacks so an overlay on a rule name absent from this
+    // message version is still flagged, exactly as before.
+    for (const [name, co] of Object.entries(own.constraintOverrides ?? {})) {
+      if (co.disabled !== true) continue
+      const stack =
+        projection.fold.get(path)?.overrides.get(name)?.disabled ?? []
+      const inheritedDisabled = stack
+        .filter((t) => t.layer.depth < leafDepth)
+        .at(-1)?.value
+      if (inheritedDisabled !== true)
+        out.push({
+          path,
+          elementName: node.element.name,
+          field: "Constraint",
+          message: `Disables the "${name}" rule — looser than the original.`,
+          kind: "loosening",
+        })
     }
   }
   return out

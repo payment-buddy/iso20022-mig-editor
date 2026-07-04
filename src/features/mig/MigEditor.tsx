@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
@@ -9,7 +9,12 @@ import {
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { constraintAnnotations } from "@/core/mig/constraints"
-import { effectiveMig } from "@/core/mig/effectiveMig"
+import { resolveParentChain } from "@/core/mig/effectiveMig"
+import {
+  flattenEffectiveOverrides,
+  flattenOverridesBelow,
+  projectMig,
+} from "@/core/mig/projectMig"
 import { getMigKey } from "@/core/mig/migKey"
 import { renameMig } from "@/core/mig/renameMig"
 import { buildPathOrder } from "@/core/mig/serializeMig"
@@ -125,6 +130,50 @@ export function MigEditor({
   // unmount). `flushRevisions` lets the rename flow commit before it re-keys.
   const flushRevisions = useRevisionSnapshots(migKey, mig)
 
+  // One memoized projection per edit — the single source every read-side
+  // consumer folds over (tree, detail panels, diagnostics, instance
+  // validation). Guarded because these run before the early returns below
+  // (rules of hooks); tree interaction re-renders hit the memo and never
+  // re-merge the chain.
+  const messageIdentifier = mig?.messageIdentifier
+  const resolved = useMemo(
+    () => (messageIdentifier ? resolveMessage(repo, messageIdentifier) : null),
+    [repo, messageIdentifier]
+  )
+  // Extracted from `resolved` so the memo below doesn't read `.current`
+  // (which the React Compiler would treat as a ref access).
+  const message = resolved ? resolved.current : null
+  const projection = useMemo(() => {
+    if (!mig || !message) return null
+    const { chain, missingParent } = resolveParentChain(mig, allMigs)
+    return projectMig(message, chain, missingParent)
+  }, [mig, allMigs, message])
+  // Internal-consistency issues across the whole MIG for the banner. Loosening
+  // diagnostics are excluded — relaxing the message is often intentional and is
+  // already flagged inline on the field being edited, so it shouldn't inflate
+  // the "issues" count.
+  const diagnostics = useMemo(
+    () =>
+      projection
+        ? validateMigConsistency(projection).filter(
+            (d) => d.kind !== "loosening"
+          )
+        : [],
+    [projection]
+  )
+  // Flattened views for consumers that still read override maps: the effective
+  // chain (tree styling, instance validation) and the inherited baseline (the
+  // chain without this MIG — detail-panel affordances and reset targets).
+  const effectiveOverrides = useMemo(
+    () => (projection ? flattenEffectiveOverrides(projection) : {}),
+    [projection]
+  )
+  const inheritedOverrides = useMemo(
+    () =>
+      projection ? flattenOverridesBelow(projection, projection.leafDepth) : {},
+    [projection]
+  )
+
   // Select the deep-linked element/constraint once the tree exists (status
   // becomes "ready"), and whenever the target changes for the same MIG.
   useEffect(() => {
@@ -228,8 +277,6 @@ export function MigEditor({
     )
   }
 
-  const resolved = resolveMessage(repo, mig.messageIdentifier)
-
   if (!resolved) {
     return (
       <Notice title={mig.name}>
@@ -241,32 +288,6 @@ export function MigEditor({
   }
 
   const root = resolved.current.rootElement
-
-  // Inherited baseline = the parent chain's effective overrides (empty when this
-  // MIG has no parent, or its parent isn't loaded). Drives the detail panel's
-  // inherited/overridden-here affordances and reset targets.
-  const parent = mig.parentMIG
-    ? allMigs.find((m) => getMigKey(m) === mig.parentMIG)
-    : undefined
-  const inheritedOverrides = parent
-    ? effectiveMig(parent, allMigs).mig.elementOverrides
-    : {}
-  // Effective MIG (own + inherited chain): its overrides drive the tree's
-  // cardinality/excluded styling, and its merged annotation-name lists drive
-  // which annotation fields the detail panels show (so an inherited annotation is
-  // visible even when this MIG doesn't redeclare its name).
-  const effective = effectiveMig(mig, allMigs).mig
-  const effectiveOverrides = effective.elementOverrides
-
-  // Internal-consistency issues across the whole MIG for the banner. Loosening
-  // diagnostics are excluded — relaxing the message is often intentional and is
-  // already flagged inline on the field being edited, so it shouldn't inflate
-  // the "issues" count.
-  const diagnostics = validateMigConsistency(
-    mig,
-    inheritedOverrides,
-    resolved.current
-  ).filter((d) => d.kind !== "loosening")
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl">
