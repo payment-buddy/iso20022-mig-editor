@@ -23,11 +23,16 @@
 // own name when it set the rule, or an ancestor's when inherited. Computed from
 // the effective parent chain (ancestor→leaf, leaf = this MIG).
 
-import { effectiveMig } from "./effectiveMig"
-import { resolveConstraints } from "./constraints"
-import { rootPath } from "@/core/erepository/elementPath"
+import { resolveParentChain } from "./effectiveMig"
+import {
+  projectMig,
+  type Layer,
+  type MigNode,
+  type Projected,
+  type ProjectedConstraint,
+} from "./projectMig"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
-import { TYPE_FACET_KEYS } from "@/core/model/fields"
+import { TYPE_FACET_KEYS, type FieldValue } from "@/core/model/fields"
 import {
   writeXlsx,
   writeXlsxWorkbook,
@@ -35,7 +40,6 @@ import {
   type XlsxSheet,
 } from "@/core/utils/xlsx"
 import type {
-  Constraint,
   ElementOverride,
   MessageDefinition,
   MessageElement,
@@ -234,42 +238,61 @@ export function buildMigExportRows(
   allMigs: MessageImplementationGuide[],
   message: MessageDefinition
 ): { columns: string[]; rows: ExportRow[] } {
-  const { mig: eff, chain } = effectiveMig(mig, allMigs)
-  const overrides = eff.elementOverrides
-  const annotationNames = eff.constraintAnnotationNames ?? []
+  const { chain } = resolveParentChain(mig, allMigs)
+  const projection = projectMig(message, chain)
+  const annotationNames = projection.constraintAnnotationNames
   // Only carry the element "Annotations" column when the MIG configures element
   // annotation names; otherwise there is nothing for it to hold.
-  const includeAnnotations = (eff.elementAnnotationNames?.length ?? 0) > 0
+  const includeAnnotations = projection.elementAnnotationNames.length > 0
   const commonColumns = includeAnnotations
     ? [...COMMON_COLUMNS, ANNOTATIONS_COLUMN]
     : COMMON_COLUMNS
   const columns = [...commonColumns, ...RULE_COLUMNS, ...annotationNames]
-  const leafIndex = chain.length - 1
+  const { leafDepth } = projection
 
-  // The most-descendant chain layer whose override at `path` satisfies `has`,
+  // The most-descendant layer that touched any of the given projected facets,
   // with its provenance: "own" when that layer is this MIG (the leaf),
-  // "inherited" when it's an ancestor.
-  const provenanceFor = (
-    path: string,
-    has: (ov: ElementOverride) => boolean
+  // "inherited" when it's an ancestor. From the projection's blame stacks —
+  // no chain re-walk.
+  const provenanceOf = (
+    ...projecteds: (Projected<FieldValue> | Projected<string> | Projected<boolean> | undefined)[]
   ): { name: string; kind: "own" | "inherited" } => {
-    for (let i = leafIndex; i >= 0; i--) {
-      const ov = chain[i].elementOverrides[path]
-      if (ov && has(ov))
-        return {
-          name: migSourceName(chain[i]),
-          kind: i === leafIndex ? "own" : "inherited",
-        }
+    let deepest: Layer | null = null
+    for (const p of projecteds) {
+      for (const t of p?.stack ?? []) {
+        if (!deepest || t.layer.depth > deepest.depth) deepest = t.layer
+      }
     }
-    return { name: migSourceName(mig), kind: "own" }
+    if (!deepest) return { name: migSourceName(mig), kind: "own" }
+    return {
+      name: migSourceName(chain[deepest.depth - 1]),
+      kind: deepest.depth === leafDepth ? "own" : "inherited",
+    }
+  }
+
+  // The merged override entry for a node, rebuilt from the projection's
+  // effective values — feeds the existing facet/annotation cell helpers.
+  // `undefined` when no layer touched the element's fields or annotations.
+  const effectiveOverrideAt = (node: MigNode): ElementOverride | undefined => {
+    const out: ElementOverride = {}
+    for (const [field, p] of Object.entries(node.fields)) {
+      if (p.stack.length > 0)
+        (out as Record<string, FieldValue>)[field] = p.effective
+    }
+    const annotations: Record<string, string> = {}
+    for (const [name, p] of Object.entries(node.annotations)) {
+      if (p.effective != null) annotations[name] = p.effective
+    }
+    if (Object.keys(annotations).length > 0) out.annotations = annotations
+    return Object.keys(out).length > 0 ? out : undefined
   }
 
   const rows: ExportRow[] = []
   const blankCommon = commonColumns.map(() => "")
   const blankAnnotations = annotationNames.map(() => "")
 
-  const annotationCells = (c: Constraint): string[] =>
-    annotationNames.map((name) => c.annotations?.[name] ?? "")
+  const annotationCells = (pc: ProjectedConstraint): string[] =>
+    annotationNames.map((name) => pc.annotations[name]?.effective ?? "")
 
   const ruleRow = (
     kind: RowKind,
@@ -292,17 +315,19 @@ export function buildMigExportRows(
     el.isChoice ? "Choice" : parentIsChoice ? "Option" : ""
 
   const walk = (
-    el: MessageElement,
+    node: MigNode,
     level: number,
-    path: string,
     names: string[],
     parentIsChoice: boolean
   ) => {
-    const ov = overrides[path]
+    const el = node.element
+    const ov = effectiveOverrideAt(node)
     const iso = isoFacets(el)
-    const excluded = !!ov && "maxOccurs" in ov && ov.maxOccurs === 0
-    // Effective constraints (standard + added) with any overlay/disable applied.
-    const resolved = resolveConstraints(el, ov)
+    const maxOccursP = node.fields.maxOccurs
+    const excluded =
+      maxOccursP !== undefined &&
+      maxOccursP.stack.length > 0 &&
+      maxOccursP.effective === 0
 
     rows.push({
       kind: excluded ? "excluded" : "element",
@@ -322,23 +347,25 @@ export function buildMigExportRows(
 
     // ISO-defined constraints, with any MIG overlay (expression/definition/
     // disable) applied. Provenance stays "ISO" until this MIG (or an ancestor)
-    // overlays the rule.
-    for (const { constraint: c, disabled } of resolved.filter(
-      (r) => r.source === "standard"
-    )) {
-      const overlaid = ov?.constraintOverrides?.[c.name] !== undefined
+    // overlays the rule — the layer named is the deepest one that touched it.
+    for (const pc of node.constraints.filter((c) => c.origin === "standard")) {
+      const facets = [pc.definition, pc.expression, pc.disabled]
+      const overlaid =
+        facets.some((p) => p.stack.length > 0) ||
+        Object.values(pc.annotations).some((p) => p.stack.length > 0)
+      const disabled = pc.disabled.effective === true
       if (overlaid) {
-        const prov = provenanceFor(
-          path,
-          (o) => o.constraintOverrides?.[c.name] !== undefined
+        const prov = provenanceOf(
+          ...facets,
+          ...Object.values(pc.annotations)
         )
         rows.push(
           ruleRow(
             disabled ? "disabled" : prov.kind,
             prov.name,
-            ruleName(c.name, disabled),
-            c.definition,
-            annotationCells(c)
+            ruleName(pc.name, disabled),
+            pc.definition.effective ?? "",
+            annotationCells(pc)
           )
         )
       } else {
@@ -346,9 +373,9 @@ export function buildMigExportRows(
           ruleRow(
             "iso",
             "ISO",
-            ruleName(c.name, disabled),
-            c.definition,
-            annotationCells(c)
+            ruleName(pc.name, disabled),
+            pc.definition.effective ?? "",
+            annotationCells(pc)
           )
         )
       }
@@ -361,9 +388,9 @@ export function buildMigExportRows(
       if (setsMin || setsMax) {
         const effMin = setsMin ? (ov.minOccurs as number) : el.minOccurs
         const effMax = setsMax ? (ov.maxOccurs as number) : el.maxOccurs
-        const prov = provenanceFor(
-          path,
-          (o) => "minOccurs" in o || "maxOccurs" in o
+        const prov = provenanceOf(
+          node.fields.minOccurs,
+          node.fields.maxOccurs
         )
         rows.push(
           ruleRow(
@@ -378,8 +405,8 @@ export function buildMigExportRows(
 
       // Type override (any simple-type facet).
       if (TYPE_FACET_KEYS.some((k) => k in ov)) {
-        const prov = provenanceFor(path, (o) =>
-          TYPE_FACET_KEYS.some((k) => k in o)
+        const prov = provenanceOf(
+          ...TYPE_FACET_KEYS.map((k) => node.fields[k])
         )
         rows.push(
           ruleRow(
@@ -391,47 +418,30 @@ export function buildMigExportRows(
           )
         )
       }
-
-      // Added constraints (effective: this MIG's plus inherited), overlay applied.
-      for (const { constraint: c, disabled } of resolved.filter(
-        (r) => r.source === "additional"
-      )) {
-        const prov = provenanceFor(path, (o) =>
-          Object.prototype.hasOwnProperty.call(
-            o.additionalConstraints ?? {},
-            c.name
-          )
-        )
-        rows.push(
-          ruleRow(
-            disabled ? "disabled" : prov.kind,
-            prov.name,
-            ruleName(c.name, disabled),
-            c.definition,
-            annotationCells(c)
-          )
-        )
-      }
     }
 
-    for (const child of el.elements) {
-      walk(
-        child,
-        level + 1,
-        `${path}/${child.xmlTag}`,
-        [...names, child.name],
-        el.isChoice === true
+    // Added constraints (this MIG's plus inherited), overlay applied. The
+    // provenance names the layer whose declaration is in force.
+    for (const pc of node.constraints.filter((c) => c.origin === "additional")) {
+      const declaredBy = pc.declaredBy!
+      const disabled = pc.disabled.effective === true
+      rows.push(
+        ruleRow(
+          disabled ? "disabled" : declaredBy.depth === leafDepth ? "own" : "inherited",
+          migSourceName(chain[declaredBy.depth - 1]),
+          ruleName(pc.name, disabled),
+          pc.definition.effective ?? "",
+          annotationCells(pc)
+        )
       )
+    }
+
+    for (const child of node.children) {
+      walk(child, level + 1, [...names, child.element.name], el.isChoice === true)
     }
   }
 
-  walk(
-    message.rootElement,
-    0,
-    rootPath(message.rootElement),
-    [message.rootElement.name],
-    false
-  )
+  walk(projection.root, 0, [message.rootElement.name], false)
   return { columns, rows }
 }
 
