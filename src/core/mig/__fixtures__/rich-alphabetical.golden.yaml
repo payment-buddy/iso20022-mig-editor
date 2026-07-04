@@ -1,0 +1,60 @@
+formatVersion: 1
+name: BankX-SCTInst
+version: "1.0"
+messageIdentifier: pacs.008.001.08
+parentMIG: EPC-SCTInst:2023
+description: |-
+  Bank X community profile.
+  Tightens EPC rules.
+elementAnnotationNames:
+  - Status
+constraintAnnotationNames:
+  - Severity
+elementOverrides:
+  /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/ChrgBr:
+    allowedValues: null
+  /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/IntrBkSttlmAmt:
+    minOccurs: 1
+    minInclusive: 0.01
+    totalDigits: 18
+    fractionDigits: 5
+    allowedValues:
+      - EUR
+      - SEK
+  /Document/FIToFICstmrCdtTrf/CdtTrfTxInf/RmtInf/Ustrd:
+    definition: |-
+      Unstructured remittance information,
+      limited for STP.
+    minLength: null
+    maxLength: 140
+    examples:
+      - INVOICE 1234
+      - RFB/2024-01
+    additionalConstraints:
+      ARule:
+        definition: Disabled own rule.
+        enabled: false
+      NoMandateReference:
+        definition: Must not carry a mandate reference.
+        expression: not(matches(Ustrd, 'MANDATE'))
+        annotations:
+          Severity: error
+          Note: null
+    constraintOverrides:
+      AnotherIsoRule:
+        disabled: false
+      SomeIsoRule:
+        definition: null
+        expression: count(Ustrd) <= 1
+        disabled: true
+        annotations:
+          Severity: null
+  /Document/FIToFICstmrCdtTrf/GrpHdr/CreDtTm:
+    maxOccurs: 0
+  /Document/FIToFICstmrCdtTrf/GrpHdr/MsgId:
+    pattern: "[A-Z0-9]{1,35}"
+    annotations:
+      Status: required
+      Extra: x
+  /Not/In/Schema:
+    definition: orphan override, sorts last
