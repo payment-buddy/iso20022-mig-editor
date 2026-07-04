@@ -67,12 +67,22 @@ Run a single test file with `npx vitest path/to/file.test.ts`.
 React 19 · TypeScript · Vite · Tailwind CSS v4 · shadcn/ui (Radix) · Phosphor
 icons · IndexedDB · Vitest.
 
-## Architecture
+## Documentation
 
-See [CLAUDE.md](./CLAUDE.md) before making changes — it is the source of truth
-for the architecture and module map, the model invariants (MIG identity,
-tri-state overrides, parent-chain inheritance, the serialization contract), code
-conventions, the test setup, and the git workflow.
+| Document | Contents |
+|---|---|
+| [docs/FUNCTIONAL_SPEC.md](./docs/FUNCTIONAL_SPEC.md) | Functional specification — what the tool does, independent of implementation |
+| [docs/REFACTORING_PLAN.md](./docs/REFACTORING_PLAN.md) | The staged v1 → v2 refactoring plan: target data model and six in-place stages |
+| [docs/MIG_FORMAT.md](./docs/MIG_FORMAT.md) | The on-disk MIG YAML format (git-native, diff-stable, tri-state semantics) |
+| [docs/RULES.md](./docs/RULES.md) | The ISO constraint-expression XML grammar carried by the repository |
+| [CLAUDE.md](./CLAUDE.md) | Architecture and module map of the **current (v1)** code, model invariants, conventions, test setup, git workflow |
+
+See [CLAUDE.md](./CLAUDE.md) before making changes to the current code — it is
+the source of truth for the architecture and module map, the model invariants
+(MIG identity, tri-state overrides, parent-chain inheritance, the serialization
+contract), code conventions, the test setup, and the git workflow. A staged
+**v2 refactoring** is specified in the functional spec and refactoring plan
+above; the MIG YAML format is stable across v1 → v2.
 
 ## License
 

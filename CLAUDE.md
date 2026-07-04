@@ -11,6 +11,19 @@ definitions (the "e-Repository") and authoring **Message Implementation Guides
 (MIGs)** — versioned overlays that constrain a standard message for a specific
 use. No backend: everything parses, persists, and runs in the browser.
 
+## v2 refactoring (in progress)
+
+The codebase is being refactored in place toward the v2 target described in
+[`docs/FUNCTIONAL_SPEC.md`](./docs/FUNCTIONAL_SPEC.md) (what it does) and
+[`docs/REFACTORING_PLAN.md`](./docs/REFACTORING_PLAN.md) (the target data
+model — a single provenance-carrying projection derived from one field
+registry — refactored in six always-green stages). When a change touches an
+area the plan covers, follow the plan's target shape rather than extending
+the legacy pattern. Everything below describes the code as it stands. Stable
+throughout: the MIG YAML file format
+([`docs/MIG_FORMAT.md`](./docs/MIG_FORMAT.md)), the tri-state override
+semantics, the expression DSL, and the conventions/commands in this file.
+
 ## Commands
 
 ```bash

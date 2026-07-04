@@ -1,0 +1,284 @@
+# Refactoring Plan — v1 → v2 in place
+
+> Staged refactor of the existing codebase toward the v2 target described in
+> [FUNCTIONAL_SPEC.md](./FUNCTIONAL_SPEC.md). This replaces the earlier
+> from-scratch plan: the audit showed the pain is concentrated in model
+> plumbing and one oversized component, while the hard-won logic (YAML
+> contract, expression DSL, tri-state semantics, keyboard model, tests) is
+> sound — so we keep the app working and refactor under the existing test
+> suite instead of rebuilding beside it.
+>
+> The MIG YAML format ([MIG_FORMAT.md](./MIG_FORMAT.md), `formatVersion: 1`)
+> does not change at any stage.
+
+---
+
+## 0. Ground rules
+
+- **Always green.** Every stage lands with typecheck, lint, and the full
+  test suite passing. No long-lived branches; stages are sequences of small
+  commits to `master`.
+- **Strangler, not surgery.** New modules land beside old ones; consumers
+  move over one by one; the old module is deleted in the same stage — no
+  permanent dual paths.
+- **Tests are the spec of current behavior.** Existing tests are only
+  changed when behavior is *intentionally* changed (each such change is
+  called out in the stage), never to "make the refactor pass".
+- **Files are the contract.** A golden corpus of v1 YAML exports must
+  serialize byte-identically after every stage (Stage 1 creates it).
+- Perf budget from Stage 3 on: projecting a `pacs.008`-sized tree < 100 ms;
+  tree interaction never re-merges the chain per render.
+
+---
+
+## 1. The target model (what we are refactoring *toward*)
+
+Two ideas, introduced in Stages 1–2 and then exploited everywhere:
+
+### 1.1 One field registry
+
+```ts
+// core/model/fields.ts
+type FieldKey = "definition" | "minOccurs" | "maxOccurs" | "minInclusive"
+  | "maxInclusive" | "totalDigits" | "fractionDigits" | "minLength"
+  | "maxLength" | "pattern" | "allowedValues" | "examples"
+
+interface FieldSpec<T> {
+  key: FieldKey
+  label: string                            // "Max length"
+  kind: "number" | "string" | "stringList"
+  serializationOrder: number               // MIG_FORMAT §4 order
+  appliesTo(el: MessageElement): boolean   // base-type applicability
+  isoBaseline(el: MessageElement): T | null  // incl. length→min/max fallback
+  classify(base: T | null, next: T | null):
+    "tightened" | "loosened" | "changed" | "equal"
+  render(v: T | null): string              // one display-string impl
+}
+export const FIELDS: { [K in FieldKey]: FieldSpec<…> }
+```
+
+`ElementOverride` stays shape-compatible with v1 (a compile-time assertion
+guards it), but every hand-written field list is replaced by a derivation
+from `FIELDS`.
+
+### 1.2 One provenance-carrying projection
+
+```ts
+// core/mig/projectMig.ts
+projectMig(message: MessageDefinition, chain: MessageImplementationGuide[]): MigTree
+
+type Layer = { key: string; name: string; version: string; depth: number }
+                                          // depth 1 = root ancestor … n = leaf
+
+interface Projected<T> {
+  iso: T | null
+  effective: T | null
+  state: "iso" | "set" | "removed"        // removed = explicit null in force
+  source: Layer | null                    // null = ISO; the layer that won
+  stack: { layer: Layer; value: T | null }[]  // every layer that touched it,
+}                                         // ancestor-first — powers blame UI
+
+interface MigNode {
+  path: string                            // canonical xmlPath (v1-identical)
+  ordinal: number                         // document order (serialization/diff)
+  element: MessageElement                 // ISO base (read-only)
+  children: MigNode[]
+  fields: { [K in FieldKey]?: Projected<…> }   // only applicable fields
+  constraints: ProjectedConstraint[]      // ISO ∪ added, overlays applied,
+                                          // one disabled: Projected<boolean>
+  excluded: { effective: boolean; source: Layer | null; viaAncestor: boolean }
+  annotations: Record<string, Projected<string>>
+}
+```
+
+The projection is computed **once per edit** (memoized in the editor, keyed
+on message + chain revisions), walks the message in document order with a
+path→node map built alongside, and cuts recursion on type re-entry (the v1
+element graph is a shared DAG). It is a computed view — never stored; the
+stored MIG remains the minimal declared overrides exactly as today.
+
+Everything downstream — tree rows, detail panels, changes panel,
+diagnostics, instance validation, Markdown/Excel, the ISO diff — becomes a
+fold over `MigNode`, replacing v1's ~9 parallel representations.
+
+---
+
+## 2. Stages
+
+### Stage 0 — Guardrails *(S)*
+
+- Golden YAML corpus: check in fixture MIGs (real-shaped, covering nulls,
+  annotations, constraint overlays, deep chains) + a test asserting
+  byte-identical serialization; runs in `npm test` from now on.
+- Perf smoke test for `effectiveMig` + tree flatten on a large fixture
+  message, as a baseline to compare Stage 2/3 against.
+- **Exit:** corpus test green against current code.
+
+### Stage 1 — Field registry *(M)*
+
+Replace the ~8 hand-written field lists with derivations from
+`core/model/fields.ts`:
+
+| Today | Becomes |
+|---|---|
+| `migConstants.ts` property orders | derived from `serializationOrder` |
+| `baseline.ts` `NUMERIC_FACETS` + `isoNumeric` + `fieldBaseline` | `FIELDS[k].isoBaseline` + one `baselineOf(field, element, inherited)` |
+| `migDiff.ts` `NUMERIC_FIELDS`/labels/directions + `numericBaseline` | `FIELDS[k].classify` / `label` / `isoBaseline` |
+| `compareMigs.ts` `SCALAR_FIELDS` + labels | derived |
+| `validateMig.ts` `numAt` + inline facet lists | `baselineOf` + registry iteration |
+| `validateMigImport.ts` zod field block | generated from registry (shape-asserted) |
+| `normalizeMig.ts` `SCALAR_OR_LIST_FIELDS` | derived |
+| `migXlsx.ts` `TYPE_FACET_KEYS` + `isoFacets` + `withOverride` | derived + shared effective-value helper |
+| `MigElementDetail.tsx` per-field applicability sets | `FIELDS[k].appliesTo` |
+| `fieldValidation.ts` inline effective-facet closure | shared helper |
+
+Also in this stage (small, enabled by the registry):
+
+- One `effectiveValue(field, element, override)` helper; delete the five
+  divergent copies (incl. the duplicated `minLength ?? length` fallback).
+- Make `allowedValues`/`examples` officially `string[] | null` in the type
+  (the diff and serializer already handle `null`; the zod schema starts
+  accepting it — intentional behavior change, format-legal per §5 of the
+  format doc).
+- **Exit:** all v1 tests + golden corpus pass; the duplicate lists are
+  deleted, not deprecated.
+
+### Stage 2 — Provenance projection *(L — the pivotal stage)*
+
+- Implement `projectMig` (§1.2) in `core/mig/`, built on the existing
+  chain-resolution (`resolveParentChain` stays). The merge fold records
+  `source`/`stack` as it applies each layer — same key-presence semantics,
+  now with attribution. Normalize the two disable flags
+  (`AdditionalConstraint.enabled` / `ConstraintOverride.disabled`) into one
+  `disabled: Projected<boolean>` here; the file format keeps both, adapted
+  at (de)serialization only.
+- `MigEditor` computes **one memoized projection** instead of two
+  unmemoized `effectiveMig` calls + `validateMigConsistency` per render;
+  validation reads the projection.
+- Move consumers, then delete the old paths:
+  - `ElementTree`'s `elementOverrideOrigin`/`constraintsAt`/
+    `effectiveOccurs` → read `MigNode` (rows can now name the layer).
+  - Detail panels' baseline/`ProvenanceDot` logic → `Projected.stack`
+    (tooltips can now say *which* MIG, not "a parent MIG").
+  - `migXlsx.provenanceFor` chain re-walk → `Projected.source`.
+  - `validateInstance` effective-override reads → projection.
+- `effectiveMig()` survives only as a thin wrapper (flatten a projection
+  back to a declared-override map) for merge/serialize call sites until
+  Stage 4.
+- **Exit:** provenance assertions over 3-deep chain fixtures (source, stack,
+  null-removal, disable/re-enable, annotation overlays); perf test shows
+  editor renders no longer re-merge; golden corpus unchanged.
+
+### Stage 3 — Provenance & overview UX *(L)*
+
+The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
+(960 lines) is **replaced**, not massaged:
+
+- Split into `features/tree/`: `treeModel.ts` (flatten + filter over
+  `MigNode`, pure, tested), `treeKeymap.ts`, `TreeView.tsx` (rows,
+  virtualized if the perf budget demands), `TreeToolbar.tsx`; shared by the
+  read-only explorer (projection without layers). `Field`/`DetailPanel`
+  move to `components/ui/`.
+- **Layer identity:** palette assigned by chain depth — color + numbered
+  chip (⓪ ISO, ①②③ … ancestors, ★/last = this MIG), never color alone.
+- **Chain bar** in the editor header: `EPC:2023 → CSM:1.2 → this MIG`;
+  segments clickable (open that MIG) and hoverable (highlight that layer's
+  contributions); missing-parent segment rendered as a warning chip.
+- **Rows:** replace the green/blue text tint with per-row layer chips +
+  delta text (`[1..1]→[0..0]`, `70→140`, `+2 rules`); keep
+  strikethrough+badge for exclusion (that part of v1 worked).
+- **Blame popover** on every `ProvenanceDot` (now a layer chip): the
+  `Projected.stack` rendered as ISO → layer values → effective.
+- **Changes panel:** toggleable side/bottom panel listing all
+  `state !== "iso"` entries (element · field · ISO → effective · layer),
+  grouped by element or by layer, entries jump to the tree.
+- **Filters:** "changes only" gains layer scoping (all / mine / specific
+  ancestor).
+- **Keyboard:** `app/keymap.ts` registry replacing per-component `keydown`
+  effects (the `/`-focus effect exists 3× today); adds `?` shortcut
+  overlay, next/previous-changed-node, next-diagnostic, toggle-changes-panel.
+  Undo/redo stacks move to a session store so they survive navigation and
+  rename (today a rename discards them via remount).
+- **Exit:** spec §3.3/§3.5 must-items demoable; component tests for chips,
+  blame stack, layer filter, keymap; old `ElementTree.tsx` deleted.
+
+### Stage 4 — One diff engine *(M)*
+
+- `core/mig/diff.ts`: `diffProjections(a, b)` + a declared-overrides mode,
+  producing one structured `FieldChange` (data, not pre-rendered strings;
+  rendering via `FIELDS[k].render`).
+- Re-plumb: `migDiff.ts` (Markdown/ISO diff), `compareMigs.ts`
+  (compare/merge screens — `FieldRef`/`applyFieldCopy` keep working),
+  `revisions.summarizeChange`, `MigHistory` — then delete the three old
+  engines.
+- **Intentional behavior changes:** constraint-overlay changes now appear
+  in compare, merge, and revision summaries (v1 blind spot); Markdown
+  report rows name the contributing layer.
+- **Exit:** diff parity tests vs v1 outputs for non-overlay cases; new
+  tests for the overlay cases; golden corpus unchanged.
+
+### Stage 5 — Identity, paths, storage v3 *(M/L, the only stage with data migration)*
+
+- **Stable MIG id:** `id` (UUID) becomes the storage key; `name:version`
+  stays the human identity (URLs, YAML, uniqueness); parent links by id in
+  storage, `name:version` in files. `renameMig`'s re-key/reparent/move-
+  history dance collapses to one record update.
+- **Structured paths:** `ElementPath` (steps with element/attribute kind) +
+  interned canonical string; `ConstraintRef` as its own type (ends the
+  `path/ConstraintName` namespace collision); walkers stop re-deriving
+  paths by concatenation — the projection's path map is the lookup.
+  Serialized form stays byte-identical.
+- **Storage v3:** `db.ts` gains multi-store atomic transactions;
+  `revision` store explodes per-revision records (`[migId, revisionId]`)
+  so `loadLatestRevisionTimes` stops reading every history; per-record
+  `schemaVersion`; `formatVersion` is **read** on YAML import (unknown
+  newer → clear error instead of silent stripping); `BroadcastChannel` +
+  monotonic `rev` stamp for multi-tab safety.
+- **Migration:** `onupgradeneeded` v2→v3 transform (mint ids, resolve
+  parent links, explode revisions, stamp versions); v2 stores kept until
+  the v3 write verifies; recovery screen offers backup first. Tested
+  against a fixture dump of a real v1 database.
+- **Exit:** migration fixture test; rename is a single transaction; all
+  cross-store flows (trash/restore/import) atomic.
+
+### Stage 6 — Remaining spec features & polish *(M)*
+
+In value order, each independent:
+
+1. **Re-base assistant** (spec §3.2): move a MIG to another message
+   version; interactive orphan/changed-baseline resolution. Builds on
+   `diffProjections` across versions.
+2. **Override-state search** (spec §3.9): "elements where maxLength is
+   overridden", scoped by layer — a query over the projection, surfaced in
+   the ⌘K palette and tree filter.
+3. Per-layer instance validation (spec §3.6 should).
+4. Breadcrumb for the selected node; bulk subtree exclude/restore.
+5. Repository storage split (per-message records instead of one blob) —
+   **optional**, only if repo size/perf warrants; the projection API
+   already hides where messages come from.
+6. Accessibility + PWA/offline audit; docs refresh (CLAUDE.md architecture
+   map updated to the post-refactor module layout).
+
+---
+
+## 3. What is intentionally *not* touched
+
+- The YAML file format and serializer contract (guarded by the corpus).
+- The expression DSL (`core/mig/expression/`) — lexer, parser, evaluator,
+  ISO transpiler port unchanged; only operand/path types tighten in
+  Stage 5.
+- The typed hash router and route shapes (deep links keep working).
+- Tri-state override semantics and key-presence merging.
+- Advisory-only validation philosophy; autosave; append-only revisions.
+- The e-Repository SAX parser (Stage 6.5 may re-shape its *output*
+  storage, not its parsing).
+
+## 4. Risks
+
+| Risk | Mitigation |
+|---|---|
+| Refactor stalls half-way, leaving two models | Strangler rule: every stage deletes what it replaces; no stage ends with dual paths |
+| Projection perf regression on huge messages | Stage 0 perf baseline; memoize per edit; structural sharing on re-project; virtualize rows if needed |
+| Behavior drift hidden by test edits | Intentional changes are enumerated per stage (1: nullable lists; 4: overlay diffs, layer names in Markdown); any other test edit is a red flag in review |
+| Storage migration bugs | Stage 5 keeps old stores until verify; backup path first; fixture-dump test |
+| Layer palette unreadable for deep chains | Chips carry ordinals and names, color is redundant by design; >5 layers falls back to neutral chips + names |
