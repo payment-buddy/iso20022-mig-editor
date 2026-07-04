@@ -65,7 +65,13 @@ function leafErrors(
   if (facet) errors.push(facet)
 
   // Allowed codes / values (the MIG-restricted list, else the ISO code set).
-  const restricted = override !== undefined && "allowedValues" in override
+  // An explicit `allowedValues: null` removes the MIG-imposed list only
+  // (MIG_FORMAT.md §5) — the ISO code universe still applies, so it validates
+  // exactly like an untouched field.
+  const restricted =
+    override !== undefined &&
+    "allowedValues" in override &&
+    override.allowedValues !== null
   const codes = restricted
     ? (override!.allowedValues ?? [])
     : el.codes.map((c) => c.codeName)

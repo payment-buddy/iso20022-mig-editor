@@ -210,6 +210,51 @@ describe("validateMessageInstance", () => {
     )
   })
 
+  it("falls back to the ISO code set when the MIG removed its list (null)", () => {
+    // `allowedValues: null` removes the MIG-imposed list only (MIG_FORMAT §5):
+    // "any standard code" — the ISO universe still applies to a closed set.
+    const d = run(
+      node("Doc", {
+        children: [leaf("GrpHdr", "x"), leaf("Amt", "500"), leaf("Sts", "ZZZ")],
+      }),
+      { "/Doc/Sts": { allowedValues: null } }
+    )
+    expect(d).toContainEqual(
+      expect.objectContaining({
+        path: "/Doc/Sts",
+        message: expect.stringMatching(/not an allowed value/i),
+      })
+    )
+    // A standard code passes.
+    expect(
+      run(
+        node("Doc", {
+          children: [
+            leaf("GrpHdr", "x"),
+            leaf("Amt", "500"),
+            leaf("Sts", "ACTV"),
+          ],
+        }),
+        { "/Doc/Sts": { allowedValues: null } }
+      )
+    ).toEqual([])
+  })
+
+  it("keeps an external code set open when the MIG removed its list (null)", () => {
+    expect(
+      run(
+        node("Doc", {
+          children: [
+            leaf("GrpHdr", "x"),
+            leaf("Amt", "500"),
+            leaf("Purp", "SUPP"),
+          ],
+        }),
+        { "/Doc/Purp": { allowedValues: null } }
+      )
+    ).toEqual([])
+  })
+
   it("validates against the effective (tightened) MIG facets", () => {
     // MIG tightens GrpHdr maxLength to 5; a length-8 value violates it.
     const d = run(
