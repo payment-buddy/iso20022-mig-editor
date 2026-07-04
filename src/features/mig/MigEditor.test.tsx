@@ -942,9 +942,10 @@ describe("MigEditor", () => {
     )
     const panel = screen.getByRole("region", { name: /constraint details/i })
 
-    // Expression is inherited from the parent's overlay → blue diamond.
+    // Expression is inherited from the parent's overlay → blue diamond naming
+    // the contributing MIG.
     const inheritedDot = within(panel).getByTitle(
-      /inherited from a parent mig: x > 0/i
+      /inherited from Base 1\.0: x > 0/i
     )
     expect(inheritedDot).toHaveClass("rotate-45", "bg-provenance-inherited")
 
@@ -1996,9 +1997,10 @@ describe("MigEditor", () => {
       name: /constraint details/i,
     })
 
-    // Severity is inherited from the parent → inherited (blue) dot, value shown.
+    // Severity is inherited from the parent → inherited (blue) dot naming the
+    // declaring MIG, value shown.
     expect(
-      within(panel).getByTitle("Inherited from a parent MIG: high")
+      within(panel).getByTitle("Inherited from Base 1.0: high")
     ).toHaveClass("bg-provenance-inherited")
     expect(within(panel).getByText("high")).toBeInTheDocument()
 
@@ -2017,7 +2019,7 @@ describe("MigEditor", () => {
     ).toEqual({ Severity: "low" })
     // Now overridden here → own (green) dot, with the inherited value as baseline.
     expect(
-      within(panel).getByTitle("Overridden — inherited: high")
+      within(panel).getByTitle("Overridden — inherited: high (Base 1.0)")
     ).toHaveClass("bg-provenance-own")
   })
 

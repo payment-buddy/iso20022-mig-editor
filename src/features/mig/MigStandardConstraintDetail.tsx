@@ -5,34 +5,38 @@ import {
   ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
-import type {
-  Constraint,
-  ConstraintOverride,
-  MessageElement,
-} from "@/core/types/types"
+import type { MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
+import {
+  projectedBelow,
+  touchedAt,
+  type Layer,
+  type Projected,
+  type ProjectedConstraint,
+} from "@/core/mig/projectMig"
 import { DotsMenu, type DotsMenuItem } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailPanel, Field } from "@/features/repository/ElementTree"
 import { ProvenanceDot } from "./ProvenanceDot"
+
+/** `name version` for a provenance tooltip; undefined when ISO. */
+const layerName = (layer: Layer | null) =>
+  layer ? `${layer.name} ${layer.version}` : undefined
 
 /**
  * Detail panel for a standard (ISO) or inherited constraint.
  * The name is read-only (the rule's identity), but the MIG can overlay its
  * **definition** and a formal **expression** — tri-state like every other
  * override (absent = inherit, value = set), each with a "Reset to inherited"
- * affordance, and the expression with the same advisory syntax/path warnings as
- * MIG-added constraints.
+ * affordance naming the MIG the baseline comes from, and the expression with
+ * the same advisory syntax/path warnings as MIG-added constraints.
  */
 export function MigStandardConstraintDetail({
-  constraint,
+  projected,
+  leafDepth,
   element,
   path,
-  override,
-  inherited,
   annotationNames,
-  ownAnnotations,
-  inheritedAnnotations,
   onSetDefinition,
   onClearDefinition,
   onSetExpression,
@@ -41,22 +45,16 @@ export function MigStandardConstraintDetail({
   onClearDisabled,
   onSetAnnotation,
 }: {
-  /** The base standard/inherited constraint (its ISO/ancestor name + fields). */
-  constraint: Constraint
+  /** The projected constraint — ISO/declared base plus every layer's touches. */
+  projected: ProjectedConstraint
+  /** The edited MIG's chain depth; its touches read as "overridden here". */
+  leafDepth: number
   /** The element this constraint is attached to — paths resolve against it. */
   element: MessageElement | null
   /** Full xmlPath of the constraint (for display). */
   path: string
-  /** This MIG's own overlay entry for the constraint (undefined = none). */
-  override: ConstraintOverride | undefined
-  /** The inherited (parent-chain) overlay entry for the constraint. */
-  inherited: ConstraintOverride | undefined
   /** Declared constraint-annotation names of the **current** MIG (own list). */
   annotationNames: string[]
-  /** This MIG's own annotation overlay for the constraint (by name). */
-  ownAnnotations: Record<string, string | null>
-  /** Resolved inherited annotation values (parent chain) by name — the baseline. */
-  inheritedAnnotations: Record<string, string>
   onSetDefinition: (value: string | null) => void
   onClearDefinition: () => void
   onSetExpression: (value: string | null) => void
@@ -66,37 +64,31 @@ export function MigStandardConstraintDetail({
   /** Set/clear (empty value clears) one annotation overlay for the constraint. */
   onSetAnnotation: (name: string, value: string) => void
 }) {
-  // Effective + inherited-baseline for one overlay field. The inherited baseline
-  // is a parent's overlay if it sets the field, else the ISO constraint's own
-  // value; the own overlay wins when present. Commit drops the override when the
-  // value returns to that baseline (stay minimal).
-  const field = <K extends keyof ConstraintOverride>(
-    key: K,
-    base: string | null
-  ) => {
-    const baseline =
-      inherited && key in inherited ? (inherited[key] ?? null) : base
-    const overridden = override !== undefined && key in override
-    // No own override, but a parent sets it → the value is inherited here.
-    const inheritedHere =
-      !overridden && inherited !== undefined && key in inherited
-    const effective = overridden ? (override[key] ?? null) : baseline
+  // Effective + inherited-baseline for one overlay facet, from the projection:
+  // the baseline is the value in force below this MIG (an ancestor's overlay or
+  // declaration, else the ISO base); the leaf's own overlay wins when present.
+  // Commit drops the override when the value returns to that baseline.
+  const field = (p: Projected<string>) => {
+    const b = projectedBelow(p, leafDepth)
+    const overridden = touchedAt(p, leafDepth)
     return {
-      baseline,
+      baseline: b.value,
       overridden,
-      inherited: inheritedHere,
-      text: effective ?? "",
+      // No own override, but a parent sets it → the value is inherited here.
+      inherited: !overridden && b.state !== "iso",
+      sourceName: layerName(b.source),
+      text: (overridden ? (p.effective ?? null) : b.value) ?? "",
     }
   }
 
-  const definition = field("definition", constraint.definition)
+  const definition = field(projected.definition)
   const commitDefinition = (text: string) => {
     const value = text === "" ? null : text
     if (value === definition.baseline) onClearDefinition()
     else onSetDefinition(value)
   }
 
-  const expression = field("expression", constraint.expression ?? null)
+  const expression = field(projected.expression)
   const commitExpression = (text: string) => {
     const value = text === "" ? null : text
     if (value === expression.baseline) onClearExpression()
@@ -109,12 +101,9 @@ export function MigStandardConstraintDetail({
 
   // Disable toggle (tri-state): the rule is off when the effective override says
   // so; toggling back to the inherited baseline drops the override.
-  const disabledBaseline =
-    inherited && "disabled" in inherited ? !!inherited.disabled : false
-  const disabledOverridden = override !== undefined && "disabled" in override
-  const disabledEffective = disabledOverridden
-    ? !!override.disabled
-    : disabledBaseline
+  const disabledBelow = projectedBelow(projected.disabled, leafDepth)
+  const disabledBaseline = disabledBelow.value === true
+  const disabledEffective = projected.disabled.effective === true
   const toggleDisabled = () => {
     const value = !disabledEffective
     if (value === disabledBaseline) onClearDisabled()
@@ -133,7 +122,9 @@ export function MigStandardConstraintDetail({
 
   // This MIG explicitly turned a rule back on that an ancestor disabled — the one
   // override with no visible field change, so it gets its own badge.
-  const reEnabled = override?.disabled === false
+  const reEnabled = projected.disabled.stack.some(
+    (t) => t.layer.depth === leafDepth && t.value === false
+  )
 
   return (
     <DetailPanel label="Constraint details">
@@ -142,7 +133,7 @@ export function MigStandardConstraintDetail({
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="min-w-0 flex-1 truncate">{constraint.name}</span>
+        <span className="min-w-0 flex-1 truncate">{projected.name}</span>
         {disabledEffective && (
           <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
             disabled
@@ -164,6 +155,7 @@ export function MigStandardConstraintDetail({
         overridden={definition.overridden}
         inherited={definition.inherited}
         baseline={definition.baseline || "—"}
+        sourceName={definition.sourceName}
         onReset={onClearDefinition}
       >
         <InlineEdit
@@ -180,6 +172,7 @@ export function MigStandardConstraintDetail({
         overridden={expression.overridden}
         inherited={expression.inherited}
         baseline={expression.baseline || "none"}
+        sourceName={expression.sourceName}
         onReset={onClearExpression}
       >
         <InlineEdit
@@ -208,10 +201,14 @@ export function MigStandardConstraintDetail({
           </div>
           {annotationNames.map((name) => {
             // Annotations have no ISO baseline: a value is set by this MIG (own)
-            // or inherited from a parent constraint/overlay; show the effective
-            // value + provenance, mirroring the element detail panel.
-            const ownVal = ownAnnotations[name]
-            const inhVal = inheritedAnnotations[name]
+            // or inherited from the base constraint / an ancestor's overlay;
+            // show the effective value + provenance, mirroring the element
+            // detail panel. A cleared value (null/empty in force) reads unset.
+            const p = projected.annotations[name]
+            const ownTouch = p?.stack.find((t) => t.layer.depth === leafDepth)
+            const ownVal = ownTouch?.value ?? undefined
+            const inheritedBelow = p ? projectedBelow(p, leafDepth) : null
+            const inhVal = inheritedBelow?.value ?? undefined
             const overridden = ownVal != null && ownVal !== ""
             const inheritedHere = !overridden && inhVal != null && inhVal !== ""
             const value =
@@ -224,6 +221,7 @@ export function MigStandardConstraintDetail({
                     overridden={overridden}
                     inherited={inheritedHere}
                     baseline={inhVal || "—"}
+                    sourceName={layerName(inheritedBelow?.source ?? null)}
                   />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -263,6 +261,7 @@ function OverrideField({
   overridden,
   inherited = false,
   baseline,
+  sourceName,
   onReset,
   children,
 }: {
@@ -270,6 +269,8 @@ function OverrideField({
   overridden: boolean
   inherited?: boolean
   baseline: string
+  /** The MIG that set the baseline, for the provenance tooltip. */
+  sourceName?: string
   onReset: () => void
   children: ReactNode
 }) {
@@ -284,6 +285,7 @@ function OverrideField({
             overridden={overridden}
             inherited={inherited}
             baseline={baseline}
+            sourceName={sourceName}
           />
         </div>
         {overridden && (

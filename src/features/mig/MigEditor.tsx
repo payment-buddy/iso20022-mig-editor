@@ -8,11 +8,9 @@ import {
 } from "@phosphor-icons/react"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
-import { constraintAnnotations } from "@/core/mig/constraints"
 import { resolveParentChain } from "@/core/mig/effectiveMig"
 import {
   flattenEffectiveOverrides,
-  flattenOverridesBelow,
   projectMig,
 } from "@/core/mig/projectMig"
 import { getMigKey } from "@/core/mig/migKey"
@@ -161,16 +159,10 @@ export function MigEditor({
         : [],
     [projection]
   )
-  // Flattened views for consumers that still read override maps: the effective
-  // chain (tree styling, instance validation) and the inherited baseline (the
-  // chain without this MIG — detail-panel affordances and reset targets).
+  // Flattened view for the one consumer that still reads an override map:
+  // instance validation (moves onto the projection in Stage 4).
   const effectiveOverrides = useMemo(
     () => (projection ? flattenEffectiveOverrides(projection) : {}),
-    [projection]
-  )
-  const inheritedOverrides = useMemo(
-    () =>
-      projection ? flattenOverridesBelow(projection, projection.leafDepth) : {},
     [projection]
   )
 
@@ -442,27 +434,15 @@ export function MigEditor({
               return (
                 <MigStandardConstraintDetail
                   key={sel.path}
-                  constraint={sel.constraint}
+                  projected={
+                    projection!.byPath
+                      .get(elementPath)!
+                      .constraints.find((c) => c.name === name)!
+                  }
+                  leafDepth={projection!.leafDepth}
                   element={elementAtPath(root, elementPath)}
                   path={sel.path}
-                  override={
-                    mig.elementOverrides[elementPath]?.constraintOverrides?.[
-                      name
-                    ]
-                  }
-                  inherited={
-                    inheritedOverrides[elementPath]?.constraintOverrides?.[name]
-                  }
                   annotationNames={mig.constraintAnnotationNames ?? []}
-                  ownAnnotations={
-                    mig.elementOverrides[elementPath]?.constraintOverrides?.[
-                      name
-                    ]?.annotations ?? {}
-                  }
-                  inheritedAnnotations={constraintAnnotations(
-                    sel.constraint,
-                    inheritedOverrides[elementPath]
-                  )}
                   onSetAnnotation={(annName, value) => {
                     const cur =
                       mig.elementOverrides[elementPath]?.constraintOverrides?.[
