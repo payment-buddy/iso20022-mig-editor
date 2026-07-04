@@ -33,6 +33,7 @@ import {
   type PathFold,
 } from "./overrideFold"
 import type {
+  AdditionalConstraint,
   ElementOverrides,
   MessageDefinition,
   MessageElement,
@@ -63,6 +64,8 @@ export interface ProjectedConstraint {
    * whole-entry union — the last declaring layer). `null` for ISO rules.
    */
   declaredBy: Layer | null
+  /** The raw declaration in force (origin "additional" only) — un-overlaid. */
+  declaration?: AdditionalConstraint
   definition: Projected<string>
   expression: Projected<string>
   /** Normalized disable state (see header). `iso`/base carries the declaration's `enabled: false`. */
@@ -239,6 +242,7 @@ function projectAddedConstraint(
     name,
     origin: "additional",
     declaredBy: winning.layer,
+    declaration: winning.constraint,
     definition,
     expression,
     disabled,

@@ -13,14 +13,8 @@ import {
   CheckIcon,
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
-import type {
-  Constraint,
-  ElementOverride,
-  ElementOverrides,
-  MessageElement,
-} from "@/core/types/types"
-import { rootPath } from "@/core/erepository/elementPath"
-import { constraintAnnotations } from "@/core/mig/constraints"
+import type { Constraint, MessageElement } from "@/core/types/types"
+import type { MigNode, MigProjection, Projected } from "@/core/mig/projectMig"
 import { cn } from "@/lib/utils"
 import { ProvenanceMarker } from "@/components/ProvenanceMarker"
 import { treeFilterMatch } from "./treeFilterMatch"
@@ -89,84 +83,60 @@ export type TreeActions = {
 /** Imperative handle for selecting a node from outside the tree (e.g. diagnostics). */
 export type ElementTreeHandle = TreeActions
 
-/**
- * Whether `el` is excluded in its own right — its effective `maxOccurs` is 0.
- * In the MIG editor exclusion is set via a per-path override (`maxOccurs: 0`);
- * with no overrides this is just the base message's `maxOccurs`.
- */
-function isOwnExcluded(
-  path: string,
-  el: MessageElement,
-  overrides: ElementOverrides | undefined
-): boolean {
-  const override = overrides?.[path]
-  const maxOccurs =
-    override && "maxOccurs" in override ? override.maxOccurs : el.maxOccurs
-  return maxOccurs === 0
+/** Whether the node is excluded in its own right — its effective `maxOccurs` is 0. */
+function isOwnExcluded(node: MigNode): boolean {
+  return node.fields.maxOccurs?.effective === 0
 }
 
-/** Effective cardinality at `path` — its override (own + inherited) over the base. */
-function effectiveOccurs(
-  path: string,
-  el: MessageElement,
-  overrides: ElementOverrides | undefined
-): { minOccurs: number; maxOccurs: number | null } {
-  const override = overrides?.[path]
+/** Effective cardinality at a node — the projected value in force. */
+function effectiveOccurs(node: MigNode): {
+  minOccurs: number
+  maxOccurs: number | null
+} {
   return {
-    minOccurs:
-      override && "minOccurs" in override
-        ? (override.minOccurs ?? 0)
-        : el.minOccurs,
-    maxOccurs:
-      override && "maxOccurs" in override
-        ? (override.maxOccurs ?? null)
-        : el.maxOccurs,
+    minOccurs: (node.fields.minOccurs?.effective as number | null) ?? 0,
+    maxOccurs: (node.fields.maxOccurs?.effective as number | null) ?? null,
   }
 }
 
 /** Where a constraint shown in the tree comes from. */
 export type ConstraintOrigin = "standard" | "own" | "inherited"
 
-// Override keys that describe the element's *constraints*, not the element field
-// (definition/cardinality/facets/annotations). Element colouring ignores these.
-const CONSTRAINT_ONLY_KEYS = new Set<keyof ElementOverride>([
-  "additionalConstraints",
-  "constraintOverrides",
-])
-
-/** Whether an override touches at least one element field (not just constraints). */
-function hasElementFieldOverride(ov: ElementOverride | undefined): boolean {
-  return (
-    ov !== undefined &&
-    Object.keys(ov).some(
-      (k) => !CONSTRAINT_ONLY_KEYS.has(k as keyof ElementOverride)
-    )
-  )
+/** Whether any of the projected values was touched at (or, with 0, below) `depth`. */
+function anyTouched(
+  projecteds: Iterable<Projected<unknown> | undefined>,
+  at: (depth: number) => boolean
+): boolean {
+  for (const p of projecteds) {
+    if (p && p.stack.some((t) => at(t.layer.depth))) return true
+  }
+  return false
 }
 
-/** Element colour provenance: this MIG's own element-field override, else a parent's. */
-function elementOverrideOrigin(
-  path: string,
-  ownOverrides: ElementOverrides | undefined,
-  effectiveOverrides: ElementOverrides | undefined
-): OverrideOrigin {
-  if (hasElementFieldOverride(ownOverrides?.[path])) return "own"
-  if (hasElementFieldOverride(effectiveOverrides?.[path])) return "inherited"
+/**
+ * Element colour provenance: `own` when the leaf MIG touches an element field
+ * (definition/cardinality/facets/annotations — constraint-only writes don't
+ * tint the element), `inherited` when only an ancestor does.
+ */
+function elementOverrideOrigin(node: MigNode, leafDepth: number): OverrideOrigin {
+  const fields = [
+    ...Object.values(node.fields),
+    ...Object.values(node.annotations),
+  ]
+  if (anyTouched(fields, (d) => d === leafDepth)) return "own"
+  if (anyTouched(fields, () => true)) return "inherited"
   return null
 }
 
 /**
- * An element's constraints as shown in the tree: the standard (ISO) ones, then
- * the additional ones from the **effective** override (so a parent MIG's added
- * constraints are visible too). `origin` drives the read-only vs editable detail
- * panel; `colour` is the provenance tint — `own` when this MIG adds or overlays
- * the rule, `inherited` when only a parent does, `null` for an untouched ISO rule.
+ * An element's constraints as shown in the tree — the projected ISO ∪ added
+ * list. `origin` drives the read-only vs editable detail panel; `colour` is the
+ * provenance tint — `own` when this MIG adds or overlays the rule, `inherited`
+ * when only a parent does, `null` for an untouched ISO rule.
  */
 function constraintsAt(
-  path: string,
-  el: MessageElement,
-  ownOverrides: ElementOverrides | undefined,
-  effectiveOverrides: ElementOverrides | undefined
+  node: MigNode,
+  leafDepth: number
 ): {
   constraint: Constraint
   origin: ConstraintOrigin
@@ -175,83 +145,71 @@ function constraintsAt(
    * ancestor had disabled — otherwise invisible behind the "own" tint. */
   reEnabled: boolean
   colour: OverrideOrigin
+  /** Projected per-name annotations (effective values drive the text filter). */
+  annotations: Record<string, Projected<string>>
 }[] {
-  const ownOv = ownOverrides?.[path]
-  const effOv = effectiveOverrides?.[path]
-  const disabled = (name: string) =>
-    effOv?.constraintOverrides?.[name]?.disabled ?? false
-  // An explicit own `disabled: false` is only ever stored to re-enable a rule an
-  // ancestor turned off (the smart toggle clears, rather than stores false, when
-  // the inherited baseline is already enabled).
-  const reEnabled = (name: string) =>
-    ownOv?.constraintOverrides?.[name]?.disabled === false
-  const colourOf = (name: string, origin: ConstraintOrigin): OverrideOrigin => {
-    if (origin === "own" || ownOv?.constraintOverrides?.[name] !== undefined)
-      return "own"
-    if (
-      origin === "inherited" ||
-      effOv?.constraintOverrides?.[name] !== undefined
-    )
-      return "inherited"
-    return null
-  }
-  const ownNames = new Set(Object.keys(ownOv?.additionalConstraints ?? {}))
-  const standard = el.constraints.map((constraint) => {
-    const origin = "standard" as const
+  return node.constraints.map((pc) => {
+    const origin: ConstraintOrigin =
+      pc.declaredBy === null
+        ? "standard"
+        : pc.declaredBy.depth === leafDepth
+          ? "own"
+          : "inherited"
+    let constraint: Constraint
+    if (pc.origin === "standard") {
+      // The ISO constraint object verbatim (incl. isoExpression) — the detail
+      // panel derives the overlay itself.
+      constraint = node.element.constraints.find((c) => c.name === pc.name)!
+    } else {
+      // The declared rule minus `enabled` — that's the rule's own off switch
+      // (already folded into `pc.disabled`), not a constraint field.
+      const decl = pc.declaration!
+      constraint = { name: pc.name, definition: decl.definition }
+      if (decl.expression !== undefined) constraint.expression = decl.expression
+      if (decl.annotations !== undefined)
+        constraint.annotations = decl.annotations
+    }
+    const facets = [
+      pc.definition,
+      pc.expression,
+      pc.disabled,
+      ...Object.values(pc.annotations),
+    ]
+    const colour: OverrideOrigin =
+      origin === "own" || anyTouched(facets, (d) => d === leafDepth)
+        ? "own"
+        : origin === "inherited" || anyTouched(facets, () => true)
+          ? "inherited"
+          : null
     return {
       constraint,
       origin,
-      disabled: disabled(constraint.name),
-      reEnabled: reEnabled(constraint.name),
-      colour: colourOf(constraint.name, origin),
+      disabled: pc.disabled.effective === true,
+      // An explicit own `disabled: false` is only ever stored to re-enable a
+      // rule an ancestor turned off (the smart toggle clears, rather than
+      // stores false, when the inherited baseline is already enabled).
+      reEnabled: pc.disabled.stack.some(
+        (t) => t.layer.depth === leafDepth && t.value === false
+      ),
+      colour,
+      annotations: pc.annotations,
     }
   })
-  const additional = Object.entries(effOv?.additionalConstraints ?? {}).map(
-    ([name, ac]) => {
-      // `enabled` is the rule's own off switch, not a constraint field — keep it
-      // out of the displayed `Constraint`. A legacy `constraintOverrides` disable
-      // is still honoured for MIGs saved before the flag moved here.
-      const { enabled, ...base } = ac
-      const constraint: Constraint = { name, ...base }
-      const origin = ownNames.has(name)
-        ? ("own" as const)
-        : ("inherited" as const)
-      return {
-        constraint,
-        origin,
-        disabled: enabled === false || disabled(name),
-        reEnabled: reEnabled(name),
-        colour: colourOf(name, origin),
-      }
-    }
-  )
-  return [...standard, ...additional]
 }
 
 /**
  * Count what "Hide excluded" removes tree-wide: elements excluded in their own
- * right (effective `maxOccurs:0`) plus disabled constraints. `overrides` is the
- * effective overlay, the same source `constraintsAt` reads `disabled` from.
+ * right (effective `maxOccurs:0`) plus disabled constraints (the projection's
+ * effective disable state — a declaration's off switch or an overlay).
  */
-function countExcluded(
-  root: MessageElement,
-  overrides: ElementOverrides | undefined
-): number {
+function countExcluded(projection: MigProjection): number {
   let n = 0
-  const walk = (el: MessageElement, path: string) => {
-    if (isOwnExcluded(path, el, overrides)) n++
-    const ov = overrides?.[path]
-    const isDisabled = (name: string) =>
-      ov?.constraintOverrides?.[name]?.disabled ?? false
-    for (const constraint of el.constraints) {
-      if (isDisabled(constraint.name)) n++
+  for (const node of projection.byPath.values()) {
+    if (isOwnExcluded(node)) n++
+    for (const pc of node.constraints) {
+      if (pc.disabled.effective === true) n++
     }
-    for (const [name, ac] of Object.entries(ov?.additionalConstraints ?? {})) {
-      if (ac.enabled === false || isDisabled(name)) n++
-    }
-    for (const child of el.elements) walk(child, `${path}/${child.xmlTag}`)
   }
-  walk(root, rootPath(root))
   return n
 }
 
@@ -262,16 +220,16 @@ function countExcluded(
  */
 type TreeFilter = { keep: Set<string>; expand: Set<string> }
 
-/** True when any annotation value matches the (non-empty) query. Lets the text
- * filter find elements/constraints by the contents of their MIG annotations,
- * not just by name/tag. Null values (cleared overrides) never match. */
+/** True when any *effective* annotation value matches the (non-empty) query.
+ * Lets the text filter find elements/constraints by the contents of their MIG
+ * annotations, not just by name/tag. Cleared values (`null` in force) never
+ * match. */
 function annotationMatch(
-  annotations: Record<string, string | null> | undefined,
+  annotations: Record<string, Projected<string>>,
   q: string
 ): boolean {
-  if (!annotations) return false
-  for (const value of Object.values(annotations)) {
-    if (value != null && treeFilterMatch(value, q)) return true
+  for (const p of Object.values(annotations)) {
+    if (p.effective != null && treeFilterMatch(p.effective, q)) return true
   }
   return false
 }
@@ -289,96 +247,78 @@ function annotationMatch(
  * handles case folding and CamelHumps matching.
  */
 function buildFilter(
-  root: MessageElement,
+  root: MigNode,
   q: string,
   changesOnly: boolean,
-  ownOverrides: ElementOverrides | undefined,
-  effectiveOverrides: ElementOverrides | undefined
+  leafDepth: number
 ): TreeFilter {
   const keep = new Set<string>()
   const expand = new Set<string>()
-  const visit = (el: MessageElement, path: string): boolean => {
+  const visit = (node: MigNode): boolean => {
+    const el = node.element
     const textMatch =
       q === "" ||
       treeFilterMatch(el.name, q) ||
       treeFilterMatch(el.xmlTag, q) ||
-      annotationMatch(effectiveOverrides?.[path]?.annotations, q)
+      annotationMatch(node.annotations, q)
     const changeMatch =
-      !changesOnly ||
-      elementOverrideOrigin(path, ownOverrides, effectiveOverrides) !== null
+      !changesOnly || elementOverrideOrigin(node, leafDepth) !== null
     const selfMatch = textMatch && changeMatch
     let descMatch = false
-    for (const child of el.elements) {
-      if (visit(child, `${path}/${child.xmlTag}`)) descMatch = true
+    for (const child of node.children) {
+      if (visit(child)) descMatch = true
     }
-    for (const { constraint, colour } of constraintsAt(
-      path,
-      el,
-      ownOverrides,
-      effectiveOverrides
+    for (const { constraint, annotations, colour } of constraintsAt(
+      node,
+      leafDepth
     )) {
       const conMatch =
         (q === "" ||
           treeFilterMatch(constraint.name, q) ||
-          annotationMatch(
-            constraintAnnotations(constraint, effectiveOverrides?.[path]),
-            q
-          )) &&
+          annotationMatch(annotations, q)) &&
         (!changesOnly || colour !== null)
       if (conMatch) {
-        keep.add(`${path}/${constraint.name}`)
+        keep.add(`${node.path}/${constraint.name}`)
         descMatch = true
       }
     }
-    if (selfMatch || descMatch) keep.add(path)
-    if (descMatch) expand.add(path)
+    if (selfMatch || descMatch) keep.add(node.path)
+    if (descMatch) expand.add(node.path)
     return selfMatch || descMatch
   }
-  visit(root, rootPath(root))
+  visit(root)
   return { keep, expand }
 }
 
 /**
- * Walk the element tree, emitting only nodes whose ancestors are all expanded.
- * When `filter` is set, prune to its `keep` set and force its `expand` paths
- * open (a node also stays open if the user expanded it). When `hideExcluded` is
- * set, drop `maxOccurs:0` elements (and their subtrees) and disabled constraints
- * entirely. `ownOverrides`
- * drive the MIG-specific constraint nodes; `effectiveOverrides` (own + inherited)
- * drive exclusion styling and the displayed cardinality.
+ * Walk the projected tree, emitting only nodes whose ancestors are all
+ * expanded. When `filter` is set, prune to its `keep` set and force its
+ * `expand` paths open (a node also stays open if the user expanded it). When
+ * `hideExcluded` is set, drop `maxOccurs:0` elements (and their subtrees) and
+ * disabled constraints entirely. Exclusion styling and cardinality come from
+ * the projection's effective values; provenance tints from its touch stacks.
  */
 function flattenTree(
-  root: MessageElement,
+  root: MigNode,
   expanded: Set<string>,
   filter: TreeFilter | null,
   hideExcluded: boolean,
-  ownOverrides: ElementOverrides | undefined,
-  effectiveOverrides: ElementOverrides | undefined
+  leafDepth: number
 ): FlatNode[] {
   const out: FlatNode[] = []
-  const walk = (
-    el: MessageElement,
-    path: string,
-    level: number,
-    parentPath: string | null,
-    ancestorExcluded: boolean
-  ) => {
+  const walk = (node: MigNode, level: number, parentPath: string | null) => {
+    const path = node.path
     if (filter && !filter.keep.has(path)) return
-    const excluded =
-      ancestorExcluded || isOwnExcluded(path, el, effectiveOverrides)
+    const excluded = node.excluded.effective
     if (hideExcluded && excluded) return
 
     // Children are visible unless filtered out or (when hiding) excluded.
-    const childEls = el.elements.filter((c) => {
-      if (filter && !filter.keep.has(`${path}/${c.xmlTag}`)) return false
-      if (
-        hideExcluded &&
-        isOwnExcluded(`${path}/${c.xmlTag}`, c, effectiveOverrides)
-      )
-        return false
+    const childEls = node.children.filter((c) => {
+      if (filter && !filter.keep.has(c.path)) return false
+      if (hideExcluded && isOwnExcluded(c)) return false
       return true
     })
-    const cons = constraintsAt(path, el, ownOverrides, effectiveOverrides)
+    const cons = constraintsAt(node, leafDepth)
     const childCons = cons.filter((c) => {
       if (filter && !filter.keep.has(`${path}/${c.constraint.name}`))
         return false
@@ -393,8 +333,8 @@ function flattenTree(
       : expanded.has(path)
     out.push({
       kind: "element",
-      element: el,
-      ...effectiveOccurs(path, el, effectiveOverrides),
+      element: node.element,
+      ...effectiveOccurs(node),
       path,
       level,
       parentPath,
@@ -403,15 +343,11 @@ function flattenTree(
       excluded,
       // Coloured only for element-field overrides (constraint-only entries don't
       // tint the element); own override wins over an inherited one.
-      overrideOrigin: elementOverrideOrigin(
-        path,
-        ownOverrides,
-        effectiveOverrides
-      ),
+      overrideOrigin: elementOverrideOrigin(node, leafDepth),
     })
     if (!hasChildren || !isOpen) return
     for (const child of childEls) {
-      walk(child, `${path}/${child.xmlTag}`, level + 1, path, excluded)
+      walk(child, level + 1, path)
     }
     for (const {
       constraint,
@@ -436,19 +372,16 @@ function flattenTree(
       })
     }
   }
-  walk(root, rootPath(root), 0, null, false)
+  walk(root, 0, null)
   return out
 }
 
-/** Collect every expandable path at or under `el` (for the `*` subtree-expand key). */
-function collectExpandable(
-  el: MessageElement,
-  path: string,
-  into: Set<string>
-): void {
-  if (el.elements.length > 0 || el.constraints.length > 0) into.add(path)
-  for (const child of el.elements) {
-    collectExpandable(child, `${path}/${child.xmlTag}`, into)
+/** Collect every expandable path at or under `node` (for the `*` subtree-expand key). */
+function collectExpandable(node: MigNode, into: Set<string>): void {
+  if (node.children.length > 0 || node.constraints.length > 0)
+    into.add(node.path)
+  for (const child of node.children) {
+    collectExpandable(child, into)
   }
 }
 
@@ -468,47 +401,39 @@ function toSelected(node: FlatNode): SelectedNode {
  * Keyboard-first element tree: roving-tabindex ARIA
  * `tree` with a filter box, Show-XML-tags and Hide-excluded toggles, and a
  * detail pane wired to selection-follows-focus via `renderDetail`. Shared by the
- * read-only Message Explorer and the MIG Editor.
+ * read-only Message Explorer (a zero-layer projection) and the MIG Editor.
  *
- * Internal state (expansion, focus, filter) initializes from `root`, so callers
- * must remount (via `key`) when `root` changes to a different message.
+ * Internal state (expansion, focus, filter) initializes from the projection's
+ * root, so callers must remount (via `key`) when the message changes.
  */
 export function ElementTree({
-  root,
+  projection,
   ariaLabel,
   renderDetail,
-  elementOverrides,
-  effectiveOverrides,
   ref,
 }: {
-  root: MessageElement
+  /**
+   * The provenance projection to render — `projectMig(message, chain)`; the
+   * read-only Message Explorer passes a zero-layer projection
+   * (`projectMig(message, [])`). Drives structure, cardinality, exclusion,
+   * constraint rows, and the own/inherited provenance tints.
+   */
+  projection: MigProjection
   ariaLabel: string
   renderDetail: (
     selected: SelectedNode | null,
     actions: TreeActions
   ) => ReactNode
-  /**
-   * This MIG's **own** overrides keyed by `xmlPath` — each path's
-   * `additionalConstraints` appear as MIG-specific tree nodes. Omitted by the
-   * read-only Message Explorer.
-   */
-  elementOverrides?: ElementOverrides
-  /**
-   * **Effective** overrides (own merged over the inherited parent chain) — drive
-   * the displayed cardinality and the excluded styling/count. Defaults to
-   * `elementOverrides` when omitted (no inheritance); both omitted = the base
-   * message (Message Explorer).
-   */
-  effectiveOverrides?: ElementOverrides
   /** Imperative handle to select a node from outside (e.g. the diagnostics drawer). */
   ref?: Ref<ElementTreeHandle>
 }) {
-  const effective = effectiveOverrides ?? elementOverrides
+  const root = projection.root
+  const { leafDepth } = projection
   const [showXmlTags, setShowXmlTags] = useState(false)
   // Root is expanded by default; expansion is keyed by xmlPath so the keyboard
   // handler can drive it centrally (each node no longer owns its open state).
   const [expanded, setExpanded] = useState<Set<string>>(
-    () => new Set([rootPath(root)])
+    () => new Set([root.path])
   )
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
   const [filter, setFilter] = useState("")
@@ -518,13 +443,10 @@ export function ElementTree({
   const nodeRefs = useRef(new Map<string, HTMLElement>())
   const filterRef = useRef<HTMLInputElement>(null)
 
-  const excludedCount = useMemo(
-    () => countExcluded(root, effective),
-    [root, effective]
-  )
+  const excludedCount = useMemo(() => countExcluded(projection), [projection])
   // Whether to show the override-colour legend + "changes only" toggle (only in a
   // MIG with overrides).
-  const hasOverrides = !!effective && Object.keys(effective).length > 0
+  const hasOverrides = leafDepth > 0 && projection.fold.size > 0
   // Ignore a lingering "changes only" toggle once there's nothing to filter on.
   const changesActive = changesOnly && hasOverrides
   // Raw (trimmed, original-case) — an uppercase letter opts into CamelHumps
@@ -532,22 +454,12 @@ export function ElementTree({
   const q = filter.trim()
   const treeFilter = useMemo(
     () =>
-      q || changesActive
-        ? buildFilter(root, q, changesActive, elementOverrides, effective)
-        : null,
-    [root, q, changesActive, elementOverrides, effective]
+      q || changesActive ? buildFilter(root, q, changesActive, leafDepth) : null,
+    [root, q, changesActive, leafDepth]
   )
   const flatNodes = useMemo(
-    () =>
-      flattenTree(
-        root,
-        expanded,
-        treeFilter,
-        hideExcluded,
-        elementOverrides,
-        effective
-      ),
-    [root, expanded, treeFilter, hideExcluded, elementOverrides, effective]
+    () => flattenTree(root, expanded, treeFilter, hideExcluded, leafDepth),
+    [root, expanded, treeFilter, hideExcluded, leafDepth]
   )
   const noMatches = treeFilter !== null && flatNodes.length === 0
 
@@ -673,11 +585,14 @@ export function ElementTree({
       case "*":
         e.preventDefault()
         if (node.kind === "element" && node.hasChildren) {
-          setExpanded((prev) => {
-            const next = new Set(prev)
-            collectExpandable(node.element, node.path, next)
-            return next
-          })
+          const migNode = projection.byPath.get(node.path)
+          if (migNode) {
+            setExpanded((prev) => {
+              const next = new Set(prev)
+              collectExpandable(migNode, next)
+              return next
+            })
+          }
         }
         break
     }

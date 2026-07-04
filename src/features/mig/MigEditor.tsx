@@ -396,10 +396,8 @@ export function MigEditor({
       <ElementTree
         ref={treeRef}
         key={mig.messageIdentifier}
-        root={root}
+        projection={projection!}
         ariaLabel={`${mig.name} structure`}
-        elementOverrides={mig.elementOverrides}
-        effectiveOverrides={effectiveOverrides}
         renderDetail={(sel, actions) => {
           if (sel?.kind === "element") {
             return (

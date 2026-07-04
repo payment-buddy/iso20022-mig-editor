@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { CheckIcon, ExportIcon, PlusIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { CreateMigDialog } from "@/features/mig/CreateMigDialog"
@@ -11,6 +11,7 @@ import type {
   ERepository,
   MessageElement,
 } from "@/core/types/types"
+import { projectMig } from "@/core/mig/projectMig"
 import { hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
 import { downloadMessageYaml } from "./downloadMessage"
@@ -72,7 +73,9 @@ function MessageView({
   selectPath?: string
 }) {
   const { area, current, versions } = resolved
-  const root = current.rootElement
+  // The explorer is a zero-layer projection — same tree as the MIG editor,
+  // with no overlay in force.
+  const projection = useMemo(() => projectMig(current, []), [current])
   const [createOpen, setCreateOpen] = useState(false)
   const treeRef = useRef<ElementTreeHandle>(null)
 
@@ -151,7 +154,7 @@ function MessageView({
 
       <ElementTree
         ref={treeRef}
-        root={root}
+        projection={projection}
         ariaLabel={`${current.name} structure`}
         renderDetail={(sel) =>
           sel?.kind === "constraint" ? (
