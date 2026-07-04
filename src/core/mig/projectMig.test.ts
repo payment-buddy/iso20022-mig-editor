@@ -1,0 +1,320 @@
+import { describe, expect, it } from "vitest"
+import { fieldValue, FIELD_KEYS } from "@/core/model/fields"
+import { resolveConstraints } from "./constraints"
+import { mergeOverrides } from "./effectiveMig"
+import { buildPathOrder } from "./serializeMig"
+import {
+  flattenEffectiveOverrides,
+  flattenOverridesBelow,
+  projectMig,
+  projectedBelow,
+  touchedAt,
+} from "./projectMig"
+import { constraint, el, messageOf } from "./__fixtures__/messageFixture"
+import type { MessageImplementationGuide } from "@/core/types/types"
+
+// A miniature pacs.008 shape. Ustrd carries an ISO rule (with annotations) and
+// text facets so constraint overlays and the length fallback are exercised.
+const ROOT = el("Document", {}, [
+  el("GrpHdr", {}, [
+    el("MsgId", { baseType: "Text", maxLength: 35 }),
+    el("CreDtTm"),
+  ]),
+  el("CdtTrfTxInf", {}, [
+    el("ChrgBr", {
+      baseType: "CodeSet",
+      codes: [
+        { codeName: "DEBT", definition: "" },
+        { codeName: "CRED", definition: "" },
+        { codeName: "SHAR", definition: "" },
+      ],
+    }),
+    el("RmtInf", {}, [
+      el("Ustrd", {
+        baseType: "Text",
+        length: 140,
+        constraints: [
+          constraint("IsoRule", {
+            expression: "count(Ustrd) <= 1",
+            annotations: { Severity: "warn" },
+          }),
+        ],
+      }),
+    ]),
+  ]),
+])
+
+const MESSAGE = messageOf(ROOT)
+
+const P = {
+  msgId: "/Document/GrpHdr/MsgId",
+  creDtTm: "/Document/GrpHdr/CreDtTm",
+  chrgBr: "/Document/CdtTrfTxInf/ChrgBr",
+  rmtInf: "/Document/CdtTrfTxInf/RmtInf",
+  ustrd: "/Document/CdtTrfTxInf/RmtInf/Ustrd",
+}
+
+// Three layers: EPC (root ancestor) → CSM → Bank (leaf).
+const EPC: MessageImplementationGuide = {
+  name: "EPC",
+  version: "2023",
+  messageIdentifier: "pacs.008.001.08",
+  elementAnnotationNames: ["Status"],
+  elementOverrides: {
+    [P.ustrd]: {
+      maxLength: 70,
+      annotations: { Status: "epc" },
+      additionalConstraints: {
+        // Declared disabled here; CSM's redeclaration drops the flag (v1
+        // whole-entry union quirk).
+        R1: { definition: "EPC rule", enabled: false },
+      },
+      constraintOverrides: {
+        IsoRule: { disabled: true, annotations: { Severity: "error" } },
+      },
+    },
+    [P.creDtTm]: { maxOccurs: 0 },
+    [P.chrgBr]: { allowedValues: ["SHAR"] },
+    "/Not/In/Schema": { definition: "orphan" },
+  },
+}
+
+const CSM: MessageImplementationGuide = {
+  name: "CSM",
+  version: "1.2",
+  messageIdentifier: "pacs.008.001.08",
+  parentMIG: "EPC:2023",
+  elementOverrides: {
+    [P.ustrd]: {
+      maxLength: 140,
+      additionalConstraints: {
+        R1: { definition: "CSM rule", expression: "len(Ustrd) > 0" },
+      },
+      constraintOverrides: { IsoRule: { disabled: false } },
+    },
+    [P.chrgBr]: { allowedValues: null }, // remove EPC's restriction
+  },
+}
+
+const BANK: MessageImplementationGuide = {
+  name: "Bank",
+  version: "1.0",
+  messageIdentifier: "pacs.008.001.08",
+  parentMIG: "CSM:1.2",
+  elementOverrides: {
+    [P.msgId]: { pattern: "[A-Z]+", definition: null },
+    [P.rmtInf]: { maxOccurs: 0 },
+    [P.ustrd]: {
+      annotations: { Status: "bank" },
+      constraintOverrides: {
+        IsoRule: { annotations: { Severity: null } },
+        R1: { disabled: true },
+      },
+    },
+  },
+}
+
+const CHAIN = [EPC, CSM, BANK]
+
+const projection = () => projectMig(MESSAGE, CHAIN)
+
+describe("projectMig — provenance", () => {
+  it("stacks field touches ancestor-first and the last one wins", () => {
+    const p = projection().byPath.get(P.ustrd)!.fields.maxLength!
+    expect(p.iso).toBe(140) // length → maxLength fallback
+    expect(p.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["EPC", 70],
+      ["CSM", 140],
+    ])
+    expect(p.effective).toBe(140)
+    expect(p.state).toBe("set")
+    expect(p.source?.name).toBe("CSM")
+    expect(p.source?.depth).toBe(2)
+  })
+
+  it("an explicit null projects as state 'removed'", () => {
+    const p = projection().byPath.get(P.chrgBr)!.fields.allowedValues!
+    expect(p.iso).toEqual(["DEBT", "CRED", "SHAR"])
+    expect(p.effective).toBeNull()
+    expect(p.state).toBe("removed")
+    expect(p.source?.name).toBe("CSM")
+
+    const def = projection().byPath.get(P.msgId)!.fields.definition!
+    expect(def.state).toBe("removed")
+    expect(def.source?.name).toBe("Bank")
+  })
+
+  it("untouched applicable fields project as state 'iso'", () => {
+    const p = projection().byPath.get(P.msgId)!.fields.maxLength!
+    expect(p).toMatchObject({
+      iso: 35,
+      effective: 35,
+      state: "iso",
+      source: null,
+      stack: [],
+    })
+  })
+
+  it("projectedBelow yields the reset baseline; touchedAt spots the leaf", () => {
+    const proj = projection()
+    const ustrd = proj.byPath.get(P.ustrd)!
+
+    const status = ustrd.annotations.Status
+    expect(status.effective).toBe("bank")
+    expect(touchedAt(status, proj.leafDepth)).toBe(true)
+    expect(projectedBelow(status, proj.leafDepth)).toMatchObject({
+      value: "epc",
+      source: { name: "EPC" },
+    })
+
+    const maxLength = ustrd.fields.maxLength!
+    expect(touchedAt(maxLength, proj.leafDepth)).toBe(false)
+    expect(projectedBelow(maxLength, proj.leafDepth).value).toBe(140)
+    // Below everything → the ISO baseline.
+    expect(projectedBelow(maxLength, 1)).toMatchObject({
+      value: 140,
+      state: "iso",
+      source: null,
+    })
+  })
+
+  it("normalizes disable/re-enable into one stacked Projected", () => {
+    const ustrd = projection().byPath.get(P.ustrd)!
+    const iso = ustrd.constraints.find((c) => c.name === "IsoRule")!
+    expect(iso.origin).toBe("standard")
+    expect(iso.declaredBy).toBeNull()
+    expect(iso.disabled.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["EPC", true],
+      ["CSM", false],
+    ])
+    expect(iso.disabled.effective).toBe(false) // CSM re-enabled it
+    expect(iso.disabled.source?.name).toBe("CSM")
+  })
+
+  it("overlays constraint annotations per name, null clearing in force", () => {
+    const ustrd = projection().byPath.get(P.ustrd)!
+    const iso = ustrd.constraints.find((c) => c.name === "IsoRule")!
+    const severity = iso.annotations.Severity
+    expect(severity.iso).toBe("warn")
+    expect(severity.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["EPC", "error"],
+      ["Bank", null],
+    ])
+    expect(severity.state).toBe("removed")
+  })
+
+  it("pins the whole-entry union quirk with attribution", () => {
+    const ustrd = projection().byPath.get(P.ustrd)!
+    const r1 = ustrd.constraints.find((c) => c.name === "R1")!
+    expect(r1.origin).toBe("additional")
+    // CSM's redeclaration is in force — EPC's enabled:false is gone with it.
+    expect(r1.declaredBy?.name).toBe("CSM")
+    expect(r1.definition.effective).toBe("CSM rule")
+    expect(r1.expression.effective).toBe("len(Ustrd) > 0")
+    // …but Bank's constraintOverrides disable applies on top.
+    expect(r1.disabled.effective).toBe(true)
+    expect(r1.disabled.source?.name).toBe("Bank")
+  })
+
+  it("propagates exclusion to descendants as viaAncestor", () => {
+    const proj = projection()
+    const rmtInf = proj.byPath.get(P.rmtInf)!
+    expect(rmtInf.excluded).toMatchObject({
+      effective: true,
+      viaAncestor: false,
+    })
+    expect(rmtInf.excluded.source?.name).toBe("Bank")
+
+    const ustrd = proj.byPath.get(P.ustrd)!
+    expect(ustrd.excluded).toMatchObject({
+      effective: true,
+      viaAncestor: true,
+      source: null,
+    })
+  })
+
+  it("lists orphan override paths and keeps them out of byPath", () => {
+    const proj = projection()
+    expect(proj.orphanPaths).toEqual(["/Not/In/Schema"])
+    expect(proj.byPath.has("/Not/In/Schema")).toBe(false)
+  })
+
+  it("gives DAG-shared elements a distinct node per path", () => {
+    const shared = el("Amt", { baseType: "Amount", totalDigits: 18 })
+    const root = el("Doc", {}, [
+      el("A", {}, [shared]),
+      el("B", {}, [shared]),
+    ])
+    const proj = projectMig(messageOf(root), [])
+    const a = proj.byPath.get("/Doc/A/Amt")!
+    const b = proj.byPath.get("/Doc/B/Amt")!
+    expect(a).not.toBe(b)
+    expect(a.element).toBe(b.element)
+    expect(proj.byPath.size).toBe(5)
+  })
+
+  it("projects the plain ISO message with an empty chain", () => {
+    const proj = projectMig(MESSAGE, [])
+    expect(proj.leafDepth).toBe(0)
+    expect(proj.layers).toEqual([])
+    const ustrd = proj.byPath.get(P.ustrd)!
+    expect(ustrd.fields.maxLength).toMatchObject({ state: "iso", effective: 140 })
+    expect(ustrd.constraints).toHaveLength(1)
+    expect(ustrd.constraints[0].disabled.effective).toBe(false)
+  })
+
+  it("unions annotation-name declarations ancestor-first", () => {
+    const proj = projection()
+    expect(proj.elementAnnotationNames).toEqual(["Status"])
+    expect(proj.constraintAnnotationNames).toEqual([])
+  })
+})
+
+describe("projectMig — parity with the classic reads", () => {
+  it("flattenEffectiveOverrides ≡ mergeOverrides(chain)", () => {
+    expect(flattenEffectiveOverrides(projection())).toEqual(
+      mergeOverrides(CHAIN)
+    )
+  })
+
+  it("flattenOverridesBelow(leafDepth) ≡ mergeOverrides(chain without leaf)", () => {
+    const proj = projection()
+    expect(flattenOverridesBelow(proj, proj.leafDepth)).toEqual(
+      mergeOverrides([EPC, CSM])
+    )
+  })
+
+  it("every projected field effective ≡ fieldValue over the layer overrides", () => {
+    const proj = projection()
+    for (const node of proj.byPath.values()) {
+      const layerOverrides = CHAIN.map((m) => m.elementOverrides[node.path])
+      for (const key of FIELD_KEYS) {
+        const p = node.fields[key]
+        if (!p) continue
+        expect(p.effective, `${node.path}.${key}`).toEqual(
+          fieldValue(key, node.element, ...layerOverrides)
+        )
+      }
+    }
+  })
+
+  it("every projected disabled ≡ resolveConstraints over the merged override", () => {
+    const proj = projection()
+    const merged = mergeOverrides(CHAIN)
+    for (const node of proj.byPath.values()) {
+      const resolved = resolveConstraints(node.element, merged[node.path])
+      expect(
+        node.constraints.map((c) => [c.name, c.disabled.effective]),
+        node.path
+      ).toEqual(resolved.map((r) => [r.constraint.name, r.disabled]))
+    }
+  })
+
+  it("ordinals match buildPathOrder one-for-one", () => {
+    const proj = projection()
+    const order = buildPathOrder(ROOT)
+    expect(proj.byPath.size).toBe(order.size)
+    for (const [path, node] of proj.byPath)
+      expect(node.ordinal, path).toBe(order.get(path))
+  })
+})
