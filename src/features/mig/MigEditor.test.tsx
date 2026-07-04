@@ -1379,10 +1379,9 @@ describe("MigEditor", () => {
     const panel = screen.getByRole("region", { name: /element details/i })
 
     // Max length inherits the parent's 20 (not the ISO 35), flagged with a blue
-    // "inherited" diamond (consistent with the element-tree tint).
-    const inheritedDot = within(panel).getByTitle(
-      /inherited from a parent mig: 20/i
-    )
+    // "inherited" diamond (consistent with the element-tree tint) that names
+    // the contributing MIG.
+    const inheritedDot = within(panel).getByTitle(/inherited from Base 1: 20/i)
     expect(inheritedDot).toBeInTheDocument()
     expect(inheritedDot).toHaveClass("rotate-45", "bg-provenance-inherited")
     await user.click(
@@ -1416,7 +1415,7 @@ describe("MigEditor", () => {
       ]
     ).toBeUndefined()
     expect(
-      within(panel).getByTitle(/inherited from a parent mig: 20/i)
+      within(panel).getByTitle(/inherited from Base 1: 20/i)
     ).toBeInTheDocument()
   })
 
@@ -1943,14 +1942,15 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("treeitem", { name: "GrpHdr" }))
     const panel = screen.getByRole("region", { name: /element details/i })
 
-    // Owner is overridden here (over the parent's "ops") → own (green) dot.
-    expect(within(panel).getByTitle("Overridden — inherited: ops")).toHaveClass(
-      "bg-provenance-own"
-    )
+    // Owner is overridden here (over the parent's "ops") → own (green) dot; the
+    // tooltip names the MIG the baseline comes from.
+    expect(
+      within(panel).getByTitle("Overridden — inherited: ops (Base 1.0)")
+    ).toHaveClass("bg-provenance-own")
     expect(within(panel).getByText("mine")).toBeInTheDocument()
     // Usage is inherited from the parent → inherited (blue) dot, value shown.
     expect(
-      within(panel).getByTitle("Inherited from a parent MIG: credit")
+      within(panel).getByTitle("Inherited from Base 1.0: credit")
     ).toHaveClass("bg-provenance-inherited")
     expect(within(panel).getByText("credit")).toBeInTheDocument()
     // "Extra" is declared only by the parent — the child doesn't list it, so its

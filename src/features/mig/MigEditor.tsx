@@ -404,10 +404,8 @@ export function MigEditor({
               // Keyed by path so navigating elements resets any in-progress edit.
               <MigElementDetail
                 key={sel.path}
-                element={sel.element}
-                path={sel.path}
-                override={mig.elementOverrides[sel.path]}
-                inherited={inheritedOverrides[sel.path]}
+                node={projection!.byPath.get(sel.path)!}
+                leafDepth={projection!.leafDepth}
                 propertyNames={mig.elementAnnotationNames ?? []}
                 onSet={(field, value) =>
                   persist(setOverrideField(mig, sel.path, field, value))

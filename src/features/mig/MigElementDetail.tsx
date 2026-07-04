@@ -4,7 +4,7 @@ import {
   PlusIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
-import type { ElementOverride, MessageElement } from "@/core/types/types"
+import type { ElementOverride } from "@/core/types/types"
 import {
   createValueValidator,
   looseningWarning,
@@ -12,9 +12,16 @@ import {
   rangeWarning,
 } from "@/core/mig/fieldValidation"
 import {
+  projectedBelow,
+  touchedAt,
+  type Layer,
+  type MigNode,
+} from "@/core/mig/projectMig"
+import {
   arraysEqual,
   FIELDS,
-  fieldBaseline,
+  type FieldKey,
+  type FieldValue,
   type NumericFieldKey,
 } from "@/core/model/fields"
 import { EditableList } from "@/components/ui/editable-list"
@@ -22,32 +29,28 @@ import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailPanel, Field } from "@/features/repository/ElementTree"
 import { ProvenanceDot } from "./ProvenanceDot"
 
+/** `name version` for a provenance tooltip; undefined when ISO. */
+const layerName = (layer: Layer | null) =>
+  layer ? `${layer.name} ${layer.version}` : undefined
+
 /**
  * Element detail/edit panel for the MIG Editor. Read-only
  * identity fields plus editable override fields, each showing its inherited
- * baseline with an overridden flag + reset-to-inherited affordance. This slice
- * covers **Definition**, **Min/Max Occurs**, and **Min/Max Length** (the latter
- * only for length-bearing base types). Inclusive/digits/etc. follow.
+ * baseline (with the contributing MIG named, via the projection's blame stack)
+ * and an overridden flag + reset-to-inherited affordance.
  */
 export function MigElementDetail({
-  element,
-  path,
-  override,
-  inherited,
+  node,
+  leafDepth,
   propertyNames,
   onSet,
   onClear,
   onAddConstraint,
 }: {
-  element: MessageElement
-  path: string
-  override: ElementOverride | undefined
-  /**
-   * Effective override inherited from the parent-MIG chain (merged), used as the
-   * baseline a field shows and resets to. Absent fields fall back to the ISO
-   * standard. Omitted when this MIG has no (loaded) parent.
-   */
-  inherited: ElementOverride | undefined
+  /** The projected element — ISO base plus every layer's touches. */
+  node: MigNode
+  /** The edited MIG's chain depth; its touches read as "overridden here". */
+  leafDepth: number
   /** Declared MIG-level annotation names (managed in the metadata block). */
   propertyNames: string[]
   /** Persist one override field. */
@@ -60,34 +63,61 @@ export function MigElementDetail({
   /** Add a MIG-specific constraint to this element and select it in the tree. */
   onAddConstraint: () => void
 }) {
-  // Key-presence, not truthiness: a stored `null` still counts as set.
-  const has = (field: keyof ElementOverride) =>
-    override !== undefined && field in override
-  const inh = (field: keyof ElementOverride) =>
-    inherited !== undefined && field in inherited
+  const { element, path } = node
+  // Key-presence, not truthiness: a stored `null` still counts as set — a
+  // leaf-depth touch in the projected stack is exactly that.
+  const has = (field: FieldKey) => {
+    const p = node.fields[field]
+    return p !== undefined && touchedAt(p, leafDepth)
+  }
+  const below = (field: FieldKey) => {
+    const p = node.fields[field]
+    return p
+      ? projectedBelow(p, leafDepth)
+      : { value: null, state: "iso" as const, source: null }
+  }
   // A field shown without its own override but set by a parent reads "inherited".
-  const inheritedHere = (field: keyof ElementOverride) =>
-    !has(field) && inh(field)
-  // Per-field state for a numeric facet: baseline (inherited-or-ISO, from the
-  // field registry — the same rule `normalizeMig` slims imports with), own-
+  const inheritedHere = (field: FieldKey) =>
+    !has(field) && below(field).state !== "iso"
+  /** The layer that set the baseline (reset target), for the dot tooltip. */
+  const sourceName = (field: FieldKey) => layerName(below(field).source)
+  // The baseline a field shows and resets to — the value in force below this
+  // MIG (classic `fieldBaseline` conventions: an inherited `definition: null`
+  // reads as the empty string; a corrupt non-number falls back to ISO).
+  const baselineOf = (field: FieldKey): FieldValue => {
+    const p = node.fields[field]
+    if (!p) return null
+    const b = projectedBelow(p, leafDepth)
+    if (b.state === "iso") return p.iso
+    if (field === "definition") return b.value ?? ""
+    if (
+      FIELDS[field].kind === "number" &&
+      b.value !== null &&
+      typeof b.value !== "number"
+    )
+      return p.iso
+    return b.value
+  }
+  // Per-field state for a numeric facet: baseline (inherited-or-ISO), own-
   // override and inherited flags, and the effective value in force.
   const numField = (field: NumericFieldKey) => {
-    const baseline = fieldBaseline(field, element, inherited) as number | null
+    const baseline = baselineOf(field) as number | null
     const overridden = has(field)
-    const raw = override?.[field]
+    const raw = node.fields[field]?.effective
     return {
       baseline,
       overridden,
       inherited: inheritedHere(field),
+      sourceName: sourceName(field),
       effective: overridden ? (typeof raw === "number" ? raw : null) : baseline,
     }
   }
 
   // Definition (text). Inherited-or-ISO baseline.
   const defOverridden = has("definition")
-  const defBaseline = fieldBaseline("definition", element, inherited) as string
+  const defBaseline = baselineOf("definition") as string
   const defEffective = defOverridden
-    ? (override?.definition ?? "")
+    ? ((node.fields.definition?.effective as string | null) ?? "")
     : defBaseline
   const commitDefinition = (text: string) =>
     text === defBaseline ? onClear("definition") : onSet("definition", text)
@@ -173,11 +203,9 @@ export function MigElementDetail({
 
   // Pattern (regex text). Empty means "no pattern" (null = remove the constraint).
   const patternOverridden = has("pattern")
-  const basePattern = fieldBaseline("pattern", element, inherited) as
-    | string
-    | null
+  const basePattern = baselineOf("pattern") as string | null
   const patternEffective = patternOverridden
-    ? (override?.pattern ?? "")
+    ? ((node.fields.pattern?.effective as string | null) ?? "")
     : (basePattern ?? "")
   const patternWarn = patternWarning(patternEffective || null)
   const commitPattern = (text: string) => {
@@ -186,16 +214,22 @@ export function MigElementDetail({
     else onSet("pattern", value)
   }
 
+  // A stored explicit `null` list ("remove the restriction", MIG_FORMAT §5) —
+  // shown as an empty list; an empty-list commit must PRESERVE it rather than
+  // clear back to inheriting. "Reset to inherited" is the way out of it.
+  const listRemoved = (field: "allowedValues" | "examples") =>
+    has(field) && node.fields[field]?.state === "removed"
+
   // Allowed values (enumerated). Baseline is the inherited list, else the ISO code set.
   const showAllowedValues = FIELDS.allowedValues.appliesTo(element)
   const baseAllowedValues =
-    (fieldBaseline("allowedValues", element, inherited) as string[] | null) ??
-    []
+    (baselineOf("allowedValues") as string[] | null) ?? []
   const allowedOverridden = has("allowedValues")
   const effectiveAllowed = allowedOverridden
-    ? (override?.allowedValues ?? [])
+    ? ((node.fields.allowedValues?.effective as string[] | null) ?? [])
     : baseAllowedValues
   const commitAllowed = (values: string[]) => {
+    if (values.length === 0 && listRemoved("allowedValues")) return
     // Empty or back-to-inherited means "no override"
     if (values.length === 0 || arraysEqual(values, baseAllowedValues))
       onClear("allowedValues")
@@ -204,27 +238,34 @@ export function MigElementDetail({
 
   // Examples (simple types only).
   const showExamples = FIELDS.examples.appliesTo(element)
-  const baseExamples =
-    (fieldBaseline("examples", element, inherited) as string[] | null) ?? []
+  const baseExamples = (baselineOf("examples") as string[] | null) ?? []
   const examplesOverridden = has("examples")
   const effectiveExamples = examplesOverridden
-    ? (override?.examples ?? [])
+    ? ((node.fields.examples?.effective as string[] | null) ?? [])
     : baseExamples
   const commitExamples = (values: string[]) => {
+    if (values.length === 0 && listRemoved("examples")) return
     if (values.length === 0 || arraysEqual(values, baseExamples))
       onClear("examples")
     else onSet("examples", values)
   }
 
   // Allowed values and examples are validated against the effective (inherited +
-  // own) length/pattern, so an inherited constraint still applies.
-  const validateValue = createValueValidator(element, {
-    ...inherited,
-    ...override,
-  })
+  // own) length/pattern, so an inherited constraint still applies. Rebuild the
+  // merged override for this path from the projection's effective values.
+  const effectiveOverride: ElementOverride = {}
+  for (const [field, p] of Object.entries(node.fields)) {
+    if (p.state !== "iso")
+      (effectiveOverride as Record<string, FieldValue>)[field] = p.effective
+  }
+  const validateValue = createValueValidator(element, effectiveOverride)
 
-  // Custom property values for this element (names are declared MIG-level).
-  const customValues = override?.annotations ?? {}
+  // Custom property values this MIG sets itself (leaf-depth touches).
+  const customValues: Record<string, string> = {}
+  for (const [name, p] of Object.entries(node.annotations)) {
+    const touch = p.stack.find((t) => t.layer.depth === leafDepth)
+    if (touch?.value != null) customValues[name] = touch.value
+  }
   const setCustomValue = (name: string, value: string) => {
     const next = { ...customValues }
     if (value.trim() === "") delete next[name]
@@ -254,6 +295,7 @@ export function MigElementDetail({
         overridden={defOverridden}
         inherited={inheritedHere("definition")}
         baseline={defBaseline || "none"}
+        sourceName={sourceName("definition")}
         onReset={() => onClear("definition")}
       >
         <InlineEdit
@@ -272,6 +314,7 @@ export function MigElementDetail({
           baseline={minOccurs.baseline}
           overridden={minOccurs.overridden}
           inherited={minOccurs.inherited}
+          sourceName={minOccurs.sourceName}
           warning={minOccursWarn}
           effective={minOccurs.effective}
           allowNull={false}
@@ -285,6 +328,7 @@ export function MigElementDetail({
           baseline={maxOccurs.baseline}
           overridden={maxOccurs.overridden}
           inherited={maxOccurs.inherited}
+          sourceName={maxOccurs.sourceName}
           warning={maxOccursWarn}
           effective={maxOccurs.effective}
           allowNull
@@ -302,6 +346,7 @@ export function MigElementDetail({
             baseline={minLength.baseline}
             overridden={minLength.overridden}
             inherited={minLength.inherited}
+            sourceName={minLength.sourceName}
             warning={minLengthWarn}
             effective={minLength.effective}
             allowNull
@@ -315,6 +360,7 @@ export function MigElementDetail({
             baseline={maxLength.baseline}
             overridden={maxLength.overridden}
             inherited={maxLength.inherited}
+            sourceName={maxLength.sourceName}
             warning={maxLengthWarn}
             effective={maxLength.effective}
             allowNull
@@ -333,6 +379,7 @@ export function MigElementDetail({
             baseline={minInclusive.baseline}
             overridden={minInclusive.overridden}
             inherited={minInclusive.inherited}
+            sourceName={minInclusive.sourceName}
             warning={minInclusiveWarn}
             effective={minInclusive.effective}
             allowNull
@@ -347,6 +394,7 @@ export function MigElementDetail({
             baseline={maxInclusive.baseline}
             overridden={maxInclusive.overridden}
             inherited={maxInclusive.inherited}
+            sourceName={maxInclusive.sourceName}
             warning={maxInclusiveWarn}
             effective={maxInclusive.effective}
             allowNull
@@ -366,6 +414,7 @@ export function MigElementDetail({
             baseline={totalDigits.baseline}
             overridden={totalDigits.overridden}
             inherited={totalDigits.inherited}
+            sourceName={totalDigits.sourceName}
             warning={totalDigitsWarn}
             effective={totalDigits.effective}
             allowNull
@@ -379,6 +428,7 @@ export function MigElementDetail({
             baseline={fractionDigits.baseline}
             overridden={fractionDigits.overridden}
             inherited={fractionDigits.inherited}
+            sourceName={fractionDigits.sourceName}
             warning={fractionDigitsWarn}
             effective={fractionDigits.effective}
             allowNull
@@ -396,6 +446,7 @@ export function MigElementDetail({
           inherited={inheritedHere("pattern")}
           warning={patternWarn}
           baseline={basePattern || "none"}
+          sourceName={sourceName("pattern")}
           onReset={() => onClear("pattern")}
         >
           <InlineEdit
@@ -413,6 +464,7 @@ export function MigElementDetail({
           overridden={allowedOverridden}
           inherited={inheritedHere("allowedValues")}
           baseline={summarize(baseAllowedValues)}
+          sourceName={sourceName("allowedValues")}
           onReset={() => onClear("allowedValues")}
         >
           <EditableList
@@ -431,6 +483,7 @@ export function MigElementDetail({
           overridden={examplesOverridden}
           inherited={inheritedHere("examples")}
           baseline={summarize(baseExamples)}
+          sourceName={sourceName("examples")}
           onReset={() => onClear("examples")}
         >
           <EditableList
@@ -451,8 +504,12 @@ export function MigElementDetail({
           {propertyNames.map((name) => {
             // Annotations have no ISO baseline: a value is set by this MIG (own)
             // or inherited from a parent; show the effective value + provenance.
-            const ownVal = override?.annotations?.[name]
-            const inhVal = inherited?.annotations?.[name]
+            const ownVal = customValues[name]
+            const projected = node.annotations[name]
+            const inheritedBelow = projected
+              ? projectedBelow(projected, leafDepth)
+              : null
+            const inhVal = inheritedBelow?.value ?? undefined
             const overridden = ownVal != null && ownVal !== ""
             const inheritedHere = !overridden && inhVal != null && inhVal !== ""
             const value =
@@ -465,6 +522,7 @@ export function MigElementDetail({
                     overridden={overridden}
                     inherited={inheritedHere}
                     baseline={inhVal || "—"}
+                    sourceName={layerName(inheritedBelow?.source ?? null)}
                   />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -516,6 +574,7 @@ function NumberOverrideField({
   overridden,
   inherited = false,
   warning = null,
+  sourceName,
   effective,
   allowNull,
   emptyLabel,
@@ -529,6 +588,8 @@ function NumberOverrideField({
   overridden: boolean
   inherited?: boolean
   warning?: string | null
+  /** The MIG that set the baseline, for the provenance tooltip. */
+  sourceName?: string
   effective: number | null
   allowNull: boolean
   emptyLabel: string
@@ -565,6 +626,7 @@ function NumberOverrideField({
       inherited={inherited}
       warning={warning}
       baseline={fmt(baseline)}
+      sourceName={sourceName}
       onReset={onClear}
     >
       <InlineEdit
@@ -591,6 +653,7 @@ function OverrideRow({
   inherited = false,
   warning = null,
   baseline,
+  sourceName,
   onReset,
   children,
 }: {
@@ -600,6 +663,8 @@ function OverrideRow({
   /** Advisory loosening warning shown beneath the field. */
   warning?: string | null
   baseline: string
+  /** The MIG that set the baseline, for the provenance tooltip. */
+  sourceName?: string
   onReset: () => void
   children: ReactNode
 }) {
@@ -614,6 +679,7 @@ function OverrideRow({
             overridden={overridden}
             inherited={inherited}
             baseline={baseline}
+            sourceName={sourceName}
           />
         </div>
         {overridden && (
