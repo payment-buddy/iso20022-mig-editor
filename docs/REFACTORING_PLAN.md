@@ -150,7 +150,16 @@ Also in this stage (small, enabled by the registry):
 - **Exit:** all v1 tests + golden corpus pass; the duplicate lists are
   deleted, not deprecated.
 
-### Stage 2 — Provenance projection *(L — the pivotal stage)*
+### Stage 2 — Provenance projection *(L — the pivotal stage)* ✅ **done 2026-08-05**
+
+> Landed as specified, with two recorded interpretation notes:
+> `validateInstance` keeps its `(root, message, effectiveOverrides)` signature
+> until Stage 4 — the editor feeds it a memoized flatten of the projection —
+> and the read-only Message Explorer renders a **zero-layer projection**
+> (`projectMig(message, [])`), so the tree has no dual code path. Added along
+> the way (beyond the plan): provenance dots name the specific contributing
+> MIG, and `ElementTree.test.tsx` is the tree's first direct unit net (the
+> Stage 3 parity baseline).
 
 - Implement `projectMig` (§1.2) in `core/mig/`, built on the existing
   chain-resolution (`resolveParentChain` stays). The merge fold records
