@@ -1,18 +1,20 @@
 # MIG File Format
 
 > The on-disk format for a Message Implementation Guide. Designed to be **git-native**:
-> deterministic, readable, and diff-stable. One MIG per file.
->
-> Status: agreed during redesign review. Mark up to change.
+> deterministic, readable, and diff-stable. A file is a multi-document YAML
+> stream — one MIG per document.
 
 ---
 
 ## 1. File conventions
 
-- **One MIG per file.** Bulk export bundles several MIGs as a `---`-separated multi-document YAML stream (each
-  document byte-identical to its standalone file); this form is reserved for backup / bulk export, never the
-  committed artifact. Import also still accepts the legacy single-document YAML array.
-- **`formatVersion`** at the top — migration anchor for future format changes.
+- **A file is a multi-document YAML stream: one MIG per `---` document.** A single-MIG file is a
+  one-document stream (it still starts with `---`), so single and bulk export share one shape, each document
+  is byte-identical to what the same MIG would export alone, and concatenating two exported files yields a
+  valid stream. Import also still accepts the legacy single-document YAML array (transitional).
+- **Documents are sorted by `name:version`** (plain code-point comparison — no locale collation), so the
+  same set of MIGs always produces the same file regardless of selection order or which screen exported it.
+- **`formatVersion`** at the top of each document — migration anchor for future format changes.
 - **No volatile metadata** in the file (no `createdAt` / `updatedAt` / `author`). Git history and the in-app edit
   history cover that; timestamps would churn `git blame`.
 - File ends with a **trailing newline**, 2-space indentation.
@@ -23,8 +25,12 @@ These produce stable, reviewable diffs and are **not optional** — they're the 
 
 - **Deterministic field order** (see §3, §4) — same data always serializes identically.
 - **`elementOverrides` ordered by message schema (document) order**, parents before children — *not* alphabetical.
-  Requires the message definition in scope at export (precompute a `path → ordinal` index). Rationale: the file reads
+  Requires the message definition in scope at export (each document uses a `path → ordinal` index built from **its
+  own** MIG's message — a stream may mix MIGs of different messages). Rationale: the file reads
   like the message; a new override lands next to its neighbors instead of mid-file.
+  When a MIG's message can't be resolved (emergency backups from a broken store), its overrides fall back to
+  **alphabetical path order** — deterministic, but expect a one-time reorder next time it exports with the
+  repository available.
 - **No line wrapping:** `lineWidth: 0`. Long text never auto-reflows, so a one-word edit doesn't rewrite a whole
   paragraph.
 - **Multi-line strings as block literals** (`|`/`|-`), for line-by-line diffs.
@@ -127,10 +133,10 @@ Elements and constraints each have an **independent** set of custom properties:
   Removing a declared name strips that key from **every** target of its kind. A constraint always survives this (it
   still has `name`/`definition`); an element override survives too — unless the strip leaves it empty, in which case
   it's pruned like any redundant override (§5).
-- **Ordering:** each `annotations` map serializes in its **declared-name order, then alphabetical** for any leftover
-  keys — using the matching list (`elementAnnotationNames` for element maps, `constraintAnnotationNames` for constraint
-  maps). A stored value whose name isn't (or is no longer) declared sorts into that alphabetical tail and isn't surfaced
-  in the editor until the name is (re)declared.
+- **Ordering:** each `annotations` map serializes **alphabetically by name**. The declared-name lists control what the
+  editor surfaces, never file order — otherwise renaming or reordering a declared name would rewrite every annotation
+  block in the file (diff noise). A stored value whose name isn't (or is no longer) declared still serializes in its
+  alphabetical place and isn't surfaced in the editor until the name is (re)declared.
 
 ## 5. Inherit / unset / set — the tri-state ⚠️ (key semantics)
 

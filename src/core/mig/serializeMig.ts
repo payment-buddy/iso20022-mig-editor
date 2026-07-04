@@ -1,12 +1,19 @@
 // Canonical MIG → YAML serialization (deterministic, diff-stable form).
 //
 // The contract (not optional — it's what keeps diffs stable):
-//   - `formatVersion: 1` first, then keys in MIG_PROPERTY_ORDER.
+//   - A MIG file is a multi-document YAML stream: one MIG per document, each
+//     document introduced by a `---` marker (a single MIG is a one-document
+//     stream). Documents are sorted by `name:version` (code-point order).
+//   - Within a document: `formatVersion: 1` first, then keys in
+//     MIG_PROPERTY_ORDER.
 //   - `elementOverrides` ordered by message **schema (document) order**, parents
 //     before children, via a `pathOrder` index; unknown paths sort last.
+//     Without an index (message not resolvable — emergency backups only),
+//     paths fall back to alphabetical order.
 //   - Each override / constraint orders its keys per the property-order constants.
-//   - `additionalConstraints` is a name-keyed map (sorted by name); each entry's
-//     `annotations` map is ordered by its declared-name list then alphabetically.
+//   - `additionalConstraints` is a name-keyed map (sorted by name); every
+//     `annotations` map is sorted alphabetically by name (declared-name lists
+//     do not affect file order).
 //   - Absent keys omitted and empty arrays/maps dropped, but explicit `null` is
 //     **preserved** (tri-state "remove the constraint").
 //   - `lineWidth: 0`, multi-line strings as block literals, no anchors/aliases,
@@ -20,6 +27,7 @@ import {
   ELEMENT_OVERRIDE_PROPERTY_ORDER,
   MIG_PROPERTY_ORDER,
 } from "@/core/mig/migConstants"
+import { getMigKey } from "@/core/mig/migKey"
 import type {
   AdditionalConstraint,
   ConstraintOverride,
@@ -58,19 +66,13 @@ export function buildPathOrder(root: MessageElement): Map<string, number> {
 
 const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
-/** Order an annotations map by declared names first, then alphabetically. Null = omit. */
+/** Order an annotations map alphabetically by name; empty map = omit. */
 function canonicalAnnotations(
-  map: Record<string, string | null>,
-  declared: string[] | undefined
+  map: Record<string, string | null>
 ): Record<string, string | null> | null {
   const keys = Object.keys(map)
   if (keys.length === 0) return null
-  const names = declared ?? []
-  const rank = (k: string) => {
-    const i = names.indexOf(k)
-    return i === -1 ? UNKNOWN : i
-  }
-  keys.sort((a, b) => rank(a) - rank(b) || byString(a, b))
+  keys.sort(byString)
   const out: Record<string, string | null> = {}
   for (const k of keys) out[k] = map[k]
   return out
@@ -78,14 +80,13 @@ function canonicalAnnotations(
 
 /** One additional constraint with keys in canonical order (empty annotations dropped). */
 function canonicalAdditionalConstraint(
-  c: AdditionalConstraint,
-  declared: string[] | undefined
+  c: AdditionalConstraint
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const key of ADDITIONAL_CONSTRAINT_PROPERTY_ORDER) {
     if (!(key in c)) continue
     if (key === "annotations") {
-      const a = canonicalAnnotations(c.annotations ?? {}, declared)
+      const a = canonicalAnnotations(c.annotations ?? {})
       if (a) out.annotations = a
       continue
     }
@@ -97,26 +98,24 @@ function canonicalAdditionalConstraint(
 
 /** An `additionalConstraints` map, keyed by name (sorted); empty map dropped. */
 function canonicalAdditionalConstraints(
-  map: Record<string, AdditionalConstraint>,
-  declared: string[] | undefined
+  map: Record<string, AdditionalConstraint>
 ): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   for (const name of Object.keys(map).sort(byString)) {
-    out[name] = canonicalAdditionalConstraint(map[name], declared)
+    out[name] = canonicalAdditionalConstraint(map[name])
   }
   return Object.keys(out).length > 0 ? out : null
 }
 
 /** One constraint override with keys in canonical order; preserves `null`, drops empties. */
 function canonicalConstraintOverride(
-  co: ConstraintOverride,
-  declared: string[] | undefined
+  co: ConstraintOverride
 ): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   for (const key of CONSTRAINT_OVERRIDE_PROPERTY_ORDER) {
     if (!(key in co)) continue
     if (key === "annotations") {
-      const a = canonicalAnnotations(co.annotations ?? {}, declared)
+      const a = canonicalAnnotations(co.annotations ?? {})
       if (a) out.annotations = a
       continue
     }
@@ -127,45 +126,36 @@ function canonicalConstraintOverride(
 
 /** A `constraintOverrides` map, keyed by name (sorted); empty entries/map dropped. */
 function canonicalConstraintOverrides(
-  map: Record<string, ConstraintOverride>,
-  declared: string[] | undefined
+  map: Record<string, ConstraintOverride>
 ): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   for (const name of Object.keys(map).sort(byString)) {
-    const co = canonicalConstraintOverride(map[name], declared)
+    const co = canonicalConstraintOverride(map[name])
     if (co) out[name] = co
   }
   return Object.keys(out).length > 0 ? out : null
 }
 
 /** One element override with keys in canonical order; preserves `null`, drops empties. */
-function canonicalOverride(
-  override: ElementOverride,
-  mig: MessageImplementationGuide
-): Record<string, unknown> {
+function canonicalOverride(override: ElementOverride): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const key of ELEMENT_OVERRIDE_PROPERTY_ORDER) {
     if (!(key in override)) continue
     if (key === "annotations") {
-      const a = canonicalAnnotations(
-        override.annotations ?? {},
-        mig.elementAnnotationNames
-      )
+      const a = canonicalAnnotations(override.annotations ?? {})
       if (a) out.annotations = a
       continue
     }
     if (key === "additionalConstraints") {
       const ac = canonicalAdditionalConstraints(
-        override.additionalConstraints ?? {},
-        mig.constraintAnnotationNames
+        override.additionalConstraints ?? {}
       )
       if (ac) out.additionalConstraints = ac
       continue
     }
     if (key === "constraintOverrides") {
       const co = canonicalConstraintOverrides(
-        override.constraintOverrides ?? {},
-        mig.constraintAnnotationNames
+        override.constraintOverrides ?? {}
       )
       if (co) out.constraintOverrides = co
       continue
@@ -188,7 +178,7 @@ function canonicalOverrides(
   for (const [path, override] of Object.entries(mig.elementOverrides).sort(
     ([a], [b]) => ordinal(a) - ordinal(b) || byString(a, b)
   )) {
-    const co = canonicalOverride(override, mig)
+    const co = canonicalOverride(override)
     if (Object.keys(co).length > 0) out[path] = co
   }
   return out
@@ -216,9 +206,11 @@ function canonicalMig(
 const withTrailingNewline = (s: string) => s.replace(/\n*$/, "\n")
 
 /**
- * Serialize one MIG to canonical YAML. Pass `pathOrder`
- * (from `buildPathOrder`) to order overrides by message schema order; without
- * it, overrides fall back to alphabetical path order.
+ * Serialize one MIG to one canonical YAML document (no `---` marker). The
+ * building block of `serializeMigStream`; also the per-document form tests
+ * assert against. Pass `pathOrder` (from `buildPathOrder`) to order overrides
+ * by message schema order; without it, overrides fall back to alphabetical
+ * path order.
  */
 export function serializeMig(
   mig: MessageImplementationGuide,
@@ -230,17 +222,20 @@ export function serializeMig(
 }
 
 /**
- * Serialize many MIGs as a multi-document YAML stream (backup/bulk form): each
- * MIG is its own document, separated by `---`. This keeps every document
- * byte-identical to its standalone `serializeMig` output, so bulk and single
- * exports diff cleanly against each other.
+ * Serialize MIGs as the canonical multi-document YAML stream — the one on-disk
+ * file form for single and bulk export alike. Documents are sorted by
+ * `name:version` (code-point order, input order irrelevant) and each begins
+ * with a `---` marker, so concatenating two exported files is itself a valid
+ * stream. `pathOrderFor` resolves each MIG's own message's `buildPathOrder`
+ * index (MIGs may target different messages); returning `undefined` for a MIG
+ * falls back to alphabetical path order.
  */
-export function serializeMigs(migs: MessageImplementationGuide[]): string {
-  return migs
-    .map((m) =>
-      withTrailingNewline(
-        stringify(canonicalMig(m, undefined), STRINGIFY_OPTIONS)
-      )
-    )
-    .join("---\n")
+export function serializeMigStream(
+  migs: readonly MessageImplementationGuide[],
+  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
+): string {
+  return [...migs]
+    .sort((a, b) => byString(getMigKey(a), getMigKey(b)))
+    .map((m) => "---\n" + serializeMig(m, pathOrderFor?.(m)))
+    .join("")
 }

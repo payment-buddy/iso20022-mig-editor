@@ -1,6 +1,8 @@
 import { buildMigMarkdown } from "@/core/mig/migMarkdown"
 import { buildMigsXlsx, buildMigXlsx } from "@/core/mig/migXlsx"
-import { serializeMig, serializeMigs } from "@/core/mig/serializeMig"
+import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
+import { serializeMigStream } from "@/core/mig/serializeMig"
+import { loadERepository } from "@/core/storage/eRepositoryStore"
 import { MARKDOWN, saveTextFile, XLSX, YAML } from "@/lib/saveFile"
 import type {
   MessageDefinition,
@@ -8,37 +10,51 @@ import type {
 } from "@/core/types/types"
 
 /**
- * Build the YAML download for one or many MIGs (canonical form):
- * a single MIG → its own object named `<name>-<version>.yaml`; many → a
- * `---`-separated multi-document stream in `MessageImplementationGuides.yaml`.
- * Returns `null` for an empty selection. `pathOrder` (from `buildPathOrder`)
- * schema-orders a single MIG's overrides; the bulk form falls back to
- * alphabetical path order.
+ * Build the YAML download for one or many MIGs — always the canonical
+ * multi-document stream (`serializeMigStream`); only the filename varies:
+ * a single MIG is named `<name>-<version>.yaml`, several
+ * `MessageImplementationGuides.yaml`. Returns `null` for an empty selection.
+ * `pathOrderFor` (e.g. from `makePathOrderResolver`) schema-orders each MIG's
+ * overrides; without it, paths fall back to alphabetical order (emergency
+ * backups only).
  */
 export function buildMigDownload(
   migs: MessageImplementationGuide[],
-  pathOrder?: Map<string, number>
+  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
 ): { filename: string; content: string } | null {
   if (migs.length === 0) return null
-  if (migs.length === 1) {
-    const mig = migs[0]
-    return {
-      filename: `${mig.name}-${mig.version}.yaml`,
-      content: serializeMig(mig, pathOrder),
-    }
-  }
   return {
-    filename: "MessageImplementationGuides.yaml",
-    content: serializeMigs(migs),
+    filename:
+      migs.length === 1
+        ? `${migs[0].name}-${migs[0].version}.yaml`
+        : "MessageImplementationGuides.yaml",
+    content: serializeMigStream(migs, pathOrderFor),
+  }
+}
+
+/**
+ * Best-effort path-order resolver for emergency backups (recovery/reset):
+ * reads the stored e-Repository directly — the read may fail on the same
+ * broken storage, in which case the backup falls back to alphabetical path
+ * order (the documented emergency form).
+ */
+export async function loadBackupPathOrderResolver(): Promise<
+  ((mig: MessageImplementationGuide) => Map<string, number> | undefined) | undefined
+> {
+  try {
+    const repo = await loadERepository()
+    return repo ? makePathOrderResolver(repo) : undefined
+  } catch {
+    return undefined
   }
 }
 
 /** Trigger a browser download of the selected MIGs as canonical YAML. */
 export async function downloadMigs(
   migs: MessageImplementationGuide[],
-  pathOrder?: Map<string, number>
+  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
 ): Promise<void> {
-  const file = buildMigDownload(migs, pathOrder)
+  const file = buildMigDownload(migs, pathOrderFor)
   if (file) await saveTextFile(file, YAML)
 }
 

@@ -143,11 +143,13 @@ describe("MigEditor", () => {
 
     await user.click(screen.getByRole("button", { name: /download/i }))
     expect(downloadMigs).toHaveBeenCalledTimes(1)
-    // Called with the MIG and a schema-order index (Map) for its overrides.
+    // Called with the MIG and a schema-order resolver for its overrides.
     expect(downloadMigs).toHaveBeenCalledWith(
       [expect.objectContaining({ name: "EPC Guide", version: "1.0" })],
-      expect.any(Map)
+      expect.any(Function)
     )
+    const resolver = vi.mocked(downloadMigs).mock.calls[0][1]!
+    expect(resolver(MIG)).toBeInstanceOf(Map)
   })
 
   it("exports a Markdown report from the Export menu", async () => {

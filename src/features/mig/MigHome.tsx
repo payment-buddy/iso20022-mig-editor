@@ -28,6 +28,7 @@ import {
   migsForResolution,
 } from "@/core/mig/importDuplicates"
 import { normalizeMig } from "@/core/mig/normalizeMig"
+import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import { loadLatestRevisionTimes } from "@/core/storage/revisionStore"
 import { loadTrashCount, trashMig } from "@/core/storage/trashStore"
@@ -498,7 +499,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
               variant="outline"
               size="sm"
               disabled={selected.size === 0}
-              onClick={() => downloadMigs(selectedMigs)}
+              onClick={() => downloadMigs(selectedMigs, makePathOrderResolver(repo))}
             >
               <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
               Download
@@ -619,7 +620,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
             MIGs are stored only in this browser.
             <button
               type="button"
-              onClick={() => void downloadMigs(migs)}
+              onClick={() => void downloadMigs(migs, makePathOrderResolver(repo))}
               className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               Back up all

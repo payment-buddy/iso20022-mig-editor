@@ -9,7 +9,10 @@ import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { deleteDatabase } from "@/core/storage/db"
 import { loadAllMigs } from "@/core/storage/migStore"
-import { downloadMigs } from "@/features/mig/downloadMigs"
+import {
+  downloadMigs,
+  loadBackupPathOrderResolver,
+} from "@/features/mig/downloadMigs"
 import { reloadPage } from "@/lib/reload"
 
 type BackupState = "idle" | "working" | "done" | "empty" | "failed"
@@ -32,7 +35,7 @@ export function RecoveryScreen({ error }: { error: unknown }) {
         setBackup("empty")
         return
       }
-      await downloadMigs(migs)
+      await downloadMigs(migs, await loadBackupPathOrderResolver())
       setBackup("done")
     } catch (err) {
       console.error("Backup during recovery failed:", err)

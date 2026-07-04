@@ -5,7 +5,11 @@ import type {
   MessageElement,
   MessageImplementationGuide,
 } from "@/core/types/types"
-import { buildPathOrder, serializeMig, serializeMigs } from "./serializeMig"
+import {
+  buildPathOrder,
+  serializeMig,
+  serializeMigStream,
+} from "./serializeMig"
 
 function mig(
   over: Partial<MessageImplementationGuide> = {}
@@ -159,18 +163,20 @@ describe("serializeMig", () => {
     expect(block).toMatch(/Alpha:\s*\n\s*expression: null/) // tri-state null preserved
   })
 
-  it("orders annotation values by declared name, then alphabetically", () => {
+  it("orders annotation values alphabetically, regardless of declared names", () => {
     const out = serializeMig(
       mig({
+        // Declared-name order must NOT leak into the file — renaming or
+        // reordering declared names would otherwise rewrite annotation blocks
+        // file-wide (diff noise).
         elementAnnotationNames: ["Zeta", "Alpha"],
         elementOverrides: {
           "/Doc/Amt": { annotations: { Beta: "b", Alpha: "a", Zeta: "z" } },
         },
       })
     )
-    // Declared order first (Zeta, Alpha), then undeclared alphabetical (Beta).
-    expect(out.indexOf("Zeta:")).toBeLessThan(out.indexOf("Alpha:"))
     expect(out.indexOf("Alpha:")).toBeLessThan(out.indexOf("Beta:"))
+    expect(out.indexOf("Beta:")).toBeLessThan(out.indexOf("Zeta:"))
   })
 
   it("schema-orders overrides by pathOrder, unknown paths last", () => {
@@ -243,19 +249,57 @@ describe("buildPathOrder", () => {
   })
 })
 
-describe("serializeMigs", () => {
-  it("emits a multi-document YAML stream of canonical MIGs", () => {
-    const out = serializeMigs([mig({ name: "A" }), mig({ name: "B" })])
-    expect(out).toContain("\n---\n")
-    const parsed = parseAllDocuments(out).map((doc) => doc.toJS())
-    expect(parsed).toHaveLength(2)
-    expect(parsed[0]).toMatchObject({ formatVersion: 1, name: "A" })
-    expect(parsed[1]).toMatchObject({ formatVersion: 1, name: "B" })
+describe("serializeMigStream", () => {
+  it("emits one document per MIG, each introduced by ---", () => {
+    const out = serializeMigStream([mig({ name: "A" }), mig({ name: "B" })])
+    const docs = parseAllDocuments(out).map((d) => d.toJS() as unknown)
+    expect(docs).toHaveLength(2)
+    expect(docs[0]).toMatchObject({ formatVersion: 1, name: "A" })
+    expect(out.startsWith("---\n")).toBe(true)
   })
 
-  it("makes each document byte-identical to the standalone export", () => {
-    const a = mig({ name: "A" })
-    const out = serializeMigs([a, mig({ name: "B" })])
-    expect(out.startsWith(serializeMig(a))).toBe(true)
+  it("is a one-document stream for a single MIG", () => {
+    const out = serializeMigStream([mig({ name: "A" })])
+    expect(out).toBe("---\n" + serializeMig(mig({ name: "A" })))
+  })
+
+  it("sorts documents by name:version regardless of input order", () => {
+    const out = serializeMigStream([
+      mig({ name: "B" }),
+      mig({ name: "A", version: "2.0" }),
+      mig({ name: "A", version: "1.0" }),
+    ])
+    const names = parseAllDocuments(out).map((d) => {
+      const m = d.toJS() as MessageImplementationGuide
+      return `${m.name}:${m.version}`
+    })
+    expect(names).toEqual(["A:1.0", "A:2.0", "B:1.0"])
+  })
+
+  it("applies each MIG's own pathOrder", () => {
+    const order = buildPathOrder(el("Doc", [el("Zzz"), el("Aaa")]))
+    const a = mig({
+      name: "A",
+      elementOverrides: {
+        "/Doc/Aaa": { minOccurs: 0 },
+        "/Doc/Zzz": { minOccurs: 0 },
+      },
+    })
+    const b = mig({ name: "B", elementOverrides: { ...a.elementOverrides } })
+    // Only A resolves a schema index: A is schema-ordered (Zzz first),
+    // B falls back to alphabetical (Aaa first).
+    const out = serializeMigStream([a, b], (m) =>
+      m.name === "A" ? order : undefined
+    )
+    const [docA, docB] = out.split("---\n").filter(Boolean)
+    expect(docA.indexOf("/Doc/Zzz")).toBeLessThan(docA.indexOf("/Doc/Aaa"))
+    expect(docB.indexOf("/Doc/Aaa")).toBeLessThan(docB.indexOf("/Doc/Zzz"))
+  })
+
+  it("concatenating two streams yields one valid stream", () => {
+    const out =
+      serializeMigStream([mig({ name: "A" })]) +
+      serializeMigStream([mig({ name: "B" })])
+    expect(parseAllDocuments(out)).toHaveLength(2)
   })
 })

@@ -344,7 +344,7 @@ export function MigEditor({
           />
           <Button
             size="sm"
-            onClick={() => downloadMigs([mig], buildPathOrder(root))}
+            onClick={() => downloadMigs([mig], () => buildPathOrder(root))}
           >
             <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
             Download

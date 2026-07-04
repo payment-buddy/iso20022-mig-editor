@@ -18,7 +18,10 @@ import type { MessageImplementationGuide } from "@/core/types/types"
 import { RecoveryScreen } from "./RecoveryScreen"
 
 // The download side-effect (and jsdom's missing URL.createObjectURL) is out of scope.
-vi.mock("@/features/mig/downloadMigs", () => ({ downloadMigs: vi.fn() }))
+vi.mock("@/features/mig/downloadMigs", () => ({
+  downloadMigs: vi.fn(),
+  loadBackupPathOrderResolver: vi.fn(async () => undefined),
+}))
 vi.mock("@/lib/reload", () => ({ reloadPage: vi.fn() }))
 
 const mig = (name: string): MessageImplementationGuide => ({

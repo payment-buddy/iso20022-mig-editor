@@ -14,7 +14,7 @@ import { deleteDatabase } from "@/core/storage/db"
 import { loadMig, saveMig } from "@/core/storage/migStore"
 import { loadRevisions } from "@/core/storage/revisionStore"
 import { getMigKey } from "@/core/mig/migKey"
-import { serializeMig } from "@/core/mig/serializeMig"
+import { serializeMigStream } from "@/core/mig/serializeMig"
 import type {
   ERepository,
   MessageDefinition,
@@ -38,7 +38,9 @@ function mig(
 }
 
 function migFile(m: MessageImplementationGuide): File {
-  return new File([serializeMig(m)], `${m.name}.yaml`, { type: "text/yaml" })
+  return new File([serializeMigStream([m])], `${m.name}.yaml`, {
+    type: "text/yaml",
+  })
 }
 
 function el(xmlTag: string, elements: MessageElement[] = []): MessageElement {

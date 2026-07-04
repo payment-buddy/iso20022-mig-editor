@@ -2,16 +2,21 @@
 //
 // The checked-in `__fixtures__/*.golden.yaml` files are the canonical
 // serialized form of representative MIGs covering every override feature:
-// tri-state nulls, exclusions, annotations (declared-name ordering, null
-// values), additional constraints, constraint overlays, orphan paths, and
-// schema ordering. Any refactor that changes a byte of this output breaks the
+// tri-state nulls, exclusions, annotations (alphabetical ordering, null
+// values), additional constraints, constraint overlays, orphan paths, stream
+// document sorting, and schema ordering. Any refactor that changes a byte of
+// this output breaks the
 // diff-stability contract (docs/MIG_FORMAT.md) and must be caught here — the
 // snapshots are only ever regenerated for an *intentional*, reviewed format
 // change (`npx vitest --run -u`).
 
 import { describe, expect, it } from "vitest"
-import { parse } from "yaml"
-import { buildPathOrder, serializeMig, serializeMigs } from "./serializeMig"
+import { parseAllDocuments } from "yaml"
+import {
+  buildPathOrder,
+  serializeMig,
+  serializeMigStream,
+} from "./serializeMig"
 import { validateMigImport } from "./validateMigImport"
 import type {
   MessageElement,
@@ -121,45 +126,53 @@ const MINIMAL: MessageImplementationGuide = {
 
 describe("golden corpus — canonical YAML is byte-stable", () => {
   const pathOrder = buildPathOrder(ROOT)
+  const resolver = () => pathOrder
 
-  it("rich MIG, schema-ordered", async () => {
-    await expect(serializeMig(RICH, pathOrder)).toMatchFileSnapshot(
-      "__fixtures__/rich.golden.yaml"
+  it("single MIG — a one-document stream, schema-ordered", async () => {
+    await expect(serializeMigStream([RICH], resolver)).toMatchFileSnapshot(
+      "__fixtures__/single-stream.golden.yaml"
     )
   })
 
-  it("rich MIG without a path index falls back to alphabetical order", async () => {
-    await expect(serializeMig(RICH)).toMatchFileSnapshot(
-      "__fixtures__/rich-alphabetical.golden.yaml"
-    )
+  it("multiple MIGs — documents sorted by name:version", async () => {
+    // Passed out of sorted order on purpose; the stream sorts.
+    await expect(
+      serializeMigStream([MINIMAL, RICH], resolver)
+    ).toMatchFileSnapshot("__fixtures__/multi-stream.golden.yaml")
   })
 
-  it("bulk backup array form", async () => {
-    await expect(serializeMigs([RICH, MINIMAL])).toMatchFileSnapshot(
-      "__fixtures__/backup.golden.yaml"
+  it("without a path index falls back to alphabetical order (emergency form)", async () => {
+    await expect(serializeMigStream([RICH])).toMatchFileSnapshot(
+      "__fixtures__/fallback-alphabetical.golden.yaml"
     )
   })
 
   it("import validation → re-serialize round-trips byte-identically", () => {
-    const first = serializeMig(RICH, pathOrder)
-    const imported = validateMigImport(parse(first))
-    expect(imported.ok).toBe(true)
-    if (imported.ok) expect(serializeMig(imported.mig, pathOrder)).toBe(first)
+    const first = serializeMigStream([MINIMAL, RICH], resolver)
+    const migs = parseAllDocuments(first).map((doc) => {
+      const imported = validateMigImport(doc.toJS())
+      expect(imported.ok).toBe(true)
+      if (!imported.ok) throw new Error(imported.errors.join("\n"))
+      return imported.mig
+    })
+    expect(serializeMigStream(migs, resolver)).toBe(first)
   })
 
   it("parse → re-serialize round-trips byte-identically", () => {
-    const first = serializeMig(RICH, pathOrder)
-    const reparsed = parse(first) as MessageImplementationGuide & {
-      formatVersion?: number
-    }
-    delete reparsed.formatVersion
-    expect(serializeMig(reparsed, pathOrder)).toBe(first)
+    const first = serializeMigStream([MINIMAL, RICH], resolver)
+    const reparsed = parseAllDocuments(first).map(
+      (doc) =>
+        doc.toJS() as MessageImplementationGuide & { formatVersion?: number }
+    )
+    for (const m of reparsed) delete m.formatVersion
+    expect(serializeMigStream(reparsed, resolver)).toBe(first)
+  })
 
-    const bulk = serializeMigs([RICH, MINIMAL])
-    const reparsedBulk = parse(bulk) as (MessageImplementationGuide & {
-      formatVersion?: number
-    })[]
-    for (const m of reparsedBulk) delete m.formatVersion
-    expect(serializeMigs(reparsedBulk)).toBe(bulk)
+  it("the single-MIG stream is the multi-MIG stream's document", () => {
+    // One serialization path: a bulk export containing one MIG is
+    // byte-identical to that MIG's own export.
+    expect(serializeMigStream([RICH], resolver)).toBe(
+      "---\n" + serializeMig(RICH, pathOrder)
+    )
   })
 })
