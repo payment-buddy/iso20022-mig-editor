@@ -204,8 +204,8 @@ describe("projectMig — provenance", () => {
   })
 
   it("pins the whole-entry union quirk with attribution", () => {
-    const ustrd = projection().byPath.get(P.ustrd)!
-    const r1 = ustrd.constraints.find((c) => c.name === "R1")!
+    const proj = projection()
+    const r1 = proj.byPath.get(P.ustrd)!.constraints.find((c) => c.name === "R1")!
     expect(r1.origin).toBe("additional")
     // CSM's redeclaration is in force — EPC's enabled:false is gone with it.
     expect(r1.declaredBy?.name).toBe("CSM")
@@ -214,6 +214,66 @@ describe("projectMig — provenance", () => {
     // …but Bank's constraintOverrides disable applies on top.
     expect(r1.disabled.effective).toBe(true)
     expect(r1.disabled.source?.name).toBe("Bank")
+  })
+
+  it("records added-constraint declarations as layer touches", () => {
+    const proj = projection()
+    const r1 = proj.byPath.get(P.ustrd)!.constraints.find((c) => c.name === "R1")!
+    // An added rule has no ISO baseline; the declaration history is the stack.
+    expect(r1.definition.iso).toBeNull()
+    expect(r1.definition.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["EPC", "EPC rule"],
+      ["CSM", "CSM rule"],
+    ])
+    expect(r1.definition.source?.name).toBe("CSM")
+    // The blame baseline below CSM is EPC's declaration, and below EPC nothing.
+    expect(projectedBelow(r1.definition, 2)).toMatchObject({
+      value: "EPC rule",
+      source: { name: "EPC" },
+    })
+    expect(projectedBelow(r1.definition, 1)).toMatchObject({
+      value: null,
+      state: "iso",
+    })
+    // EPC declared no expression; CSM's redeclaration set one.
+    expect(r1.expression.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["EPC", null],
+      ["CSM", "len(Ustrd) > 0"],
+    ])
+  })
+
+  it("keeps disabled attribution on the declaration when an overlay cannot re-enable", () => {
+    // The v1 OR: a declaration's own enabled:false wins over an overlay's
+    // disabled:false — the source must stay the declaring layer, not the
+    // layer that tried to re-enable.
+    const declarer: MessageImplementationGuide = {
+      name: "Declarer",
+      version: "1",
+      messageIdentifier: "pacs.008.001.08",
+      elementOverrides: {
+        [P.msgId]: {
+          additionalConstraints: { Off: { definition: "off", enabled: false } },
+        },
+      },
+    }
+    const enabler: MessageImplementationGuide = {
+      name: "Enabler",
+      version: "1",
+      messageIdentifier: "pacs.008.001.08",
+      parentMIG: "Declarer:1",
+      elementOverrides: {
+        [P.msgId]: { constraintOverrides: { Off: { disabled: false } } },
+      },
+    }
+    const proj = projectMig(MESSAGE, [declarer, enabler])
+    const off = proj.byPath.get(P.msgId)!.constraints.find((c) => c.name === "Off")!
+    expect(off.disabled.effective).toBe(true)
+    expect(off.disabled.source?.name).toBe("Declarer")
+    expect(off.disabled.state).toBe("set")
+    expect(off.disabled.stack.map((t) => [t.layer.name, t.value])).toEqual([
+      ["Declarer", true],
+      ["Enabler", false],
+    ])
   })
 
   it("propagates exclusion to descendants as viaAncestor", () => {

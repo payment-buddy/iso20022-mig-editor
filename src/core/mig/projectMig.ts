@@ -148,27 +148,102 @@ function projectConstraints(
   }
 
   for (const [name, declarations] of fold?.added ?? []) {
-    const declaration = declarations[declarations.length - 1]
-    const { constraint, layer } = declaration
     const overlay = fold?.overrides.get(name)
-    const declaredOff = constraint.enabled === false
-    const disabled = project<boolean>(declaredOff, overlay?.disabled)
-    out.push({
-      name,
-      origin: "additional",
-      declaredBy: layer,
-      definition: project(constraint.definition, overlay?.definition),
-      expression: project(constraint.expression ?? null, overlay?.expression),
-      // v1 semantics: the declaration's off-switch and the overlay OR together.
-      disabled: { ...disabled, effective: declaredOff || disabled.effective === true },
-      annotations: projectAnnotationOverlay(
-        constraint.annotations ?? {},
-        overlay
-      ),
-    })
+    out.push(projectAddedConstraint(name, declarations, overlay))
   }
 
   return out
+}
+
+/**
+ * Project one MIG-added constraint. Declarations are layer touches like any
+ * other write — a redeclaration (v1 whole-entry union) shows up in the stack
+ * as the later touch, and every facet of the entry it replaces reads as
+ * dropped (an absent expression/annotation projects a `null` touch at the
+ * redeclaring layer). `constraintOverrides` overlays stack after the
+ * declarations because they apply *on top of* the entry in force, whatever
+ * their depth. `iso` is always `null` — an added rule has no ISO baseline.
+ */
+function projectAddedConstraint(
+  name: string,
+  declarations: ConstraintDeclaration[],
+  overlay: ConstraintOverrideFold | undefined
+): ProjectedConstraint {
+  const winning = declarations[declarations.length - 1]
+
+  const definition = project<string>(null, [
+    ...declarations.map((d) => ({
+      layer: d.layer,
+      value: d.constraint.definition ?? null,
+    })),
+    ...(overlay?.definition ?? []),
+  ])
+  const expression = project<string>(null, [
+    ...declarations.map((d) => ({
+      layer: d.layer,
+      value: d.constraint.expression ?? null,
+    })),
+    ...(overlay?.expression ?? []),
+  ])
+
+  // Disabled is the one facet that is NOT last-touch-wins: v1 ORs the winning
+  // declaration's own off-switch with the overlay (`enabled: false` cannot be
+  // re-enabled by an overlay `disabled: false`). The stack still records both
+  // sides for blame; effective/source/state are derived together so the
+  // attribution matches the value in force.
+  const declOffTouches = declarations
+    .filter((d) => d.constraint.enabled === false)
+    .map((d) => ({ layer: d.layer, value: true }))
+  const overlayDisabled = overlay?.disabled ?? []
+  const lastOverlay = overlayDisabled[overlayDisabled.length - 1]
+  const winningOff = winning.constraint.enabled === false
+  const disabled: Projected<boolean> = winningOff
+    ? {
+        iso: null,
+        effective: true,
+        state: "set",
+        source: winning.layer,
+        stack: [...declOffTouches, ...overlayDisabled],
+      }
+    : {
+        iso: null,
+        effective: lastOverlay ? lastOverlay.value === true : false,
+        state: lastOverlay ? "set" : "iso",
+        source: lastOverlay?.layer ?? null,
+        stack: [...declOffTouches, ...overlayDisabled],
+      }
+
+  // Annotations: per name, each declaration that carries the name is a touch;
+  // a redeclaration that drops a previously-declared name records the drop as
+  // a `null` touch at the redeclaring layer. Overlay touches apply after.
+  const names = new Set<string>()
+  for (const d of declarations)
+    for (const n of Object.keys(d.constraint.annotations ?? {})) names.add(n)
+  for (const n of overlay?.annotations.keys() ?? []) names.add(n)
+  const annotations: Record<string, Projected<string>> = {}
+  for (const n of names) {
+    const declTouches: FieldTouch<string>[] = []
+    for (const d of declarations) {
+      const value = d.constraint.annotations?.[n]
+      if (value !== undefined) declTouches.push({ layer: d.layer, value })
+      else if (declTouches.length > 0 && d === winning)
+        declTouches.push({ layer: d.layer, value: null })
+    }
+    annotations[n] = project<string>(null, [
+      ...declTouches,
+      ...(overlay?.annotations.get(n) ?? []),
+    ])
+  }
+
+  return {
+    name,
+    origin: "additional",
+    declaredBy: winning.layer,
+    definition,
+    expression,
+    disabled,
+    annotations,
+  }
 }
 
 /** Base constraint annotations (ISO's, or the added declaration's) + overlay stacks. */
