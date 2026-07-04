@@ -165,6 +165,18 @@ whole app on a state machine — load repo → `upload` / `ready` / `updating` /
 - **Commit directly to `master`** — do *not* create a feature branch first. This
   overrides any default "branch before committing on the default branch" behavior.
 
+## Commits
+
+- **Conforms to [Conventional Commits](https://www.conventionalcommits.org/)** — the header line is
+  `type(scope): subject`; a body/footer is fine (and expected) when the change needs explaining beyond the subject.
+- **Small, single-purpose commits** — a reviewer should be able to trust a mechanical change (rename across
+  many files, reformat to new formatter settings, dependency bump) is "the same everywhere" without reading
+  every hunk. That only holds if the commit does *only* that mechanical thing — no logic changes riding along.
+  Same reasoning applies to `refactor`: don't mix it into a `fix`/`feat` commit — if the change needs refactoring
+  first (to make room) or after (to clean up), that's a separate `refactor` commit.
+- **Every commit must build.** Checking out any single commit and building the project must succeed — no
+  commit may leave the tree in a broken intermediate state. This also keeps `git bisect` usable.
+
 ## Build & offline
 
 `vite build` produces a **single self-contained HTML file** (`vite-plugin-singlefile`)
