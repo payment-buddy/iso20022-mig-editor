@@ -11,10 +11,11 @@
 - **A file is a multi-document YAML stream: one MIG per `---` document.** A single-MIG file is a
   one-document stream (it still starts with `---`), so single and bulk export share one shape, each document
   is byte-identical to what the same MIG would export alone, and concatenating two exported files yields a
-  valid stream. Import also still accepts the legacy single-document YAML array (transitional).
+  valid stream. There is no array form.
 - **Documents are sorted by `name:version`** (plain code-point comparison — no locale collation), so the
   same set of MIGs always produces the same file regardless of selection order or which screen exported it.
-- **`formatVersion`** at the top of each document — migration anchor for future format changes.
+- **`formatVersion`** at the top of each document — migration anchor for future format changes. Read and
+  enforced on import (see §3).
 - **No volatile metadata** in the file (no `createdAt` / `updatedAt` / `author`). Git history and the in-app edit
   history cover that; timestamps would churn `git blame`.
 - File ends with a **trailing newline**, 2-space indentation.
@@ -66,6 +67,10 @@ elementOverrides:
   <xmlPath>: <ElementOverride>
   ...
 ```
+
+`formatVersion` is **read and enforced on import**: absent is treated as the current format (hand-authored
+files may omit it), `1` is accepted (and not stored — it's re-emitted on export), and any other value is a
+clear "unsupported format" error rather than a silently mis-read newer file.
 
 ## 4. ElementOverride structure & field order
 

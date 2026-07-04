@@ -16,8 +16,8 @@ export type ParseResult = {
  * without discarding the other documents. An empty file yields no MIGs, no
  * errors.
  *
- * A document holding a YAML array of MIGs (the pre-v1-rebuild backup form) is
- * still accepted transitionally; stream export replaces it.
+ * A document must hold one MIG mapping — a YAML array is rejected with a hint
+ * (the format has no array form; see MIG_FORMAT.md §1).
  */
 export function parseMigYaml(text: string): ParseResult {
   const docs = parseAllDocuments(text)
@@ -33,12 +33,10 @@ export function parseMigYaml(text: string): ParseResult {
     const value = doc.toJS() as unknown
     if (value == null) return // empty document — nothing to import
     if (Array.isArray(value)) {
-      // Legacy array form: each entry is one MIG.
-      value.forEach((item, j) => {
-        const prefix =
-          docPrefix || (value.length > 1 ? `Entry ${j + 1} — ` : "")
-        entries.push({ value: item, prefix })
-      })
+      errors.push(
+        docPrefix +
+          "The document holds a YAML array; expected one MIG per '---' document."
+      )
       return
     }
     entries.push({ value, prefix: docPrefix })

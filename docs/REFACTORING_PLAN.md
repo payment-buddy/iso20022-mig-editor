@@ -10,6 +10,13 @@
 >
 > The MIG YAML format ([MIG_FORMAT.md](./MIG_FORMAT.md), `formatVersion: 1`)
 > does not change at any stage.
+>
+> **Amendment (2026-08-05):** before Stage 2 landed, the format itself was
+> rebuilt once (pre-ship, no users): files became sorted multi-document YAML
+> streams with per-MIG schema ordering and alphabetical annotation maps, the
+> array form was removed, and `formatVersion` is now enforced on import. The
+> golden corpus was regenerated once for this sanctioned change; the
+> no-format-change rule applies from that baseline onward.
 
 ---
 
@@ -275,10 +282,10 @@ In value order, each independent:
 
 ## 4. Risks
 
-| Risk | Mitigation |
-|---|---|
+| Risk                                         | Mitigation |
+|----------------------------------------------|---|
 | Refactor stalls half-way, leaving two models | Strangler rule: every stage deletes what it replaces; no stage ends with dual paths |
-| Projection perf regression on huge messages | Stage 0 perf baseline; memoize per edit; structural sharing on re-project; virtualize rows if needed |
-| Behavior drift hidden by test edits | Intentional changes are enumerated per stage (1: nullable lists; 4: overlay diffs, layer names in Markdown); any other test edit is a red flag in review |
-| Storage migration bugs | Stage 5 keeps old stores until verify; backup path first; fixture-dump test |
-| Layer palette unreadable for deep chains | Chips carry ordinals and names, color is redundant by design; >5 layers falls back to neutral chips + names |
+| Projection perf regression on huge messages  | Stage 0 perf baseline; memoize per edit; structural sharing on re-project; virtualize rows if needed |
+| Behavior drift hidden by test edits          | Intentional changes are enumerated per stage (1: nullable lists; 4: overlay diffs, layer names in Markdown); any other test edit is a red flag in review |
+| Storage migration bugs                       | Stage 5 keeps old stores until verify; backup path first; fixture-dump test |
+| Layer palette unreadable for deep chains     | Chips carry ordinals and names, color is redundant by design; >5 layers falls back to neutral chips + names |

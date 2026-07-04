@@ -18,9 +18,11 @@ describe("parseMigYaml", () => {
     expect(migs[0]).toMatchObject({ name: "EPC", version: "1.0" })
   })
 
-  it("parses an array of MIGs", () => {
-    const { migs } = parseMigYaml(item("A", "1") + item("B", "1"))
-    expect(migs.map((m) => m.name)).toEqual(["A", "B"])
+  it("rejects the legacy array form with a stream hint", () => {
+    const { migs, errors } = parseMigYaml(item("A", "1") + item("B", "1"))
+    expect(migs).toEqual([])
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatch(/one MIG per '---' document/)
   })
 
   it("parses a multi-document stream", () => {
@@ -78,12 +80,11 @@ describe("parseMigYaml", () => {
     expect(errors.join("\n")).toMatch(/messageIdentifier/i)
   })
 
-  it("keeps the valid entries and reports the invalid ones in an array", () => {
-    // Second entry has no messageIdentifier.
+  it("rejects an array document inside a stream without dropping the others", () => {
     const { migs, errors } = parseMigYaml(
-      item("Good", "1") + item("Bad", "1", false)
+      "---\n" + item("A", "1") + "---\n" + yaml("B", "1")
     )
-    expect(migs.map((m) => m.name)).toEqual(["Good"])
-    expect(errors[0]).toMatch(/Entry 2/)
+    expect(migs.map((m) => m.name)).toEqual(["B"])
+    expect(errors[0]).toMatch(/^Document 1 — .*YAML array/)
   })
 })

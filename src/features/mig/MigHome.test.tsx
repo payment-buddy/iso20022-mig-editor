@@ -62,18 +62,10 @@ function migFile(
   )
 }
 
-/** A single file holding an array of MIGs. */
-function migArrayFile(entries: [string, string, string?][]): File {
-  const yaml = entries
-    .map((e) =>
-      migYaml(...e)
-        .split("\n")
-        .filter(Boolean)
-        .map((line, i) => (i === 0 ? `- ${line}` : `  ${line}`))
-        .join("\n")
-    )
-    .join("\n")
-  return new File([yaml + "\n"], "batch.yaml", { type: "text/yaml" })
+/** A single file holding several MIGs as a multi-document YAML stream. */
+function migStreamFile(entries: [string, string, string?][]): File {
+  const yaml = entries.map((e) => "---\n" + migYaml(...e)).join("")
+  return new File([yaml], "batch.yaml", { type: "text/yaml" })
 }
 
 function migObj(
@@ -159,14 +151,14 @@ describe("MigHome", () => {
     expect(names()).toEqual(["Alpha", "Charlie", "Bravo"])
   })
 
-  it("uploads an array of MIGs from one file", async () => {
+  it("uploads several MIGs from one multi-document file", async () => {
     render(<MigHome repo={REPO} />)
-    const yaml =
-      "- name: A\n  version: '1'\n  messageIdentifier: x\n  elementOverrides: {}\n" +
-      "- name: B\n  version: '1'\n  messageIdentifier: x\n  elementOverrides: {}\n"
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
-      new File([yaml], "both.yaml", { type: "text/yaml" })
+      migStreamFile([
+        ["A", "1"],
+        ["B", "1"],
+      ])
     )
 
     expect(await screen.findByRole("link", { name: "A" })).toBeInTheDocument()
@@ -229,7 +221,7 @@ describe("MigHome", () => {
     await renderWith(migObj("EPC", "1.0"))
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
-      migArrayFile([
+      migStreamFile([
         ["EPC", "1.0", "updated"],
         ["NEW", "1.0"],
       ])
@@ -413,7 +405,7 @@ describe("MigHome", () => {
     await renderWith(migObj("A", "1"), migObj("B", "1"))
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
-      migArrayFile([
+      migStreamFile([
         ["A", "1", "x"],
         ["B", "1", "y"],
       ])

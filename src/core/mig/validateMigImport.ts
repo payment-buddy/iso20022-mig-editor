@@ -1,7 +1,8 @@
 // Zod validation for imported MIG YAML. The
 // schema mirrors the `MessageImplementationGuide` interface in `types.ts` and is
 // pinned to it with `satisfies z.ZodType<…>`, so a drift between the two is a
-// compile error. Unknown keys (e.g. the exported `formatVersion`) are stripped.
+// compile error. `formatVersion` is enforced (absent or 1 accepted, anything
+// else is a clear error); accepted it is stripped like any other unknown key.
 
 import { z } from "zod"
 import type { CompositeKey, FieldKey } from "@/core/model/fields"
@@ -76,11 +77,30 @@ function formatIssues(error: z.ZodError): string[] {
   })
 }
 
+/** The one format version this app reads and writes (MIG_FORMAT.md §1/§3). */
+const FORMAT_VERSION = 1
+
 /**
  * Validate one parsed YAML object as a MIG. On success returns the (extra-key-
  * stripped) MIG; on failure, readable error lines for the upload UI to surface.
+ * `formatVersion` is enforced first: absent or the supported version proceeds
+ * (and is stripped like any unknown key); anything else is a clear error
+ * instead of a silently mis-read newer file.
  */
 export function validateMigImport(value: unknown): ImportResult {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "formatVersion" in value &&
+    value.formatVersion !== FORMAT_VERSION
+  ) {
+    return {
+      ok: false,
+      errors: [
+        `Unsupported formatVersion ${JSON.stringify(value.formatVersion)} — this app reads MIG format ${FORMAT_VERSION}.`,
+      ],
+    }
+  }
   const result = migSchema.safeParse(value)
   return result.success
     ? { ok: true, mig: result.data }
