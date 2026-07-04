@@ -4,85 +4,21 @@
 // ISO message is the chain merged ancestor → leaf, the leaf winning per field.
 // The merge is **key-presence**, not `??`: a
 // descendant's explicit `null` ("remove the constraint") must beat an ancestor's
-// value, so a plain `{ ...ancestor, ...descendant }` spread (which only copies
-// keys that are present) is exactly right — `??` would wrongly treat `null` as
-// absent. Composite fields accumulate instead of replacing: `annotations` merge
-// per name, `additionalConstraints` union by name (the leaf wins on a clash).
-// Removing an inherited annotation value or constraint isn't expressible.
+// value — `??` would wrongly treat `null` as absent. Composite fields
+// accumulate instead of replacing: `annotations` merge per name,
+// `additionalConstraints` union by name (the leaf wins on a clash). Removing an
+// inherited annotation value or constraint isn't expressible.
+//
+// Since Stage 2 those semantics live in one place — `overrideFold.ts`, shared
+// with the provenance projection (`projectMig.ts`); this module is the
+// sanctioned flatten wrapper for merge/serialize call sites until Stage 4.
 
+import { flattenFold, foldOverrides, layersOf } from "./overrideFold"
 import { getMigKey } from "./migKey"
 import type {
-  AdditionalConstraint,
-  ConstraintOverride,
-  ElementOverride,
   ElementOverrides,
   MessageImplementationGuide,
 } from "@/core/types/types"
-
-/** Union two additional-constraint maps by name; the layer wins (whole entry) on a clash. */
-function unionConstraints(
-  base: Record<string, AdditionalConstraint> = {},
-  layer: Record<string, AdditionalConstraint> = {}
-): Record<string, AdditionalConstraint> {
-  return { ...base, ...layer }
-}
-
-/**
- * Merge two `constraintOverrides` maps by name; within a name, scalar fields win
- * by key-presence (a descendant's `null`/`false` beats an ancestor's value) and
- * the `annotations` overlay accumulates per name (like element annotations) so a
- * descendant's per-name override layers over, rather than replaces, an ancestor's.
- */
-function mergeConstraintOverrides(
-  base: Record<string, ConstraintOverride> = {},
-  layer: Record<string, ConstraintOverride> = {}
-): Record<string, ConstraintOverride> {
-  const out: Record<string, ConstraintOverride> = {}
-  for (const name of new Set([...Object.keys(base), ...Object.keys(layer)])) {
-    const merged: ConstraintOverride = { ...base[name], ...layer[name] }
-    const annotations = {
-      ...(base[name]?.annotations ?? {}),
-      ...(layer[name]?.annotations ?? {}),
-    }
-    if (Object.keys(annotations).length > 0) merged.annotations = annotations
-    else delete merged.annotations
-    out[name] = merged
-  }
-  return out
-}
-
-/** Merge one override layer over a base: scalars by key-presence, composites accumulate. */
-function mergeOverride(
-  base: ElementOverride,
-  layer: ElementOverride
-): ElementOverride {
-  const out: ElementOverride = { ...base, ...layer } // scalars/facets: layer wins, null preserved
-
-  const annotations = {
-    ...(base.annotations ?? {}),
-    ...(layer.annotations ?? {}),
-  }
-  if (Object.keys(annotations).length > 0) out.annotations = annotations
-  else delete out.annotations
-
-  const constraints = unionConstraints(
-    base.additionalConstraints,
-    layer.additionalConstraints
-  )
-  if (Object.keys(constraints).length > 0)
-    out.additionalConstraints = constraints
-  else delete out.additionalConstraints
-
-  const constraintOverrides = mergeConstraintOverrides(
-    base.constraintOverrides,
-    layer.constraintOverrides
-  )
-  if (Object.keys(constraintOverrides).length > 0)
-    out.constraintOverrides = constraintOverrides
-  else delete out.constraintOverrides
-
-  return out
-}
 
 /**
  * Merge the element overrides of a chain (ancestor-first … leaf-last) into one
@@ -91,20 +27,7 @@ function mergeOverride(
 export function mergeOverrides(
   chain: MessageImplementationGuide[]
 ): ElementOverrides {
-  const paths = new Set<string>()
-  for (const m of chain)
-    for (const p of Object.keys(m.elementOverrides)) paths.add(p)
-
-  const out: ElementOverrides = {}
-  for (const path of paths) {
-    let merged: ElementOverride = {}
-    for (const m of chain) {
-      const layer = m.elementOverrides[path]
-      if (layer) merged = mergeOverride(merged, layer)
-    }
-    if (Object.keys(merged).length > 0) out[path] = merged
-  }
-  return out
+  return flattenFold(foldOverrides(chain, layersOf(chain)))
 }
 
 /** Resolved parent chain, ancestor-first … leaf-last, plus any unresolved parent key. */
