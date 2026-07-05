@@ -23,13 +23,15 @@ import { getMigKey } from "@/core/mig/migKey"
 import { constraintPath } from "@/core/model/path"
 import { renameMig } from "@/core/mig/renameMig"
 import { buildPathOrder } from "@/core/mig/serializeMig"
-import { validateMigConsistency } from "@/core/mig/validateMig"
+import { validateMigConsistency, type Diagnostic } from "@/core/mig/validateMig"
 import {
   addConstraint,
   clearConstraintOverrideField,
   clearOverrideField,
   nextConstraintName,
   removeConstraint,
+  removeConstraintOverride,
+  removeOverridePath,
   setConstraintOverrideField,
   setOverrideField,
   updateConstraint,
@@ -196,10 +198,11 @@ export function MigEditor({
     const { chain, missingParent } = resolveParentChain(mig, allMigs)
     return projectMig(message, chain, missingParent)
   }, [mig, allMigs, message])
-  // Internal-consistency issues across the whole MIG for the banner. Loosening
-  // diagnostics are excluded — relaxing the message is often intentional and is
-  // already flagged inline on the field being edited, so it shouldn't inflate
-  // the "issues" count.
+  // Internal-consistency and orphan issues across the whole MIG for the banner.
+  // Loosening diagnostics are excluded — relaxing the message is often
+  // intentional and is already flagged inline on the field being edited, so it
+  // shouldn't inflate the "issues" count. Orphans are not: an override with
+  // nothing to apply to is invisible everywhere else.
   const diagnostics = useMemo(
     () =>
       projection
@@ -233,6 +236,19 @@ export function MigEditor({
       bumpHistory()
     }
     applyMig(next)
+  }
+
+  // Delete an orphaned declaration from the banner — the only place it can be
+  // reached, since an orphan has no tree node to edit from. A rule orphan drops
+  // just that overlay; a path orphan drops the whole entry, which is inert in
+  // full. Goes through `persist`, so it undoes like any other edit.
+  const removeOrphan = (d: Diagnostic) => {
+    if (!mig) return
+    persist(
+      d.constraint
+        ? removeConstraintOverride(mig, d.path, d.constraint)
+        : removeOverridePath(mig, d.path)
+    )
   }
 
   const undo = () => {
@@ -519,6 +535,7 @@ export function MigEditor({
       <MigDiagnostics
         diagnostics={diagnostics}
         onSelect={(path) => treeRef.current?.select(path)}
+        onRemove={removeOrphan}
       />
 
       {changesOpen && (

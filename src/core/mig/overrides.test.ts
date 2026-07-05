@@ -6,6 +6,8 @@ import {
   clearOverrideField,
   nextConstraintName,
   removeConstraint,
+  removeConstraintOverride,
+  removeOverridePath,
   setConstraintOverrideField,
   setOverrideField,
   updateConstraint,
@@ -86,6 +88,104 @@ describe("clearOverrideField", () => {
     const before = mig({ "/Doc": { definition: "X" } })
     clearOverrideField(before, "/Doc", "definition")
     expect(before.elementOverrides).toEqual({ "/Doc": { definition: "X" } })
+  })
+})
+
+describe("removeOverridePath", () => {
+  it("drops the whole entry, leaving other paths alone", () => {
+    const next = removeOverridePath(
+      mig({
+        "/Doc/Gone": {
+          definition: "X",
+          minOccurs: 0,
+          constraintOverrides: { R1: { disabled: true } },
+        },
+        "/Doc/Amt": { maxLength: 5 },
+      }),
+      "/Doc/Gone"
+    )
+    expect(next.elementOverrides).toEqual({ "/Doc/Amt": { maxLength: 5 } })
+  })
+
+  it("is a no-op for a path with no override", () => {
+    const before = mig({ "/Doc/Amt": { maxLength: 5 } })
+    expect(removeOverridePath(before, "/Doc/Other")).toBe(before)
+  })
+
+  it("does not mutate the input MIG", () => {
+    const before = mig({ "/Doc": { definition: "X" } })
+    removeOverridePath(before, "/Doc")
+    expect(before.elementOverrides).toEqual({ "/Doc": { definition: "X" } })
+  })
+})
+
+describe("removeConstraintOverride", () => {
+  it("drops every field of the overlay, keeping other overlays", () => {
+    const next = removeConstraintOverride(
+      mig({
+        "/Doc/Amt": {
+          constraintOverrides: {
+            Gone: { disabled: true, expression: "x > 0" },
+            R2: { definition: "kept" },
+          },
+        },
+      }),
+      "/Doc/Amt",
+      "Gone"
+    )
+    expect(next.elementOverrides["/Doc/Amt"]).toEqual({
+      constraintOverrides: { R2: { definition: "kept" } },
+    })
+  })
+
+  it("prunes the map, then the override entry, when both empty", () => {
+    const next = removeConstraintOverride(
+      mig({
+        "/Doc/Amt": { constraintOverrides: { Gone: { disabled: true } } },
+      }),
+      "/Doc/Amt",
+      "Gone"
+    )
+    expect(next.elementOverrides).toEqual({})
+  })
+
+  it("keeps the override entry when it carries other fields", () => {
+    const next = removeConstraintOverride(
+      mig({
+        "/Doc/Amt": {
+          maxLength: 5,
+          constraintOverrides: { Gone: { disabled: true } },
+        },
+      }),
+      "/Doc/Amt",
+      "Gone"
+    )
+    expect(next.elementOverrides["/Doc/Amt"]).toEqual({ maxLength: 5 })
+  })
+
+  it("leaves an added constraint of the same name alone", () => {
+    // `removeConstraint` owns that; this only clears the overlay.
+    const next = removeConstraintOverride(
+      mig({
+        "/Doc/Amt": {
+          additionalConstraints: { R: { definition: "mine" } },
+          constraintOverrides: { R: { disabled: true } },
+        },
+      }),
+      "/Doc/Amt",
+      "R"
+    )
+    expect(next.elementOverrides["/Doc/Amt"]).toEqual({
+      additionalConstraints: { R: { definition: "mine" } },
+    })
+  })
+
+  it("is a no-op for an unknown path or name", () => {
+    const before = mig({
+      "/Doc/Amt": { constraintOverrides: { R1: { disabled: true } } },
+    })
+    expect(removeConstraintOverride(before, "/Doc/Amt", "Nope")).toBe(before)
+    expect(removeConstraintOverride(before, "/Doc/Other", "R1")).toBe(before)
   })
 })
 

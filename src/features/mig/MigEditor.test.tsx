@@ -1931,6 +1931,95 @@ describe("MigEditor", () => {
     )
   })
 
+  it("reports an orphan override path, with no tree node to jump to", async () => {
+    const user = userEvent.setup()
+    await saveMig({
+      ...MIG,
+      elementOverrides: { "/DocumentTag/GoneTag": { maxLength: 5 } },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(
+      screen.getByRole("button", { name: /this mig has 1 issue/i })
+    )
+    const region = screen.getByRole("region", {
+      name: /consistency diagnostics/i,
+    })
+    expect(
+      within(region).getByText(/this override has no effect/i)
+    ).toBeInTheDocument()
+    // The path isn't in the message, so the row body is text, not a jump-to
+    // button — Remove is the only thing to click.
+    const rows = within(region).getByRole("list", { name: "Diagnostics" })
+    const buttons = within(rows).getAllByRole("button")
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0]).toHaveAccessibleName(/remove the orphaned override/i)
+  })
+
+  it("removes an orphaned override path from the banner, undoably", async () => {
+    const user = userEvent.setup()
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag/GoneTag": { maxLength: 5 },
+        "/DocumentTag/GrpHdrTag": { maxLength: 20 },
+      },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(
+      screen.getByRole("button", { name: /this mig has 1 issue/i })
+    )
+    await user.click(
+      screen.getByRole("button", { name: /remove the orphaned override/i })
+    )
+
+    // The banner is gone — the orphan was the only issue — and only the
+    // orphaned path was dropped.
+    expect(
+      screen.queryByRole("button", { name: /this mig has/i })
+    ).not.toBeInTheDocument()
+    expect((await loadMigByKey(getMigKey(MIG)))!.elementOverrides).toEqual({
+      "/DocumentTag/GrpHdrTag": { maxLength: 20 },
+    })
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    expect(
+      await screen.findByRole("button", { name: /this mig has 1 issue/i })
+    ).toBeInTheDocument()
+  })
+
+  it("removes an orphaned rule overlay, leaving the element's own override", async () => {
+    const user = userEvent.setup()
+    // GrpHdr carries no standard constraints, so any overlay on it is orphaned.
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag/GrpHdrTag": {
+          maxLength: 20,
+          constraintOverrides: { Nope: { disabled: true } },
+        },
+      },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(
+      screen.getByRole("button", { name: /this mig has 1 issue/i })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: /remove the orphaned "Nope" overlay/i,
+      })
+    )
+
+    expect((await loadMigByKey(getMigKey(MIG)))!.elementOverrides).toEqual({
+      "/DocumentTag/GrpHdrTag": { maxLength: 20 },
+    })
+  })
+
   it("excludes loosening warnings from the consistency banner", async () => {
     // GrpHdr maxLength 35 → overriding to 50 loosens it — advisory, not a banner
     // issue (it's still flagged inline on the field).

@@ -23,8 +23,11 @@ import {
  * intentional, so it's advisory and kept out of the editor's "issues" banner.
  * `consistency` — an internal contradiction (empty range, invalid pattern);
  * a genuine problem.
+ * `orphan` — the override has nothing to apply to: a path this message version
+ * doesn't have, or an overlay on a rule the element doesn't carry. Inert rather
+ * than wrong, but silently so, which is why it earns a row.
  */
-export type DiagnosticKind = "loosening" | "consistency"
+export type DiagnosticKind = "loosening" | "consistency" | "orphan"
 
 export type Diagnostic = {
   path: string
@@ -33,6 +36,19 @@ export type Diagnostic = {
   field: string
   message: string
   kind: DiagnosticKind
+  /**
+   * The path isn't in this message version, so no tree node carries this
+   * diagnostic and there is nothing for the drawer to select. Same sense as
+   * `PathDiff.orphan`; note a *rule* orphan sits on an element that does exist,
+   * so it is `kind: "orphan"` with `orphan: false`.
+   */
+  orphan: boolean
+  /**
+   * The constraint a rule-level diagnostic is about — which, for an orphan, is
+   * also the overlay to delete. Absent on element-field diagnostics, where the
+   * whole override entry at `path` is the unit.
+   */
+  constraint?: string
 }
 
 /**
@@ -47,7 +63,9 @@ function numericBaseline(
   const below = projectedBelow(p, leafDepth)
   if (below.state === "iso") return p.iso as number | null
   if (below.value === null) return null
-  return typeof below.value === "number" ? below.value : (p.iso as number | null)
+  return typeof below.value === "number"
+    ? below.value
+    : (p.iso as number | null)
 }
 
 /** Per-field diagnostics for one element vs its below-leaf baseline. */
@@ -130,10 +148,13 @@ function elementDiagnostics(
   return out
 }
 
+const lastStep = (path: string) => path.slice(path.lastIndexOf("/") + 1)
+
 /**
  * Validate the chain's leaf MIG against its inherited baseline and the ISO
- * message, returning advisory loosening/consistency diagnostics for every path
- * it overrides. Orphan paths (absent from this message version) are skipped.
+ * message, returning advisory diagnostics for every path it overrides. Only the
+ * leaf's *own* declarations are checked — an ancestor's overrides are that
+ * ancestor's to answer for, and its editor reports them in its own right.
  */
 export function validateMigConsistency(
   projection: MigProjection
@@ -145,19 +166,56 @@ export function validateMigConsistency(
   const out: Diagnostic[] = []
   for (const [path, own] of Object.entries(leaf.elementOverrides)) {
     const node = projection.byPath.get(path)
-    if (!node) continue
+
+    // A path this message version doesn't have. Everything below needs a node,
+    // and the whole override is inert anyway, so this is the only thing to say
+    // about it.
+    if (!node) {
+      out.push({
+        path,
+        elementName: lastStep(path),
+        field: "Path",
+        message: `Not in ${leaf.messageIdentifier} — this override has no effect.`,
+        kind: "orphan",
+        orphan: true,
+      })
+      continue
+    }
+
     for (const { field, message, kind } of elementDiagnostics(
       node,
       leafDepth
     )) {
-      out.push({ path, elementName: node.element.name, field, message, kind })
+      out.push({
+        path,
+        elementName: node.element.name,
+        field,
+        message,
+        kind,
+        orphan: false,
+      })
     }
 
-    // Disabling a rule drops a restriction — looser, unless an ancestor
-    // already disabled it (then this MIG adds nothing). Checked against the
-    // fold's overlay stacks so an overlay on a rule name absent from this
-    // message version is still flagged, exactly as before.
+    // The projection's constraint list is exactly ISO ∪ chain-added, so absence
+    // from it means the overlay has no rule to overlay.
+    const present = new Set(node.constraints.map((c) => c.name))
+
     for (const [name, co] of Object.entries(own.constraintOverrides ?? {})) {
+      if (!present.has(name)) {
+        out.push({
+          path,
+          elementName: node.element.name,
+          field: "Constraint",
+          message: `Overlays the "${name}" rule, which this element doesn’t have.`,
+          kind: "orphan",
+          orphan: false,
+          constraint: name,
+        })
+        continue
+      }
+
+      // Disabling a rule drops a restriction — looser, unless an ancestor
+      // already disabled it (then this MIG adds nothing).
       if (co.disabled !== true) continue
       const stack =
         projection.fold.get(path)?.overrides.get(name)?.disabled ?? []
@@ -171,6 +229,8 @@ export function validateMigConsistency(
           field: "Constraint",
           message: `Disables the "${name}" rule — looser than the original.`,
           kind: "loosening",
+          orphan: false,
+          constraint: name,
         })
     }
   }

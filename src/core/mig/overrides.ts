@@ -49,6 +49,55 @@ export function clearOverrideField(
   return { ...mig, elementOverrides }
 }
 
+/**
+ * Remove everything this MIG declares at `path`, returning a new MIG. Unlike
+ * `clearOverrideField` this drops the whole entry in one go — the case that
+ * needs it is an **orphan** path, which the current message version doesn't
+ * have, so there is no field-by-field editing to do and nothing in the tree to
+ * do it from. No-op when the path carries no override.
+ */
+export function removeOverridePath(
+  mig: MessageImplementationGuide,
+  path: string
+): MessageImplementationGuide {
+  if (!(path in mig.elementOverrides)) return mig
+  const elementOverrides = { ...mig.elementOverrides }
+  delete elementOverrides[path]
+  return { ...mig, elementOverrides }
+}
+
+/**
+ * Remove the whole overlay on constraint `name` at `path` (every field of it),
+ * returning a new MIG. Prunes the `constraintOverrides` map when it empties,
+ * then the override entry, like `clearConstraintOverrideField` — which removes a
+ * single field of the same overlay. No-op when there is no such overlay.
+ *
+ * Note this leaves an `additionalConstraints` entry of the same name alone; that
+ * is `removeConstraint`'s job, and a MIG-added rule is never orphaned anyway
+ * (the projection carries it).
+ */
+export function removeConstraintOverride(
+  mig: MessageImplementationGuide,
+  path: string,
+  name: string
+): MessageImplementationGuide {
+  const prev = mig.elementOverrides[path]
+  if (!prev?.constraintOverrides?.[name]) return mig
+
+  const map = { ...prev.constraintOverrides }
+  delete map[name]
+
+  const nextOverride = { ...prev }
+  if (Object.keys(map).length === 0) delete nextOverride.constraintOverrides
+  else nextOverride.constraintOverrides = map
+
+  const elementOverrides = { ...mig.elementOverrides }
+  if (Object.keys(nextOverride).length === 0) delete elementOverrides[path]
+  else elementOverrides[path] = nextOverride
+
+  return { ...mig, elementOverrides }
+}
+
 const NEW_CONSTRAINT_BASE = "New constraint"
 
 /**

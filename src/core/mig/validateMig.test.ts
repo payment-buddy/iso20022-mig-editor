@@ -47,7 +47,11 @@ const MESSAGE: MessageDefinition = {
   shortCode: "pacs.008",
   rootElement: el("Doc", {
     elements: [
-      el("GrpHdr", { baseType: "Text", maxLength: 35 }), // mandatory (minOccurs 1)
+      el("GrpHdr", {
+        baseType: "Text",
+        maxLength: 35,
+        constraints: [{ name: "R1", definition: "std" }],
+      }), // mandatory (minOccurs 1)
       el("Amt", { baseType: "Amount", fractionDigits: 2 }),
       el("Sts", { baseType: "CodeSet", codes: codes("ACTV", "INAC") }),
       el("Purp", {
@@ -99,6 +103,7 @@ describe("validateMigConsistency", () => {
         field: "Max length",
         message: expect.stringMatching(/above 35/i),
         kind: "loosening",
+        orphan: false,
       },
     ])
   })
@@ -192,10 +197,6 @@ describe("validateMigConsistency", () => {
     })
   })
 
-  it("ignores override paths absent from the message", () => {
-    expect(run({ "/Doc/Ghost": { minOccurs: 0 } })).toEqual([])
-  })
-
   it("aggregates diagnostics across paths", () => {
     const d = run({
       "/Doc/GrpHdr": { maxLength: 50 },
@@ -216,6 +217,64 @@ describe("validateMigConsistency", () => {
         message: expect.stringMatching(/disables the "R1" rule.*looser/i),
       })
     )
+  })
+
+  it("flags an override path this message version doesn't have", () => {
+    const d = run({ "/Doc/Gone": { maxLength: 20 } })
+    expect(d).toEqual([
+      {
+        path: "/Doc/Gone",
+        elementName: "Gone",
+        field: "Path",
+        message: expect.stringMatching(/not in pacs\.008\.001\.08/i),
+        kind: "orphan",
+        orphan: true,
+      },
+    ])
+  })
+
+  it("says nothing else about an orphan path", () => {
+    // A loosened facet on a path that isn't there is not a second problem.
+    expect(run({ "/Doc/Gone": { maxLength: 500, pattern: "[" } })).toHaveLength(
+      1
+    )
+  })
+
+  it("flags an overlay on a rule the element doesn't carry", () => {
+    const d = run({
+      "/Doc/GrpHdr": { constraintOverrides: { Nope: { disabled: true } } },
+    })
+    // The rule is absent, so this is an inert overlay — not a loosening.
+    expect(d).toEqual([
+      {
+        path: "/Doc/GrpHdr",
+        elementName: "GrpHdr",
+        field: "Constraint",
+        message: expect.stringMatching(/overlays the "Nope" rule/i),
+        kind: "orphan",
+        orphan: false,
+        // Names the overlay to delete when the user removes it.
+        constraint: "Nope",
+      },
+    ])
+  })
+
+  it("does not flag an overlay on a rule the chain itself added", () => {
+    // `additionalConstraints` land in the projection, so overlaying one is fine.
+    expect(
+      run(
+        {
+          "/Doc/GrpHdr": {
+            constraintOverrides: { Extra: { definition: "x" } },
+          },
+        },
+        {
+          "/Doc/GrpHdr": {
+            additionalConstraints: { Extra: { definition: "added" } },
+          },
+        }
+      )
+    ).toEqual([])
   })
 
   it("does not re-flag a rule an ancestor already disabled, nor a re-enable", () => {

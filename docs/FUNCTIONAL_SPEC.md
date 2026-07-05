@@ -214,6 +214,17 @@ Design values, in priority order:
   of a required element), invalid patterns, out-of-set allowed values
   (waived for external code sets). Findings are listed in a banner and
   inline on the offending field; loosenings inline only.
+- **must** **Orphan** findings in the same banner: an override on a path
+  this message version doesn't have, and an overlay on a rule the element
+  doesn't carry. Both are inert rather than wrong, and invisible everywhere
+  else — the tree can't show a row for an element that isn't there — so the
+  banner is the only place they surface. Only the MIG's *own* declarations
+  are checked; an ancestor's orphans belong to the ancestor. An orphan-path
+  finding is not clickable: there is no node to select.
+- **must** Remove an orphan from the banner — the only place it can be
+  reached, the tree having no node for it. A rule orphan drops just that
+  overlay; a path orphan drops the whole entry, inert in full. It is an
+  ordinary edit (autosaved, undoable), so it doesn't confirm.
 - **must** Formal constraint expressions in the app's DSL: paths relative
   to the owning element, `and/or`, comparisons, `not()`, `count()`,
   `matches()`, `all-equal()`, `at-least-one()/at-most-one()/exactly-one()`.
