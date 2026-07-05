@@ -17,7 +17,7 @@ import type { Constraint, MessageElement } from "@/core/types/types"
 import type { MigNode, MigProjection, Projected } from "@/core/mig/projectMig"
 import { cn } from "@/lib/utils"
 import { ProvenanceMarker } from "@/components/ProvenanceMarker"
-import { treeFilterMatch } from "./treeFilterMatch"
+import { treeFilterMatch } from "@/features/tree/treeFilterMatch"
 
 /** Number of rows ↕ a PageUp/PageDown jumps. */
 const PAGE = 10
