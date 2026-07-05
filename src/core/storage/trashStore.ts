@@ -4,13 +4,22 @@
 // here (out of the active mig/revision stores); restoring writes it (and its
 // history) back; purging/emptying removes it for good. Retention is manual: the
 // trash is only cleared by the user (no auto-purge).
+//
+// Trash and restore each *move* a MIG across three stores, so they run as one
+// `withStores` transaction: a failure part-way can't leave a MIG both trashed
+// and active, or lose its history between the two.
 
 import { getMigKey } from "@/core/mig/migKey"
 import type { Revision } from "@/core/mig/revisions"
 import type { MessageImplementationGuide } from "@/core/types/types"
-import { STORE_TRASH, withStore } from "./db"
-import { deleteMig, loadMig, saveMig } from "./migStore"
-import { deleteRevisions, loadRevisions, saveRevisions } from "./revisionStore"
+import {
+  request,
+  STORE_MIG,
+  STORE_REVISION,
+  STORE_TRASH,
+  withStore,
+  withStores,
+} from "./db"
 
 export type TrashedMig = {
   mig: MessageImplementationGuide
@@ -32,31 +41,48 @@ export async function loadTrashCount(): Promise<number> {
 
 /**
  * Move a MIG (and its revision history) into the trash, removing it from the
- * active mig/revision stores. No-op if the MIG isn't found.
+ * active mig/revision stores — one atomic transaction. No-op if the MIG isn't
+ * found.
  */
 export async function trashMig(key: string, deletedAt: number): Promise<void> {
-  const mig = await loadMig(key)
-  if (!mig) return
-  const revisions = await loadRevisions(key)
-  await withStore(
-    STORE_TRASH,
-    (s) => s.put({ mig, revisions, deletedAt }, key),
-    "readwrite"
+  await withStores(
+    [STORE_MIG, STORE_REVISION, STORE_TRASH],
+    "readwrite",
+    async (stores) => {
+      const mig = await request<MessageImplementationGuide | undefined>(
+        stores[STORE_MIG].get(key)
+      )
+      if (!mig) return
+      const revisions =
+        (await request<Revision[] | undefined>(
+          stores[STORE_REVISION].get(key)
+        )) ?? []
+      stores[STORE_TRASH].put({ mig, revisions, deletedAt }, key)
+      stores[STORE_MIG].delete(key)
+      stores[STORE_REVISION].delete(key)
+    }
   )
-  await deleteMig(key)
-  await deleteRevisions(key)
 }
 
-/** Restore a trashed MIG (and its history) to the active stores. No-op if absent. */
+/**
+ * Restore a trashed MIG (and its history) to the active stores — one atomic
+ * transaction. No-op if absent.
+ */
 export async function restoreFromTrash(key: string): Promise<void> {
-  const record = await withStore<TrashedMig | undefined>(STORE_TRASH, (s) =>
-    s.get(key)
+  await withStores(
+    [STORE_MIG, STORE_REVISION, STORE_TRASH],
+    "readwrite",
+    async (stores) => {
+      const record = await request<TrashedMig | undefined>(
+        stores[STORE_TRASH].get(key)
+      )
+      if (!record) return
+      stores[STORE_MIG].put(record.mig, getMigKey(record.mig))
+      if (record.revisions.length > 0)
+        stores[STORE_REVISION].put(record.revisions, getMigKey(record.mig))
+      stores[STORE_TRASH].delete(key)
+    }
   )
-  if (!record) return
-  await saveMig(record.mig)
-  if (record.revisions.length > 0)
-    await saveRevisions(getMigKey(record.mig), record.revisions)
-  await withStore(STORE_TRASH, (s) => s.delete(key), "readwrite")
 }
 
 /** Permanently delete one trashed MIG. */

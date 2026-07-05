@@ -59,23 +59,76 @@ export async function closeDB(): Promise<void> {
   }
 }
 
+/** The stores a `withStores` body was opened over, by name. */
+export type StoreMap = Record<string, IDBObjectStore>
+
+/** A promise for one request's result — the only thing safe to `await` inside
+ *  a `withStores` body (see the caveat there). */
+export function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result)
+    req.onerror = () => reject(req.error)
+  })
+}
+
 /**
- * Run a single-store transaction and resolve with the request's result.
- * `mode` defaults to "readonly"; pass "readwrite" for mutations.
+ * Run one transaction across several stores and resolve when it **commits** —
+ * so a cross-store flow (trashing a MIG writes the trash record and drops the
+ * MIG *and* its revisions) either lands whole or not at all. A throw from `fn`
+ * aborts the transaction, rolling back anything it already wrote.
+ *
+ * Caveat, inherent to IndexedDB: a transaction goes inactive as soon as control
+ * returns to the event loop. `fn` may `await` the `request(...)` promises of
+ * requests it issued — those resume inside the request's own callback, while
+ * the transaction is live — but awaiting anything else (a fetch, a timer,
+ * another transaction) lets it auto-commit underneath.
+ */
+export async function withStores<T>(
+  storeNames: string[],
+  mode: IDBTransactionMode,
+  fn: (stores: StoreMap) => T | Promise<T>
+): Promise<T> {
+  const db = await openDB()
+  const tx = db.transaction(storeNames, mode)
+  const stores: StoreMap = {}
+  for (const name of storeNames) stores[name] = tx.objectStore(name)
+
+  const committed = new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve()
+    tx.onerror = () => reject(tx.error)
+    tx.onabort = () => reject(tx.error ?? new Error("Transaction aborted"))
+  })
+
+  let result: T
+  try {
+    result = await fn(stores)
+  } catch (err) {
+    try {
+      tx.abort()
+    } catch {
+      // already finished — nothing to roll back
+    }
+    // Swallow the abort rejection; the caller gets the original cause.
+    committed.catch(() => {})
+    throw err
+  }
+  await committed
+  return result
+}
+
+/**
+ * Run a single-store transaction and resolve, once it commits, with the
+ * request's result. `mode` defaults to "readonly"; pass "readwrite" for
+ * mutations.
  */
 export async function withStore<T>(
   storeName: string,
   fn: (store: IDBObjectStore) => IDBRequest<T>,
   mode: IDBTransactionMode = "readonly"
 ): Promise<T> {
-  const db = await openDB()
-  return new Promise<T>((resolve, reject) => {
-    const tx = db.transaction(storeName, mode)
-    const req = fn(tx.objectStore(storeName))
-    req.onsuccess = () => resolve(req.result)
-    tx.onerror = () => reject(tx.error ?? req.error)
-    req.onerror = () => reject(req.error)
-  })
+  return withStores([storeName], mode, (stores) =>
+    request(fn(stores[storeName]))
+  )
 }
 
 /** Delete the entire database (recovery / "start fresh"). Closes the connection first. */
