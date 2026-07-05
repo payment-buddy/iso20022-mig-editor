@@ -11,8 +11,6 @@ export type Route =
   | { name: "history"; key: string } // revision history (#history/<name:version>)
   | { name: "compare"; a: string; b: string } // compare two MIGs
   | { name: "merge"; key: string } // merge an uploaded MIG into this one (#merge/<name:version>)
-  // re-base onto another message version (#rebase/<name:version>)
-  | { name: "rebase"; key: string }
   | { name: "trash" } // soft-deleted MIGs (#trash)
   // "Secret" maintenance page to wipe local storage (#reset). Intentionally not
   // linked anywhere in the UI — reachable only by typing the URL.
@@ -22,7 +20,6 @@ const MIG_PREFIX = "mig/"
 const HISTORY_PREFIX = "history/"
 const COMPARE_PREFIX = "compare/"
 const MERGE_PREFIX = "merge/"
-const REBASE_PREFIX = "rebase/"
 
 // An optional `?path=<encoded xmlPath>` suffix on the message/mig routes that
 // selects (and scrolls to) an element when the screen mounts — lets a search
@@ -79,11 +76,6 @@ export function parseHash(hash: string): Route {
     return key ? { name: "merge", key } : { name: "home" }
   }
 
-  if (raw.startsWith(REBASE_PREFIX)) {
-    const key = decodeURIComponent(raw.slice(REBASE_PREFIX.length))
-    return key ? { name: "rebase", key } : { name: "home" }
-  }
-
   // Anything else is a message short-code or identifier; the page resolves it
   // against the e-Repository.
   const { base, path } = splitSelectPath(raw)
@@ -123,8 +115,6 @@ export function hashFor(route: Route): string {
       )
     case "merge":
       return "#" + MERGE_PREFIX + encodeURIComponent(route.key)
-    case "rebase":
-      return "#" + REBASE_PREFIX + encodeURIComponent(route.key)
   }
 }
 

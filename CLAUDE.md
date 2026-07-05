@@ -67,10 +67,9 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   element tree (`resolveMessage.ts`, `elementPath.ts`).
 - **`core/mig/`** — all MIG logic; the heart of the app. `projectMig.ts` is the
   one read model (see below) and `overrideFold.ts` the merge semantics it shares
-  with `effectiveMig.ts`; `diff.ts` is the one diff engine (three entry points:
-  a projection vs. its ISO baseline, two documents' declared overrides, and two
-  projections of one chain over different message versions); `rebase.ts` plans a
-  move to another message version; `subtree.ts` holds the bulk branch edits.
+  with `effectiveMig.ts`; `diff.ts` is the one diff engine (two entry points:
+  a projection vs. its ISO baseline, and two documents' declared overrides);
+  `subtree.ts` holds the bulk branch edits.
   **Only YAML round-trips** (export via `serializeMig.ts`, import-validation via
   `validateMigImport.ts`); `migMarkdown.ts` and `migXlsx.ts` are **export-only**
   reports.
@@ -101,7 +100,7 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`features/repository/`** — repository upload + read-only message explorer
   (which renders a zero-layer projection, so there is no second tree path).
 - **`features/mig/`** — the MIG editor and all MIG-related screens (history,
-  compare, merge, re-base, trash).
+  compare, merge, trash).
 - **`features/search/`** — the ⌘K command palette.
 - **`components/ui/`** — shadcn/ui components (Radix + Tailwind v4, Phosphor icons).
 

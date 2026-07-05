@@ -123,11 +123,12 @@ Design values, in priority order:
   one click.
 - **must** Every list of MIGs shows name, version, message, last-modified;
   multi-select for bulk download/export/delete; sortable columns.
-- **should** **(new)** A "re-base onto another message version" assistant:
-  point an existing MIG at a newer (or older) message version, see which
-  override paths no longer resolve (orphans) and which resolve with changed
-  ISO baselines, then fix or drop each interactively. v1 only flagged orphans
-  passively, screen by screen.
+- **won't** A MIG's message version is fixed at creation. There is no
+  "re-base onto another message version" flow: one was built and removed
+  again as more ceremony than the problem warranted. Moving to a new message
+  version means authoring a MIG against it — which keeps the published one
+  intact and its chain valid, instead of mutating a MIG out from under the
+  MIGs that inherit from it.
 
 ### 3.3 Hierarchy and provenance ⚠ core of v2
 

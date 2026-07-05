@@ -1,7 +1,7 @@
 // The one diff engine (REFACTORING_PLAN.md §2, Stage 4) — the single place
 // that answers "what is different here, and in which direction".
 //
-// Three entry points share one `FieldChange` model:
+// Two entry points share one `FieldChange` model:
 //
 //   - `diffProjection` — a projection against the ISO standard it projects.
 //     This is the *effective* view (chain merged), so every change also names
@@ -9,8 +9,6 @@
 //   - `diffOverrides` — two MIGs' **declared** `elementOverrides` against each
 //     other: "how do these two documents differ". Feeds Compare, Merge and the
 //     revision summaries.
-//   - `diffProjections` — one chain projected over two message versions: "what
-//     moved underneath these overrides". Feeds the re-base assistant.
 //
 // Changes carry values, not pre-rendered strings. `DiffSide` records both
 // key-presence and the tri-state value, so the two readings of `null` stay
@@ -32,7 +30,7 @@ import {
   type FieldValue,
 } from "@/core/model/fields"
 import { flattenFold, type PathFold } from "./overrideFold"
-import type { Layer, MigNode, MigProjection, Projected } from "./projectMig"
+import type { Layer, MigNode, MigProjection } from "./projectMig"
 import type {
   AdditionalConstraint,
   ConstraintOverride,
@@ -127,7 +125,6 @@ export interface PathDiff {
 const ABSENT: DiffSide = { state: "absent", value: null }
 const UNSET: DiffSide = { state: "unset", value: null }
 const lastStep = (path: string) => path.slice(path.lastIndexOf("/") + 1)
-const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 // ---------------------------------------------------------------- comparison
 
@@ -668,127 +665,6 @@ function diffOrphanPath(
         ),
     constraints: excluded ? [] : orphanConstraints(ov, fold),
   }
-}
-
-// --------------------------------------------------- projection ↔ projection
-
-/**
- * Which reading of a projected field the two sides compare.
- *
- * `"effective"` — the values in force: "how do these two views of the message
- * differ". `"iso"` — the ISO baselines: "how did the standard underneath them
- * move". Re-basing asks the second: the same chain projects both sides, so an
- * override sits identically on each and only the baseline can have shifted
- * under it — which is exactly the shift the user has to review.
- */
-export type ProjectionReading = "effective" | "iso"
-
-const readingOf = (p: Projected<FieldValue>, on: ProjectionReading) =>
-  on === "iso" ? p.iso : p.effective
-
-/**
- * One field across two projections. A field that isn't applicable on a side
- * (the element's base type changed between versions, so the facet is gone)
- * reads as `absent` — an added/removed field rather than a changed value.
- */
-function projectionField(
-  spec: (typeof FIELD_SPECS)[number],
-  a: MigNode,
-  b: MigNode,
-  on: ProjectionReading
-): FieldChange | null {
-  const pa = a.fields[spec.key]
-  const pb = b.fields[spec.key]
-  if (!pa && !pb) return null
-  return change(
-    { type: "field", field: spec.key },
-    spec.label,
-    pa ? projectedSide(readingOf(pa, on)) : ABSENT,
-    pb ? projectedSide(readingOf(pb, on)) : ABSENT,
-    // Only the effective reading has a layer behind it; an ISO baseline is the
-    // standard's, never a layer's.
-    on === "effective" ? pb?.source : undefined
-  )
-}
-
-/** The same, per annotation name; ISO carries none, so `"iso"` finds nothing. */
-function projectionAnnotations(
-  a: MigNode,
-  b: MigNode,
-  on: ProjectionReading
-): FieldChange[] {
-  const out: FieldChange[] = []
-  const names = new Set([
-    ...Object.keys(a.annotations),
-    ...Object.keys(b.annotations),
-  ])
-  for (const name of names) {
-    const pa = a.annotations[name]
-    const pb = b.annotations[name]
-    const c = change(
-      { type: "annotation", name },
-      name,
-      pa ? projectedSide(readingOf(pa, on)) : ABSENT,
-      pb ? projectedSide(readingOf(pb, on)) : ABSENT,
-      on === "effective" ? pb?.source : undefined
-    )
-    if (c) out.push(c)
-  }
-  return out
-}
-
-/**
- * Diff two projections of the same chain over different message versions — the
- * re-base question (`on` picks the reading, see `ProjectionReading`).
- *
- * A path on one side only comes back with an empty `fields` list: the element's
- * presence *is* the change and there is nothing to compare it against. Result
- * order is `b`'s document order, then the `a`-only paths, sorted.
- *
- * Constraints are deliberately out of scope here: a projected rule is a bundle
- * of facets, not a `SideValue` the shared `ChangeRef`/`renderSide` contract can
- * carry, and its one consumer — the re-base planner — needs only "does the rule
- * this MIG overlays still exist", which it reads off the projections directly.
- */
-export function diffProjections(
-  a: MigProjection,
-  b: MigProjection,
-  { on = "effective" }: { on?: ProjectionReading } = {}
-): PathDiff[] {
-  const out: PathDiff[] = []
-
-  const bare = (node: MigNode, kind: ChangeKind): PathDiff => ({
-    path: node.path,
-    name: node.element.name,
-    kind,
-    excluded: node.excluded.effective,
-    orphan: false,
-    fields: [],
-    constraints: [],
-  })
-
-  // `byPath` is built during the document-order walk, so this is that order.
-  for (const [path, nb] of b.byPath) {
-    const na = a.byPath.get(path)
-    if (!na) {
-      out.push(bare(nb, "added"))
-      continue
-    }
-    const fields: FieldChange[] = []
-    for (const spec of FIELD_SPECS) {
-      const c = projectionField(spec, na, nb, on)
-      if (c) fields.push(c)
-    }
-    fields.push(...projectionAnnotations(na, nb, on))
-    if (fields.length > 0) out.push({ ...bare(nb, "changed"), fields })
-  }
-
-  const gone = [...a.byPath.keys()]
-    .filter((p) => !b.byPath.has(p))
-    .sort(byString)
-  for (const path of gone) out.push(bare(a.byPath.get(path)!, "removed"))
-
-  return out
 }
 
 /**

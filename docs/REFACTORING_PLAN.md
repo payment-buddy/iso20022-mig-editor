@@ -242,10 +242,9 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 
 > Landed as specified, with interpretation notes. The projection mode is
 > `diffProjection(projection)` — a projection against the ISO baseline it
-> already carries — because that is what both Stage-4 consumers need; the
-> two-projection `diffProjections(a, b)` waits for Stage 6's re-base
-> assistant, which is the first caller with two projections to compare. The
-> declared mode is `diffOverrides(a, b, {order, nameFor})` over
+> already carries — because that is what both Stage-4 consumers need; a
+> two-projection `diffProjections(a, b)` was deferred to Stage 6's re-base
+> assistant, and removed along with it. The declared mode is `diffOverrides(a, b, {order, nameFor})` over
 > `ElementOverrides` maps rather than whole MIGs, so `sameMessage` moved into
 > `MigCompare`, its only consumer. `FieldChange` carries **two**
 > classifications: presence-level `kind` (added/removed/changed), which the
@@ -349,25 +348,9 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 ### Stage 6 — Remaining spec features & polish *(M)* ✅ **done 2026-08-06**
 
 > Landed as specified except item 5, which was declined on its own terms (see
-> below). Interpretation notes:
->
-> `diffProjections(a, b, { on })` gained a **reading axis** rather than a fixed
-> comparison. `"effective"` (the default) answers "how do these two views of the
-> message differ"; `"iso"` answers "how did the standard underneath them move",
-> and that is the one re-basing needs — the same chain projects both sides, so an
-> override sits identically on each and only the baseline can have shifted under
-> it. Constraints are deliberately outside `diffProjections`: a projected rule is
-> a bundle of facets, not a `SideValue` the shared `ChangeRef`/`renderSide`
-> contract can carry, and its one consumer needs only "does the rule this MIG
-> overlays still exist", which the planner reads off the projections directly.
->
-> The **re-base plan** is advisory data; the only per-path decision is keep/drop.
-> Redundant *fields* are not offered as a resolution — `normalizeMig` prunes them
-> exactly as the editor prunes an edit and an import prunes a file — so the plan
-> only *predicts* that pruning, through the now-exported `isBaselineNoOp` so the
-> prediction and the pruning can't drift. Because a parent link is only eligible
-> between MIGs on the same message version, the plan also warns about a parent or
-> children the move would strand.
+> below). Item 1, the **re-base assistant**, was built as specified and then
+> **removed again on 2026-08-06** — see the note at the end of this stage.
+> Interpretation notes:
 >
 > **Override-state search** landed on two surfaces with different scopes, because
 > they answer different questions. The tree filter has the resolved chain in
@@ -398,21 +381,35 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > add a glyph plus a screen-reader word; the palette's scope switcher was a
 > `tablist` with no tabpanel and no arrow keys, and became a `radiogroup`.
 >
-> One latent bug surfaced by re-basing, fixed at its source: `normalizeMig` took
-> its inherited baseline from the *parent's* freshly-resolved chain, and a
-> hand-imported cycle puts the MIG itself back into that chain — the cycle guard
-> trips one step too late. The MIG then normalized against its own overrides and
-> lost every field its parent didn't also set. Import has always been exposed to
-> this; `applyRebase` made it a second, more destructive door. A MIG can never
-> legitimately inherit from itself, so the chain now excludes it outright, which
-> also makes the plan's redundancy prediction and the pruning agree in every case.
+> One latent bug surfaced while building the re-base assistant, fixed at its
+> source and outliving it: `normalizeMig` took its inherited baseline from the
+> *parent's* freshly-resolved chain, and a hand-imported cycle puts the MIG
+> itself back into that chain — the cycle guard trips one step too late. The MIG
+> then normalized against its own overrides and lost every field its parent
+> didn't also set. Import has always been exposed to this. A MIG can never
+> legitimately inherit from itself, so the chain now excludes it outright.
+>
+> **Re-base, removed (2026-08-06).** The assistant shipped and was then deleted
+> whole — `core/mig/rebase.ts`, `features/mig/MigRebase.tsx`, the
+> `#rebase/<name:version>` route, and `diff.ts`'s `diffProjections` (its only
+> caller, so the diff engine is back to two entry points). The feature was
+> sound in isolation and wrong in the large: a MIG's message version is really a
+> property of its *chain*, since `eligibleParents` only pairs MIGs on the same
+> message and `projectMig` folds a whole chain against one `MessageDefinition`.
+> Re-base could move one MIG out of that agreement and only *warn* about the
+> parent and children it stranded — and making it correct meant either forking
+> the MIG or cascading the move over every descendant, both more machinery than
+> the problem justified. Moving to a new message version is now just authoring a
+> MIG against it: the published one stays intact and its chain stays valid.
+> `isBaselineNoOp` went back to module-private with `normalizeMig` its only
+> caller. Orphaned override paths are still detected — see the diagnostics
+> banner — they just aren't a migration flow.
 
 In value order, each independent:
 
 1. **Re-base assistant** (spec §3.2): move a MIG to another message
-   version; interactive orphan/changed-baseline resolution. Builds on
-   `diffProjections` across versions. — `core/mig/rebase.ts` +
-   `features/mig/MigRebase.tsx`, route `#rebase/<name:version>`.
+   version; interactive orphan/changed-baseline resolution. — **removed
+   again**, see the stage note above.
 2. **Override-state search** (spec §3.9): "elements where maxLength is
    overridden", scoped by layer — a query over the projection, surfaced in
    the ⌘K palette and tree filter.
@@ -442,7 +439,8 @@ In value order, each independent:
 - The typed hash router and route shapes. Deep links keep working, except
   that Stage 5 moved constraint nodes into their own namespace, so a
   `?path=` link to a *rule* now spells `<element>#<rule>`. (Stage 6 added
-  one route, `#rebase/<name:version>`; existing shapes are untouched.)
+  one route, `#rebase/<name:version>`, and later removed it again; existing
+  shapes are untouched.)
 - Tri-state override semantics and key-presence merging.
 - Advisory-only validation philosophy; autosave; append-only revisions.
 - The e-Repository SAX parser (Stage 6.5 may re-shape its *output*

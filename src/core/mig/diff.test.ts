@@ -10,7 +10,6 @@ import { projectMig } from "./projectMig"
 import {
   diffOverrides,
   diffProjection,
-  diffProjections,
   isLoosening,
   renderSide,
   type FieldChange,
@@ -660,119 +659,5 @@ describe("diffOverrides — declared documents", () => {
     expect(renderSide(change.ref, change.b)).toBe(
       "C0, C1, C2, C3, C4, C5, C6, C7, … (10)"
     )
-  })
-})
-
-// A second version of the same message: GrpHdr's max length was relaxed
-// 35 → 140, Sts gained a code, Amt lost its inclusive floor, /Doc/Sts's
-// sibling /Doc/Legacy is gone and /Doc/Uetr is new.
-const MESSAGE_V2: MessageDefinition = {
-  name: "CreditTransfer",
-  identifier: "pacs.008.001.10",
-  shortCode: "pacs.008",
-  rootElement: el("Doc", {
-    elements: [
-      el("Amt", { baseType: "Amount" }),
-      el("GrpHdr", {
-        baseType: "Text",
-        maxLength: 140,
-        definition: "Group header",
-        constraints: [{ name: "StdRule", definition: "std" }],
-      }),
-      el("Sts", {
-        baseType: "CodeSet",
-        codes: codes("ACTV", "INAC", "PEND", "RJCT"),
-      }),
-      el("Uetr", { baseType: "Text", maxLength: 36 }),
-    ],
-  }),
-}
-
-const MESSAGE_V1_EXTRA: MessageDefinition = {
-  ...MESSAGE,
-  rootElement: el("Doc", {
-    elements: [
-      ...MESSAGE.rootElement.elements,
-      el("Legacy", { baseType: "Text" }),
-    ],
-  }),
-}
-
-describe("diffProjections — one chain over two message versions", () => {
-  const project = (
-    message: MessageDefinition,
-    overrides: ElementOverrides = {}
-  ) => projectMig(message, [mig(overrides)])
-
-  it("reports how the ISO baseline moved under an unchanged chain", () => {
-    const changed = diffProjections(
-      project(MESSAGE, { "/Doc/GrpHdr": { maxLength: 20 } }),
-      project(MESSAGE_V2, { "/Doc/GrpHdr": { maxLength: 20 } }),
-      { on: "iso" }
-    )
-    const grpHdr = changed.find((p) => p.path === "/Doc/GrpHdr")!
-    expect(grpHdr.fields.map(row)).toEqual([
-      { label: "Max length", kind: "loosened", a: "35", b: "140" },
-    ])
-  })
-
-  it("finds nothing on the effective reading when the override pins the field", () => {
-    // The MIG sets maxLength on both sides, so the value in force never moved —
-    // only the baseline underneath it did.
-    const effective = diffProjections(
-      project(MESSAGE, { "/Doc/GrpHdr": { maxLength: 20 } }),
-      project(MESSAGE_V2, { "/Doc/GrpHdr": { maxLength: 20 } })
-    )
-    expect(effective.find((p) => p.path === "/Doc/GrpHdr")).toBeUndefined()
-  })
-
-  it("attributes an effective change to the layer that produced it", () => {
-    const [d] = diffProjections(
-      project(MESSAGE),
-      project(MESSAGE, { "/Doc/GrpHdr": { maxLength: 20 } })
-    )
-    expect(d.path).toBe("/Doc/GrpHdr")
-    expect(d.fields[0].layer?.name).toBe("EPC")
-  })
-
-  it("reports added and removed paths with no field rows", () => {
-    const d = diffProjections(project(MESSAGE_V1_EXTRA), project(MESSAGE_V2), {
-      on: "iso",
-    })
-    expect(d.find((p) => p.path === "/Doc/Uetr")).toMatchObject({
-      kind: "added",
-      fields: [],
-    })
-    expect(d.find((p) => p.path === "/Doc/Legacy")).toMatchObject({
-      kind: "removed",
-      fields: [],
-    })
-    // Removed paths come last, after b's document order.
-    expect(d[d.length - 1].path).toBe("/Doc/Legacy")
-  })
-
-  it("reads a facet that stopped applying as a removal", () => {
-    const retyped: MessageDefinition = {
-      ...MESSAGE,
-      rootElement: el("Doc", {
-        elements: [
-          el("Amt", { baseType: "Amount" }),
-          el("GrpHdr", { baseType: null }),
-        ],
-      }),
-    }
-    const d = diffProjections(project(MESSAGE), project(retyped), { on: "iso" })
-    const grpHdr = d.find((p) => p.path === "/Doc/GrpHdr")!
-    expect(grpHdr.fields.map((c) => [c.label, c.kind])).toContainEqual([
-      "Max length",
-      "removed",
-    ])
-  })
-
-  it("finds nothing when both sides project the same message", () => {
-    expect(diffProjections(project(MESSAGE), project(MESSAGE))).toEqual([])
-    expect(
-      diffProjections(project(MESSAGE), project(MESSAGE), { on: "iso" })
-    ).toEqual([])
   })
 })

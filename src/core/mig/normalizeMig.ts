@@ -27,13 +27,8 @@ import { resolveParent } from "./parentMig"
 // then leak into storage, revisions, diffs, and exports. Run this at the import
 // boundary to make imported MIGs as slim as hand-edited ones.
 
-/**
- * Whether a scalar/list override field equals its baseline (so it can be
- * dropped). Exported because the re-base assistant has to *predict* this
- * pruning against the target version's baselines — the prediction and the
- * pruning must agree, so they read the same rule.
- */
-export function isBaselineNoOp(
+/** Whether a scalar/list override field equals its baseline (so it can be dropped). */
+function isBaselineNoOp(
   field: FieldKey,
   value: ElementOverride[FieldKey],
   element: MessageElement,
