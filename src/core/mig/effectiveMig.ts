@@ -10,8 +10,11 @@
 // inherited annotation value or constraint isn't expressible.
 //
 // Since Stage 2 those semantics live in one place — `overrideFold.ts`, shared
-// with the provenance projection (`projectMig.ts`); this module is the
-// sanctioned flatten wrapper for merge/serialize call sites until Stage 4.
+// with the provenance projection (`projectMig.ts`). What is left here is the
+// chain itself: walking `parentMIG` links into a resolved chain, and flattening
+// one into the classic effective override map. Consumers that need the *whole*
+// effective view build a projection (`projectMig`) from the resolved chain
+// instead — that carries provenance, which a flat merge cannot.
 
 import { flattenFold, foldOverrides, layersOf } from "./overrideFold"
 import { getMigKey } from "./migKey"
@@ -68,57 +71,13 @@ export function resolveParentChain(
   return { chain, missingParent }
 }
 
-/** Union a per-MIG name list across the chain, ancestor-first, de-duplicated. */
-function unionNames(
-  chain: MessageImplementationGuide[],
-  pick: (m: MessageImplementationGuide) => string[] | undefined
-): string[] {
-  const out: string[] = []
-  const seen = new Set<string>()
-  for (const m of chain) {
-    for (const name of pick(m) ?? []) {
-      if (!seen.has(name)) {
-        seen.add(name)
-        out.push(name)
-      }
-    }
-  }
-  return out
-}
-
-export type EffectiveMig = ResolvedChain & {
-  /**
-   * The flattened MIG — the leaf's identity/metadata with the chain's overrides
-   * and annotation names merged in, and **no** `parentMIG`. A computed view for
-   * diffing/reporting; not meant to be stored.
-   */
-  mig: MessageImplementationGuide
-}
-
 /**
- * Flatten `mig` and its parent chain into a single effective MIG (the overlay
- * applied to the ISO message). Identity/description come from the leaf; override
- * maps and annotation-name lists are merged across the chain. If a parent isn't
- * loaded, the result reflects the resolvable part and sets `missingParent`.
+ * `mig`'s whole chain flattened — its ancestors and itself, leaf-last. Used as
+ * the inherited baseline when normalizing a MIG that names this one as parent.
  */
-export function effectiveMig(
+export function effectiveOverrides(
   mig: MessageImplementationGuide,
   allMigs: MessageImplementationGuide[]
-): EffectiveMig {
-  const { chain, missingParent } = resolveParentChain(mig, allMigs)
-
-  const out: MessageImplementationGuide = {
-    name: mig.name,
-    version: mig.version,
-    messageIdentifier: mig.messageIdentifier,
-    elementOverrides: mergeOverrides(chain),
-  }
-  if (mig.description) out.description = mig.description
-  const elementNames = unionNames(chain, (m) => m.elementAnnotationNames)
-  const constraintNames = unionNames(chain, (m) => m.constraintAnnotationNames)
-  if (elementNames.length > 0) out.elementAnnotationNames = elementNames
-  if (constraintNames.length > 0)
-    out.constraintAnnotationNames = constraintNames
-
-  return { mig: out, chain, missingParent }
+): ElementOverrides {
+  return mergeOverrides(resolveParentChain(mig, allMigs).chain)
 }

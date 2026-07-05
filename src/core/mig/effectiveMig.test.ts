@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { MessageImplementationGuide } from "@/core/types/types"
 import {
-  effectiveMig,
+  effectiveOverrides,
   mergeOverrides,
   resolveParentChain,
 } from "./effectiveMig"
@@ -148,44 +148,27 @@ describe("mergeOverrides (key-presence, tri-state)", () => {
   })
 })
 
-describe("effectiveMig", () => {
-  it("flattens identity, overrides and annotation names; drops parentMIG", () => {
+describe("effectiveOverrides", () => {
+  it("flattens the whole chain, the leaf winning", () => {
     const parent = mig("P", {
-      elementAnnotationNames: ["Owner"],
-      elementOverrides: { "/Doc/Amt": { maxLength: 35 } },
+      elementOverrides: { "/Doc/Amt": { maxLength: 35, minOccurs: 1 } },
     })
     const leaf = mig("L", {
       parentMIG: "P:1",
-      description: "Leaf guide",
-      elementAnnotationNames: ["Usage"],
       elementOverrides: { "/Doc/Amt": { maxLength: 10 } },
     })
-    const {
-      mig: eff,
-      chain,
-      missingParent,
-    } = effectiveMig(leaf, [leaf, parent])
-
-    expect(missingParent).toBeUndefined()
-    expect(chain.map((m) => m.name)).toEqual(["P", "L"])
-    expect(eff).toEqual({
-      name: "L",
-      version: "1",
-      messageIdentifier: "pacs.008.001.08",
-      description: "Leaf guide",
-      elementAnnotationNames: ["Owner", "Usage"], // union, ancestor-first
-      elementOverrides: { "/Doc/Amt": { maxLength: 10 } },
+    expect(effectiveOverrides(leaf, [leaf, parent])).toEqual({
+      "/Doc/Amt": { maxLength: 10, minOccurs: 1 },
     })
-    expect("parentMIG" in eff).toBe(false)
   })
 
   it("returns a root MIG's own overrides unchanged", () => {
     const root = mig("R", {
       elementOverrides: { "/Doc/Amt": { minOccurs: 0 } },
     })
-    const { mig: eff, missingParent } = effectiveMig(root, [root])
-    expect(missingParent).toBeUndefined()
-    expect(eff.elementOverrides).toEqual({ "/Doc/Amt": { minOccurs: 0 } })
+    expect(effectiveOverrides(root, [root])).toEqual({
+      "/Doc/Amt": { minOccurs: 0 },
+    })
   })
 
   it("reflects the resolvable part when a parent is not loaded", () => {
@@ -193,8 +176,8 @@ describe("effectiveMig", () => {
       parentMIG: "EPC:2023",
       elementOverrides: { "/Doc/Amt": { minOccurs: 0 } },
     })
-    const { mig: eff, missingParent } = effectiveMig(leaf, [leaf])
-    expect(missingParent).toBe("EPC:2023")
-    expect(eff.elementOverrides).toEqual({ "/Doc/Amt": { minOccurs: 0 } })
+    expect(effectiveOverrides(leaf, [leaf])).toEqual({
+      "/Doc/Amt": { minOccurs: 0 },
+    })
   })
 })

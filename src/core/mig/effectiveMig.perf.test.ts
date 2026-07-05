@@ -6,7 +6,7 @@
 // worst case: a 4-deep rulebook chain each touching hundreds of paths.
 
 import { describe, expect, it } from "vitest"
-import { effectiveMig } from "./effectiveMig"
+import { mergeOverrides, resolveParentChain } from "./effectiveMig"
 import type {
   ElementOverrides,
   MessageImplementationGuide,
@@ -54,28 +54,29 @@ function buildChain(): MessageImplementationGuide[] {
   return migs
 }
 
-describe("effectiveMig performance baseline", () => {
+describe("chain-merge performance baseline", () => {
   it(`merges a ${CHAIN_DEPTH}-deep chain of ${PATHS}-path layers within ${BUDGET_MS}ms`, () => {
     const migs = buildChain()
     const leaf = migs[migs.length - 1]
+    const { chain, missingParent } = resolveParentChain(leaf, migs)
 
     // Warm-up run (JIT), then the measured run.
-    effectiveMig(leaf, migs)
+    mergeOverrides(chain)
     const start = performance.now()
-    const { mig, chain, missingParent } = effectiveMig(leaf, migs)
+    const merged = mergeOverrides(chain)
     const elapsed = performance.now() - start
 
     expect(chain).toHaveLength(CHAIN_DEPTH)
     expect(missingParent).toBeUndefined()
-    expect(Object.keys(mig.elementOverrides)).toHaveLength(PATHS)
+    expect(Object.keys(merged)).toHaveLength(PATHS)
     // Leaf wins scalars; composites accumulate across the chain.
-    const probe = mig.elementOverrides["/Document/Root/Block0/Element0"]
+    const probe = merged["/Document/Root/Block0/Element0"]
     expect(probe.maxLength).toBe(100 - (CHAIN_DEPTH - 1))
     expect(Object.keys(probe.additionalConstraints ?? {})).toHaveLength(
       CHAIN_DEPTH
     )
 
-    console.info(`effectiveMig baseline: ${elapsed.toFixed(1)}ms`)
+    console.info(`chain-merge baseline: ${elapsed.toFixed(1)}ms`)
     expect(elapsed).toBeLessThan(BUDGET_MS)
   })
 })

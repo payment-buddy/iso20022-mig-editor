@@ -16,7 +16,7 @@ import {
   fieldBaseline,
   type FieldKey,
 } from "@/core/model/fields"
-import { effectiveMig } from "./effectiveMig"
+import { effectiveOverrides } from "./effectiveMig"
 import { getMigKey } from "./migKey"
 
 // Prune **no-op** overrides from a MIG, the same way the editor does on every
@@ -142,9 +142,7 @@ export function normalizeMig(
   const parent = mig.parentMIG
     ? allMigs.find((m) => getMigKey(m) === mig.parentMIG)
     : undefined
-  const inheritedOverrides = parent
-    ? effectiveMig(parent, allMigs).mig.elementOverrides
-    : {}
+  const inheritedOverrides = parent ? effectiveOverrides(parent, allMigs) : {}
 
   const nextOverrides: ElementOverrides = {}
   for (const [path, override] of Object.entries(mig.elementOverrides)) {
