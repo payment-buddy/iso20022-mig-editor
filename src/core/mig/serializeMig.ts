@@ -1,9 +1,11 @@
 // Canonical MIG → YAML serialization (deterministic, diff-stable form).
 //
 // The contract (not optional — it's what keeps diffs stable):
-//   - A MIG file is a multi-document YAML stream: one MIG per document, each
-//     document introduced by a `---` marker (a single MIG is a one-document
-//     stream). Documents are sorted by `name:version` (code-point order).
+//   - A MIG file is a multi-document YAML stream: one MIG per document, the
+//     second and later ones separated by a `---` marker. The first document
+//     carries no marker, so the common single-MIG file opens on `formatVersion`
+//     rather than on stream punctuation. Documents are sorted by `name:version`
+//     (code-point order).
 //   - Within a document: `formatVersion: 1` first, then keys in
 //     MIG_PROPERTY_ORDER.
 //   - `elementOverrides` ordered by message **schema (document) order**, parents
@@ -226,11 +228,12 @@ export function serializeMig(
 /**
  * Serialize MIGs as the canonical multi-document YAML stream — the one on-disk
  * file form for single and bulk export alike. Documents are sorted by
- * `name:version` (code-point order, input order irrelevant) and each begins
- * with a `---` marker, so concatenating two exported files is itself a valid
- * stream. `pathOrderFor` resolves each MIG's own message's `buildPathOrder`
- * index (MIGs may target different messages); returning `undefined` for a MIG
- * falls back to alphabetical path order.
+ * `name:version` (code-point order, input order irrelevant) and separated by a
+ * `---` marker; the first carries none, so a single-MIG export is exactly its
+ * document. (Concatenating two exported files therefore needs a `---` between
+ * them to stay a valid stream.) `pathOrderFor` resolves each MIG's own message's
+ * `buildPathOrder` index (MIGs may target different messages); returning
+ * `undefined` for a MIG falls back to alphabetical path order.
  */
 export function serializeMigStream(
   migs: readonly MigDocument[],
@@ -238,6 +241,8 @@ export function serializeMigStream(
 ): string {
   return [...migs]
     .sort((a, b) => byString(getMigKey(a), getMigKey(b)))
-    .map((m) => "---\n" + serializeMig(m, pathOrderFor?.(m)))
+    .map(
+      (m, i) => (i === 0 ? "" : "---\n") + serializeMig(m, pathOrderFor?.(m))
+    )
     .join("")
 }

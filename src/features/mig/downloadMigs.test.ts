@@ -24,7 +24,8 @@ describe("buildMigDownload", () => {
   it("names a single MIG after itself and serializes a one-document stream", () => {
     const file = buildMigDownload([mig("EPC", "1.0")])!
     expect(file.filename).toBe("EPC-1.0.yaml")
-    expect(file.content.startsWith("---\n")).toBe(true)
+    // A lone MIG opens on its own content, not on a `---` marker.
+    expect(file.content.startsWith("formatVersion: 1\n")).toBe(true)
     expect(docsOf(file.content)).toHaveLength(1)
     expect(docsOf(file.content)[0]).toMatchObject({
       name: "EPC",

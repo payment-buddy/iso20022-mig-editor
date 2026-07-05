@@ -164,11 +164,17 @@ describe("golden corpus — canonical YAML is byte-stable", () => {
     expect(serializeMigStream(reparsed, resolver)).toBe(first)
   })
 
-  it("the single-MIG stream is the multi-MIG stream's document", () => {
+  it("the single-MIG stream is the document itself, with no `---`", () => {
     // One serialization path: a bulk export containing one MIG is
-    // byte-identical to that MIG's own export.
+    // byte-identical to that MIG's own export, and opens on `formatVersion`.
     expect(serializeMigStream([RICH], resolver)).toBe(
-      "---\n" + serializeMig(RICH, pathOrder)
+      serializeMig(RICH, pathOrder)
     )
+  })
+
+  it("separates later documents, so a multi-MIG stream still parses", () => {
+    const stream = serializeMigStream([MINIMAL, RICH], resolver)
+    expect(stream.startsWith("---")).toBe(false)
+    expect(parseAllDocuments(stream)).toHaveLength(2)
   })
 })

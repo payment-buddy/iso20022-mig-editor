@@ -8,10 +8,11 @@
 
 ## 1. File conventions
 
-- **A file is a multi-document YAML stream: one MIG per `---` document.** A single-MIG file is a
-  one-document stream (it still starts with `---`), so single and bulk export share one shape, each document
-  is byte-identical to what the same MIG would export alone, and concatenating two exported files yields a
-  valid stream. There is no array form.
+- **A file is a multi-document YAML stream: one MIG per document.** The second and later documents are
+  introduced by a `---` marker; the **first carries none**, so the common single-MIG file opens on
+  `formatVersion` rather than on stream punctuation. Single and bulk export still share one shape — each
+  document is byte-identical to what the same MIG would export alone — but concatenating two exported files
+  needs a `---` between them to stay a valid stream. There is no array form.
 - **Documents are sorted by `name:version`** (plain code-point comparison — no locale collation), so the
   same set of MIGs always produces the same file regardless of selection order or which screen exported it.
 - **`formatVersion`** at the top of each document — migration anchor for future format changes. Read and

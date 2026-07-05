@@ -22,7 +22,7 @@ describe("parseMigYaml", () => {
     const { migs, errors } = parseMigYaml(item("A", "1") + item("B", "1"))
     expect(migs).toEqual([])
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toMatch(/one MIG per '---' document/)
+    expect(errors[0]).toMatch(/one MIG per YAML document/)
   })
 
   it("parses a multi-document stream", () => {

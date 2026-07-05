@@ -10,8 +10,9 @@ export type ParseResult = {
 /**
  * Parse MIG YAML text into validated MIG **documents** — the file shape, with
  * no stable id yet (`adoptMigDocuments` mints those at the point of storing).
- * The file is a multi-document YAML stream — one MIG per `---` document; a
- * single-MIG file is just a one-document stream. Each document is checked with
+ * The file is a multi-document YAML stream — one MIG per document, the second
+ * and later ones introduced by a `---` marker; a single-MIG file is just a
+ * one-document stream, with no marker. Each document is checked with
  * `validateMigImport` (Zod): valid ones are returned, malformed ones are
  * skipped and reported as readable error lines for the caller to surface. A
  * document with a YAML syntax error is reported without discarding the other
@@ -36,7 +37,7 @@ export function parseMigYaml(text: string): ParseResult {
     if (Array.isArray(value)) {
       errors.push(
         docPrefix +
-          "The document holds a YAML array; expected one MIG per '---' document."
+          "The document holds a YAML array; expected one MIG per YAML document."
       )
       return
     }

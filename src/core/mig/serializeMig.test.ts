@@ -248,17 +248,18 @@ describe("buildPathOrder", () => {
 })
 
 describe("serializeMigStream", () => {
-  it("emits one document per MIG, each introduced by ---", () => {
+  it("emits one document per MIG, separating all but the first with ---", () => {
     const out = serializeMigStream([mig({ name: "A" }), mig({ name: "B" })])
     const docs = parseAllDocuments(out).map((d) => d.toJS() as unknown)
     expect(docs).toHaveLength(2)
     expect(docs[0]).toMatchObject({ formatVersion: 1, name: "A" })
-    expect(out.startsWith("---\n")).toBe(true)
+    expect(out.startsWith("formatVersion: 1\n")).toBe(true)
+    expect(out).toContain("\n---\n")
   })
 
-  it("is a one-document stream for a single MIG", () => {
+  it("is a one-document stream for a single MIG, with no --- at all", () => {
     const out = serializeMigStream([mig({ name: "A" })])
-    expect(out).toBe("---\n" + serializeMig(mig({ name: "A" })))
+    expect(out).toBe(serializeMig(mig({ name: "A" })))
   })
 
   it("sorts documents by name:version regardless of input order", () => {
@@ -294,9 +295,11 @@ describe("serializeMigStream", () => {
     expect(docB.indexOf("/Doc/Aaa")).toBeLessThan(docB.indexOf("/Doc/Zzz"))
   })
 
-  it("concatenating two streams yields one valid stream", () => {
+  it("concatenating two streams needs a --- between them", () => {
+    // The price of a bare first document: files no longer concatenate blind.
     const out =
       serializeMigStream([mig({ name: "A" })]) +
+      "---\n" +
       serializeMigStream([mig({ name: "B" })])
     expect(parseAllDocuments(out)).toHaveLength(2)
   })
