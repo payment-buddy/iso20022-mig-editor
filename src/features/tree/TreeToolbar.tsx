@@ -1,5 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent, Ref } from "react"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
+import { FIELD_SPECS, type FieldKey } from "@/core/model/fields"
 import { cn } from "@/lib/utils"
 import type { ChangesScope } from "./treeModel"
 import type { LayerIdentity } from "./layers"
@@ -8,7 +9,8 @@ import type { LayerIdentity } from "./layers"
  * The tree's filter/toggles row: text filter (`/` focuses it), Show XML tags,
  * Hide excluded, and — in a MIG with overrides — the "Only changes" toggle
  * with its layer scope (all layers / this MIG / one specific ancestor,
- * spec §3.3).
+ * spec §3.3) and its field scope (any field, or the override-state query of
+ * spec §3.9: "elements where max length is overridden").
  */
 export function TreeToolbar({
   filter,
@@ -25,6 +27,8 @@ export function TreeToolbar({
   onChangesOnly,
   changesScope,
   onChangesScope,
+  changesField,
+  onChangesField,
   identities,
 }: {
   filter: string
@@ -42,6 +46,9 @@ export function TreeToolbar({
   onChangesOnly: (value: boolean) => void
   changesScope: ChangesScope
   onChangesScope: (scope: ChangesScope) => void
+  /** Restrict "only changes" to one overridable field; `null` = any. */
+  changesField: FieldKey | null
+  onChangesField: (field: FieldKey | null) => void
   /** Chain identities (0 = ISO … n = leaf) — the scope options. */
   identities: LayerIdentity[]
 }) {
@@ -113,6 +120,25 @@ export function TreeToolbar({
             {layerOptions.map((i) => (
               <option key={i.depth} value={i.depth}>
                 {i.role === "leaf" ? "This MIG" : `${i.glyph} ${i.label}`}
+              </option>
+            ))}
+          </select>
+        )}
+        {hasOverrides && changesOnly && (
+          <select
+            aria-label="Changes to field"
+            value={changesField ?? "any"}
+            onChange={(e) =>
+              onChangesField(
+                e.target.value === "any" ? null : (e.target.value as FieldKey)
+              )
+            }
+            className="h-6 rounded-md border border-border bg-transparent px-1 text-xs text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          >
+            <option value="any">Any field</option>
+            {FIELD_SPECS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
               </option>
             ))}
           </select>

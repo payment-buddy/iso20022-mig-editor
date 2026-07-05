@@ -13,6 +13,7 @@ import {
   elementDeltas,
   elementLayerDepths,
   flattenTree,
+  type ChangesScope,
 } from "./treeModel"
 
 // Pure view-model tests over a two-layer projection: Parent (depth 1) →
@@ -104,9 +105,11 @@ describe("elementDeltas", () => {
 
 describe("buildFilter layer scoping", () => {
   const leafDepth = 2
+  const anyField = (scope: ChangesScope) => ({ scope, field: null })
+
   it("scope 'all' keeps every changed node and its ancestors", () => {
     const p = projection()
-    const f = buildFilter(p.root, "", "all", leafDepth)
+    const f = buildFilter(p.root, "", anyField("all"), leafDepth)
     expect([...f.keep].sort()).toEqual([
       "/Doc",
       "/Doc/A",
@@ -118,13 +121,13 @@ describe("buildFilter layer scoping", () => {
 
   it("a depth scope keeps only that layer's contributions", () => {
     const p = projection()
-    const leafOnly = buildFilter(p.root, "", leafDepth, leafDepth)
+    const leafOnly = buildFilter(p.root, "", anyField(leafDepth), leafDepth)
     expect(leafOnly.keep.has("/Doc/D")).toBe(true)
     expect(leafOnly.keep.has("/Doc/A")).toBe(true) // leaf maxLength
     expect(leafOnly.keep.has("/Doc/B")).toBe(false)
     expect(leafOnly.keep.has("/Doc/A#PRule")).toBe(false)
 
-    const parentOnly = buildFilter(p.root, "", 1, leafDepth)
+    const parentOnly = buildFilter(p.root, "", anyField(1), leafDepth)
     expect(parentOnly.keep.has("/Doc/B")).toBe(true)
     expect(parentOnly.keep.has("/Doc/A#PRule")).toBe(true)
     expect(parentOnly.keep.has("/Doc/D")).toBe(false)
@@ -132,11 +135,70 @@ describe("buildFilter layer scoping", () => {
 
   it("combines a text query with the change scope", () => {
     const p = projection()
-    const f = buildFilter(p.root, "d", "all", leafDepth)
+    const f = buildFilter(p.root, "d", anyField("all"), leafDepth)
     // "d" matches Doc and D by name; only D is also changed, Doc is kept as
     // its ancestor.
     expect(f.keep.has("/Doc/D")).toBe(true)
     expect(f.keep.has("/Doc/A")).toBe(false)
+  })
+})
+
+describe("buildFilter override-state (field) scoping", () => {
+  const leafDepth = 2
+
+  it("keeps only elements where the named field is overridden", () => {
+    const p = projection()
+    const f = buildFilter(
+      p.root,
+      "",
+      { scope: "all", field: "maxLength" },
+      leafDepth
+    )
+    // A is the only element with a maxLength override; Doc is its ancestor.
+    expect([...f.keep].sort()).toEqual(["/Doc", "/Doc/A"])
+  })
+
+  it("combines the field query with a layer scope", () => {
+    const p = projection()
+    // The parent set maxOccurs on B; the leaf touched nothing's maxOccurs.
+    expect(
+      buildFilter(
+        p.root,
+        "",
+        { scope: 1, field: "maxOccurs" },
+        leafDepth
+      ).keep.has("/Doc/B")
+    ).toBe(true)
+    expect(
+      buildFilter(
+        p.root,
+        "",
+        { scope: leafDepth, field: "maxOccurs" },
+        leafDepth
+      ).keep.has("/Doc/B")
+    ).toBe(false)
+  })
+
+  it("never keeps a constraint row for a field query", () => {
+    const p = projection()
+    const f = buildFilter(
+      p.root,
+      "",
+      { scope: "all", field: "maxLength" },
+      leafDepth
+    )
+    expect(f.keep.has("/Doc/A#PRule")).toBe(false)
+  })
+
+  it("finds a cleared (null) override — key presence, not truthiness", () => {
+    const p = projection()
+    const f = buildFilter(
+      p.root,
+      "",
+      { scope: "all", field: "allowedValues" },
+      leafDepth
+    )
+    expect(f.keep.has("/Doc/D")).toBe(true)
   })
 })
 

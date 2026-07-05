@@ -1156,6 +1156,34 @@ describe("MigEditor", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("narrows 'Only changes' to one overridden field (spec §3.9)", async () => {
+    const user = userEvent.setup()
+    const guide: MessageImplementationGuide = {
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag/GrpHdrTag": { maxLength: 20 },
+        "/DocumentTag/RateTag": { minOccurs: 0 },
+      },
+    }
+    await saveMig(guide)
+    render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(screen.getByRole("checkbox", { name: /only changes/i }))
+    // Both changed elements while the field scope is "any".
+    expect(screen.getByRole("treeitem", { name: /GrpHdr/ })).toBeInTheDocument()
+    expect(screen.getByRole("treeitem", { name: /Rate/ })).toBeInTheDocument()
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: /changes to field/i }),
+      "maxLength"
+    )
+    expect(screen.getByRole("treeitem", { name: /GrpHdr/ })).toBeInTheDocument()
+    expect(
+      screen.queryByRole("treeitem", { name: /Rate/ })
+    ).not.toBeInTheDocument()
+  })
+
   it("colours a node overridden only by a parent MIG in the inherited colour", async () => {
     const parent: MessageImplementationGuide = {
       id: "Base",

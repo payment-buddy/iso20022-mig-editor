@@ -10,6 +10,7 @@ import {
 } from "react"
 import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react"
 import type { Constraint, MessageElement } from "@/core/types/types"
+import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
 import { cn } from "@/lib/utils"
@@ -121,6 +122,8 @@ export function TreeView({
   const [hideExcluded, setHideExcluded] = useState(false)
   const [changesOnly, setChangesOnly] = useState(false)
   const [changesScope, setChangesScope] = useState<ChangesScope>("all")
+  // Override-state query (spec §3.9): `null` = any overridable field.
+  const [changesField, setChangesField] = useState<FieldKey | null>(null)
 
   const nodeRefs = useRef(new Map<string, HTMLElement>())
   const filterRef = useRef<HTMLInputElement>(null)
@@ -136,9 +139,14 @@ export function TreeView({
   const treeFilter = useMemo(
     () =>
       q || changesActive
-        ? buildFilter(root, q, changesActive ? changesScope : null, leafDepth)
+        ? buildFilter(
+            root,
+            q,
+            changesActive ? { scope: changesScope, field: changesField } : null,
+            leafDepth
+          )
         : null,
-    [root, q, changesActive, changesScope, leafDepth]
+    [root, q, changesActive, changesScope, changesField, leafDepth]
   )
   const rows = useMemo(
     () => flattenTree(root, expanded, treeFilter, hideExcluded, leafDepth),
@@ -321,6 +329,8 @@ export function TreeView({
         }}
         changesScope={changesScope}
         onChangesScope={setChangesScope}
+        changesField={changesField}
+        onChangesField={setChangesField}
         identities={identities}
       />
 

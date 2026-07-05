@@ -19,6 +19,18 @@ export const PAGE = 10
  */
 export type ChangesScope = "all" | number
 
+/**
+ * The "only changes" filter: which layers count, and — the override-state
+ * query of spec §3.9 — which field. `field: null` is the plain change filter
+ * (any registry field, any annotation, any constraint touch); naming a field
+ * narrows it to "elements where *this* field is overridden", which is a state
+ * no text query can find.
+ */
+export interface ChangesFilter {
+  scope: ChangesScope
+  field: FieldKey | null
+}
+
 // Flattened, in-order list of the currently visible tree nodes — drives the
 // roving tabindex and arrow-key navigation (collapsed subtrees are omitted).
 export type TreeRow = {
@@ -83,6 +95,18 @@ function anyTouched(
 
 const scopePredicate = (scope: ChangesScope) =>
   scope === "all" ? () => true : (d: number) => d === scope
+
+/** The projected values a changes filter looks at on an element. */
+function scopedProjecteds(
+  node: MigNode,
+  field: FieldKey | null
+): Iterable<Projected<unknown> | undefined> {
+  // A field query asks about exactly that field; the unscoped filter asks
+  // whether *anything* on the element moved, annotations included.
+  return field === null
+    ? [...Object.values(node.fields), ...Object.values(node.annotations)]
+    : [node.fields[field]]
+}
 
 /**
  * Distinct chain depths (ascending) that touched an element's fields or
@@ -273,8 +297,9 @@ function annotationMatch(
 
 /**
  * Compute the kept/expanded paths for the active filters: a text query and/or
- * "changes only" scoped to a layer (`changes` — `"all"`, or one depth; `null`
- * disables the change filter). A node "matches" when it satisfies every active
+ * "changes only" scoped to a layer and optionally to a single field (`changes`
+ * — see `ChangesFilter`; `null` disables the change filter). A node "matches"
+ * when it satisfies every active
  * filter; an element is kept when it or any descendant matches, and ancestors
  * of a match are kept and auto-expanded so the match — and the structure
  * leading to it — stays visible. The text query matches an element's name/tag
@@ -285,12 +310,13 @@ function annotationMatch(
 export function buildFilter(
   root: MigNode,
   q: string,
-  changes: ChangesScope | null,
+  changes: ChangesFilter | null,
   leafDepth: number
 ): TreeFilter {
   const keep = new Set<string>()
   const expand = new Set<string>()
-  const at = changes === null ? null : scopePredicate(changes)
+  const at = changes === null ? null : scopePredicate(changes.scope)
+  const field = changes?.field ?? null
   const visit = (node: MigNode): boolean => {
     const el = node.element
     const textMatch =
@@ -299,18 +325,16 @@ export function buildFilter(
       treeFilterMatch(el.xmlTag, q) ||
       annotationMatch(node.annotations, q)
     const changeMatch =
-      at === null ||
-      anyTouched(
-        [...Object.values(node.fields), ...Object.values(node.annotations)],
-        at
-      )
+      at === null || anyTouched(scopedProjecteds(node, field), at)
     const selfMatch = textMatch && changeMatch
     let descMatch = false
     for (const child of node.children) {
       if (visit(child)) descMatch = true
     }
     for (const con of constraintsAt(node, leafDepth)) {
-      const conChanged = at === null || con.layerDepths.some((d) => at(d))
+      // A rule is not a registry field, so a field query never keeps one.
+      const conChanged =
+        at === null || (field === null && con.layerDepths.some((d) => at(d)))
       const conMatch =
         (q === "" ||
           treeFilterMatch(con.constraint.name, q) ||
