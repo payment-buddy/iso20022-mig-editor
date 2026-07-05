@@ -165,6 +165,9 @@ export function ChangesPanel({
                         </span>
                         <span className="min-w-0 truncate">
                           <span className="text-muted-foreground">{e.iso}</span>
+                          {/* The arrow is the visual; the word is what an
+                              assistive reader needs between the two values. */}
+                          <span className="sr-only"> becomes </span>
                           <span aria-hidden> → </span>
                           {e.effective}
                         </span>
