@@ -255,6 +255,29 @@ describe("diffProjection — constraints", () => {
     ])
   })
 
+  it("names the layer that overlaid a rule, not the ancestor that declared it", () => {
+    const parent = mig(
+      {
+        "/Doc/GrpHdr": {
+          additionalConstraints: { R: { definition: "from base" } },
+        },
+      },
+      { name: "Base", version: "1" }
+    )
+    const leaf = mig(
+      { "/Doc/GrpHdr": { constraintOverrides: { R: { disabled: true } } } },
+      { parentMIG: "Base:1" }
+    )
+    const [report] = diffProjection(projectMig(MESSAGE, [parent, leaf]))[0]
+      .constraints
+    expect(report).toMatchObject({
+      name: "R",
+      definition: "from base",
+      disabled: true,
+      layer: { key: "EPC:1.0", depth: 2 },
+    })
+  })
+
   it("leaves an element alone when the chain touched none of its rules", () => {
     expect(isoDiff({})).toEqual([])
   })
@@ -276,6 +299,61 @@ describe("diffProjection — structure", () => {
     expect(d.fields.map(row)).toEqual([
       { label: "Min occurs", kind: "added", a: null, b: "0" },
     ])
+  })
+
+  it("keeps an orphan path's own rules structured", () => {
+    const [d] = isoDiff({
+      "/Doc/Ghost": {
+        additionalConstraints: {
+          R: {
+            definition: "must hold",
+            expression: "x > 0",
+            enabled: false,
+            annotations: { Severity: "high" },
+          },
+        },
+      },
+    })
+    expect(d.constraints).toEqual([
+      {
+        name: "R",
+        origin: "additional",
+        definition: "must hold",
+        expression: "x > 0",
+        annotations: [{ name: "Severity", value: "high" }],
+        disabled: true,
+        layer: { key: "EPC:1.0", name: "EPC", version: "1.0", depth: 1 },
+      },
+    ])
+    // …and doesn't also report them as an opaque field row.
+    expect(d.fields).toEqual([])
+  })
+
+  it("applies an overlay to an orphan path's own rule", () => {
+    const [d] = isoDiff({
+      "/Doc/Ghost": {
+        additionalConstraints: {
+          R: { definition: "original", annotations: { Severity: "low" } },
+        },
+        constraintOverrides: {
+          R: {
+            definition: "retargeted",
+            disabled: true,
+            annotations: { Severity: "high" },
+          },
+        },
+      },
+    })
+    expect(d.constraints).toEqual([
+      expect.objectContaining({
+        name: "R",
+        definition: "retargeted",
+        disabled: true,
+        annotations: [{ name: "Severity", value: "high" }],
+      }),
+    ])
+    // The overlay is folded into the rule, not reported twice.
+    expect(d.fields).toEqual([])
   })
 
   it("merges the chain before diffing, the leaf winning", () => {

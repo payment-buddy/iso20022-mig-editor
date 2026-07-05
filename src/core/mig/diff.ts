@@ -30,7 +30,7 @@ import {
   type FieldValue,
 } from "@/core/model/fields"
 import { flattenFold, type PathFold } from "./overrideFold"
-import type { Layer, MigNode, MigProjection, Projected } from "./projectMig"
+import type { Layer, MigNode, MigProjection } from "./projectMig"
 import type {
   AdditionalConstraint,
   ConstraintOverride,
@@ -100,7 +100,10 @@ export interface ConstraintReport {
   expression?: string
   annotations: { name: string; value: string }[]
   disabled: boolean
-  /** The layer that declared or last overlaid it; `null` when unattributable. */
+  /**
+   * The most-derived layer behind the rule as it stands — the one that overlaid
+   * it, else the one that declared it. `null` for an untouched ISO rule.
+   */
   layer: Layer | null
 }
 
@@ -491,12 +494,16 @@ function projectedSide(value: FieldValue): DiffSide {
   return { state: "value", value }
 }
 
-/** The deepest layer that touched any facet of a constraint. */
-function constraintLayer(...projections: Projected<unknown>[]): Layer | null {
+/**
+ * The most-derived layer among several — for a constraint, whichever of its
+ * declaration and its overlay touches sits deepest. A leaf that overlays an
+ * ancestor's rule is what produced the content in force, so it, not the
+ * ancestor that first declared the rule, is the layer to name.
+ */
+function deepestLayer(...layers: (Layer | null | undefined)[]): Layer | null {
   let winner: Layer | null = null
-  for (const p of projections) {
-    if (p.source && (!winner || p.source.depth > winner.depth))
-      winner = p.source
+  for (const l of layers) {
+    if (l && (!winner || l.depth > winner.depth)) winner = l
   }
   return winner
 }
@@ -513,7 +520,7 @@ function constraintReports(
   const out: ConstraintReport[] = []
   for (const pc of node.constraints) {
     if (pc.origin === "standard" && !fold?.overrides.has(pc.name)) continue
-    const annotationLayers = Object.values(pc.annotations)
+    const annotationSources = Object.values(pc.annotations).map((p) => p.source)
     out.push({
       name: pc.name,
       origin: pc.origin,
@@ -525,14 +532,13 @@ function constraintReports(
         .filter(([, p]) => p.effective != null && p.effective !== "")
         .map(([name, p]) => ({ name, value: p.effective as string })),
       disabled: pc.disabled.effective === true,
-      layer:
-        pc.declaredBy ??
-        constraintLayer(
-          pc.definition,
-          pc.expression,
-          pc.disabled,
-          ...annotationLayers
-        ),
+      layer: deepestLayer(
+        pc.declaredBy,
+        pc.definition.source,
+        pc.expression.source,
+        pc.disabled.source,
+        ...annotationSources
+      ),
     })
   }
   return out
@@ -590,20 +596,74 @@ function diffNode(node: MigNode, fold: PathFold | undefined): PathDiff | null {
 }
 
 /**
+ * A stale path's own added rules, reported structurally like any element's, so
+ * their expressions, annotations and disabled state survive into the report.
+ * There is no ISO element here, so these are the only rules that exist — but
+ * the chain may still overlay them, and the overlay applies on top of the
+ * declaration exactly as `projectMig` applies it: last write wins per facet,
+ * annotations accumulate, and `disabled` is the OR (an overlay cannot re-enable
+ * a rule its own declaration switched off).
+ */
+function orphanConstraints(
+  ov: ElementOverride,
+  fold: PathFold | undefined
+): ConstraintReport[] {
+  return Object.entries(ov.additionalConstraints ?? {}).map(([name, c]) => {
+    const overlay = ov.constraintOverrides?.[name]
+    const declarations = fold?.added.get(name)
+    const overlaidBy = fold?.overrides.get(name)?.touchedBy ?? []
+    const expression =
+      overlay && "expression" in overlay ? overlay.expression : c.expression
+    return {
+      name,
+      origin: "additional" as const,
+      definition:
+        (overlay && "definition" in overlay
+          ? overlay.definition
+          : c.definition) ?? "",
+      ...(expression ? { expression } : {}),
+      annotations: Object.entries({
+        ...(c.annotations ?? {}),
+        ...(overlay?.annotations ?? {}),
+      })
+        .filter(([, v]) => v != null && v !== "")
+        .map(([n, v]) => ({ name: n, value: v as string })),
+      disabled: c.enabled === false || overlay?.disabled === true,
+      layer: deepestLayer(
+        declarations?.[declarations.length - 1]?.layer,
+        ...overlaidBy
+      ),
+    }
+  })
+}
+
+/**
  * Diff an override that has no element in this message version. There is no ISO
  * baseline to compare against, so every declared field reads as an addition and
- * nothing carries a direction.
+ * nothing carries a direction. An overlay on a rule this path doesn't declare
+ * stays a field row — there is no rule here for it to be folded into.
  */
-function diffOrphanPath(path: string, ov: ElementOverride): PathDiff {
-  const fields = diffDeclaredOverride({}, ov)
+function diffOrphanPath(
+  path: string,
+  ov: ElementOverride,
+  fold: PathFold | undefined
+): PathDiff {
+  const excluded = ov.maxOccurs === 0
+  const declared = new Set(Object.keys(ov.additionalConstraints ?? {}))
   return {
     path,
     name: lastStep(path),
     kind: "added",
-    excluded: ov.maxOccurs === 0,
+    excluded,
     orphan: true,
-    fields: ov.maxOccurs === 0 ? [] : fields,
-    constraints: [],
+    fields: excluded
+      ? []
+      : diffDeclaredOverride({}, ov).filter(
+          (c) =>
+            c.ref.type !== "constraint" &&
+            !(c.ref.type === "constraintOverride" && declared.has(c.ref.name))
+        ),
+    constraints: excluded ? [] : orphanConstraints(ov, fold),
   }
 }
 
@@ -629,7 +689,7 @@ export function diffProjection(projection: MigProjection): PathDiff[] {
     const flattened = flattenFold(orphanFold)
     for (const path of projection.orphanPaths) {
       const ov = flattened[path]
-      if (ov) out.push(diffOrphanPath(path, ov))
+      if (ov) out.push(diffOrphanPath(path, ov, orphanFold.get(path)))
     }
   }
 

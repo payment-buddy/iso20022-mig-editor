@@ -1,34 +1,87 @@
 import { describe, expect, it } from "vitest"
 import type {
+  ElementOverrides,
   MessageDefinition,
   MessageElement,
   MessageImplementationGuide,
 } from "@/core/types/types"
-import type { MigDiff } from "./migDiff"
-import { buildMigMarkdown, migMarkdown } from "./migMarkdown"
+import { projectMig } from "./projectMig"
+import { buildMigMarkdown, migMarkdown, migReport } from "./migMarkdown"
 
-function diff(over: Partial<MigDiff> = {}): MigDiff {
-  return {
-    message: { name: "CreditTransfer", identifier: "pacs.008.001.08" },
-    mig: { name: "EPC", version: "1.0", parents: [] },
-    elements: [],
-    loosenings: 0,
-    ...over,
-  }
+const el = (
+  name: string,
+  props: Partial<MessageElement> = {}
+): MessageElement => ({
+  id: name,
+  name,
+  xmlTag: name,
+  isAttribute: false,
+  definition: "",
+  minOccurs: 1,
+  maxOccurs: 1,
+  typeId: "",
+  type: "",
+  baseType: null,
+  minInclusive: null,
+  maxInclusive: null,
+  totalDigits: null,
+  fractionDigits: null,
+  length: null,
+  minLength: null,
+  maxLength: null,
+  pattern: null,
+  baseValue: null,
+  codes: [],
+  constraints: [],
+  examples: [],
+  elements: [],
+  ...props,
+})
+
+const MESSAGE: MessageDefinition = {
+  name: "CreditTransfer",
+  identifier: "pacs.008.001.08",
+  shortCode: "pacs.008",
+  rootElement: el("Doc", {
+    elements: [
+      el("Amt", { baseType: "Amount" }),
+      el("GrpHdr", {
+        baseType: "Text",
+        maxLength: 35,
+        constraints: [
+          { name: "Refined", definition: "std" },
+          { name: "Off", definition: "d" },
+        ],
+      }),
+    ],
+  }),
 }
+
+const mig = (
+  elementOverrides: ElementOverrides,
+  props: Partial<MessageImplementationGuide> = {}
+): MessageImplementationGuide => ({
+  name: "EPC",
+  version: "1.0",
+  messageIdentifier: "pacs.008.001.08",
+  elementOverrides,
+  ...props,
+})
+
+/** Render one MIG (optionally a whole chain, ancestor-first) as Markdown. */
+const render = (
+  chain: MessageImplementationGuide[],
+  missingParent?: string
+): string =>
+  migMarkdown(migReport(projectMig(MESSAGE, chain, missingParent), MESSAGE))
 
 describe("migMarkdown", () => {
   it("renders a header, message line, inherits and description", () => {
-    const md = migMarkdown(
-      diff({
-        mig: {
-          name: "EPC",
-          version: "1.0",
-          description: "Bank profile.",
-          parents: ["Base:1"],
-        },
-      })
-    )
+    const parent = mig({}, { name: "Base", version: "1" })
+    const md = render([
+      parent,
+      mig({}, { description: "Bank profile.", parentMIG: "Base:1" }),
+    ])
     expect(md).toContain("# EPC 1.0")
     expect(md).toContain("**Message:** CreditTransfer (`pacs.008.001.08`)")
     expect(md).toContain("**Inherits:** Base:1")
@@ -37,35 +90,20 @@ describe("migMarkdown", () => {
   })
 
   it("renders a field-change table and a constraints list (escaping pipes)", () => {
-    const md = migMarkdown(
-      diff({
-        elements: [
-          {
-            path: "/Doc/GrpHdr",
-            name: "GrpHdr",
-            excluded: false,
-            orphan: false,
-            changes: [
-              {
-                label: "Max length",
-                kind: "tightened",
-                baseline: "35",
-                value: "20",
-              },
-            ],
-            constraints: [
-              {
-                name: "R",
-                definition: "must | hold",
-                expression: "x > 0",
-                annotations: [{ name: "Severity", value: "high" }],
-                source: "added",
-              },
-            ],
+    const md = render([
+      mig({
+        "/Doc/GrpHdr": {
+          maxLength: 20,
+          additionalConstraints: {
+            R: {
+              definition: "must | hold",
+              expression: "x > 0",
+              annotations: { Severity: "high" },
+            },
           },
-        ],
-      })
-    )
+        },
+      }),
+    ])
     expect(md).toContain("### GrpHdr")
     expect(md).toContain("`/Doc/GrpHdr`")
     expect(md).toContain("| Field | ISO | This MIG | Change |")
@@ -76,54 +114,22 @@ describe("migMarkdown", () => {
   })
 
   it("tags an overlaid standard constraint and a disabled one", () => {
-    const md = migMarkdown(
-      diff({
-        elements: [
-          {
-            path: "/Doc/GrpHdr",
-            name: "GrpHdr",
-            excluded: false,
-            orphan: false,
-            changes: [],
-            constraints: [
-              {
-                name: "Refined",
-                definition: "d",
-                expression: "x > 0",
-                annotations: [],
-                source: "standard",
-              },
-              {
-                name: "Off",
-                definition: "d",
-                annotations: [],
-                source: "standard",
-                disabled: true,
-              },
-            ],
+    const md = render([
+      mig({
+        "/Doc/GrpHdr": {
+          constraintOverrides: {
+            Refined: { expression: "x > 0" },
+            Off: { disabled: true },
           },
-        ],
-      })
-    )
-    expect(md).toContain("- **Refined** _(overridden)_ — d")
+        },
+      }),
+    ])
+    expect(md).toContain("- **Refined** _(overridden)_ — std")
     expect(md).toContain("- **Off** _(disabled)_ — d")
   })
 
   it("renders an excluded element without a table", () => {
-    const md = migMarkdown(
-      diff({
-        elements: [
-          {
-            path: "/Doc/Amt",
-            name: "Amt",
-            excluded: true,
-            orphan: false,
-            changes: [],
-            constraints: [],
-          },
-        ],
-      })
-    )
+    const md = render([mig({ "/Doc/Amt": { maxOccurs: 0 } })])
     expect(md).toContain("### Amt")
     expect(md).toContain(
       "**Excluded** — removed from the message (`maxOccurs: 0`)."
@@ -132,7 +138,15 @@ describe("migMarkdown", () => {
   })
 
   it("shows warning banners for loosenings and an unloaded parent", () => {
-    const md = migMarkdown(diff({ loosenings: 2, missingParent: "EPC:2023" }))
+    const md = render(
+      [
+        mig(
+          { "/Doc/GrpHdr": { maxLength: 50, minOccurs: 0 } },
+          { parentMIG: "EPC:2023" }
+        ),
+      ],
+      "EPC:2023"
+    )
     expect(md).toContain(
       "> ⚠️ 2 field(s) are **looser** than the ISO standard."
     )
@@ -140,60 +154,70 @@ describe("migMarkdown", () => {
   })
 
   it("states when a MIG makes no changes", () => {
-    expect(migMarkdown(diff())).toContain(
+    expect(render([mig({})])).toContain(
       "_This MIG makes no changes to the ISO message._"
     )
+  })
+
+  it("marks an override path missing from this message version as an orphan", () => {
+    const md = render([mig({ "/Doc/Ghost": { minOccurs: 0 } })])
+    expect(md).toContain("### Ghost")
+    expect(md).toContain(
+      "_Not present in this message version; ISO baseline unknown._"
+    )
+  })
+
+  it("still lists an orphan path's own rules in full", () => {
+    const md = render([
+      mig({
+        "/Doc/Ghost": {
+          additionalConstraints: {
+            R: { definition: "stale rule", expression: "x > 0" },
+          },
+        },
+      }),
+    ])
+    expect(md).toContain("- **R** — stale rule")
+    expect(md).toContain("  - Expression: `x > 0`")
+  })
+})
+
+describe("migMarkdown provenance", () => {
+  const BASE = mig(
+    {
+      "/Doc/GrpHdr": {
+        maxLength: 30,
+        additionalConstraints: { Inherited: { definition: "from base" } },
+      },
+    },
+    { name: "Base", version: "1" }
+  )
+  const LEAF = mig({ "/Doc/GrpHdr": { minOccurs: 0 } }, { parentMIG: "Base:1" })
+
+  it("adds a From column naming the layer behind each row", () => {
+    const md = render([BASE, LEAF])
+    expect(md).toContain("| Field | ISO | This MIG | Change | From |")
+    expect(md).toContain("| Min occurs | 1 | 0 | loosened | this MIG |")
+    expect(md).toContain("| Max length | 35 | 30 | tightened | Base:1 |")
+  })
+
+  it("names the ancestor that contributed an inherited constraint", () => {
+    expect(render([BASE, LEAF])).toContain(
+      "- **Inherited** _(Base:1)_ — from base"
+    )
+  })
+
+  it("leaves the table alone for a MIG with no parents", () => {
+    const md = render([mig({ "/Doc/GrpHdr": { maxLength: 20 } })])
+    expect(md).toContain("| Field | ISO | This MIG | Change |")
+    expect(md).not.toContain("| From |")
   })
 })
 
 describe("buildMigMarkdown", () => {
-  const el = (
-    name: string,
-    props: Partial<MessageElement> = {}
-  ): MessageElement => ({
-    id: name,
-    name,
-    xmlTag: name,
-    isAttribute: false,
-    definition: "",
-    minOccurs: 1,
-    maxOccurs: 1,
-    typeId: "",
-    type: "",
-    baseType: null,
-    minInclusive: null,
-    maxInclusive: null,
-    totalDigits: null,
-    fractionDigits: null,
-    length: null,
-    minLength: null,
-    maxLength: null,
-    pattern: null,
-    baseValue: null,
-    codes: [],
-    constraints: [],
-    examples: [],
-    elements: [],
-    ...props,
-  })
-
-  const message: MessageDefinition = {
-    name: "CreditTransfer",
-    identifier: "pacs.008.001.08",
-    shortCode: "pacs.008",
-    rootElement: el("Doc", {
-      elements: [el("GrpHdr", { baseType: "Text", maxLength: 35 })],
-    }),
-  }
-
   it("names the file and renders the effective diff end-to-end", () => {
-    const mig: MessageImplementationGuide = {
-      name: "EPC",
-      version: "1.0",
-      messageIdentifier: "pacs.008.001.08",
-      elementOverrides: { "/Doc/GrpHdr": { maxLength: 20 } },
-    }
-    const file = buildMigMarkdown(mig, [mig], message)
+    const m = mig({ "/Doc/GrpHdr": { maxLength: 20 } })
+    const file = buildMigMarkdown(m, [m], MESSAGE)
     expect(file.filename).toBe("EPC-1.0.md")
     expect(file.content).toContain("# EPC 1.0")
     expect(file.content).toContain("| Max length | 35 | 20 | tightened |")

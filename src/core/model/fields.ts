@@ -6,8 +6,8 @@
 // *tightens* it and which min-facet bounds it from below.
 //
 // Derived from this registry: the YAML key order (`migConstants.ts`), baseline
-// and effective-value resolution (here), diff classification (`migDiff.ts`,
-// `compareMigs.ts`), consistency validation (`validateMig.ts`), import-time
+// and effective-value resolution (here), diff classification and direction
+// (`diff.ts`), consistency validation (`validateMig.ts`), import-time
 // normalization (`normalizeMig.ts`), the Excel export's type facets
 // (`migXlsx.ts`), and the editor's per-field applicability
 // (`MigElementDetail.tsx`). Do not re-declare field lists elsewhere.
