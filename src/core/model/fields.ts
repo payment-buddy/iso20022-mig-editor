@@ -77,6 +77,8 @@ export interface FieldSpec {
   appliesTo(element: MessageElement): boolean
   /** The ISO-standard baseline carried by the message element. */
   isoBaseline(element: MessageElement): FieldValue
+  /** The one display-string impl for a value of this field (`null` = unset). */
+  render(value: FieldValue): string
 }
 
 /** Base types that carry a length facet. */
@@ -106,6 +108,17 @@ const ofBaseType = (types: Set<string>) => (el: MessageElement) =>
 const always = () => true
 const anySimpleType = (el: MessageElement) => el.baseType !== null
 
+// Shared `render` impls per kind. "none" is the app-wide reading of an unset
+// value; `maxOccurs: null` alone reads "unbounded" (its `null` is a real state,
+// not the absence of a constraint).
+const renderNumber = (v: FieldValue) => (v === null ? "none" : String(v))
+const renderText = (v: FieldValue) =>
+  v === null || v === "" ? "none" : String(v)
+const renderList = (v: FieldValue) =>
+  v === null || (Array.isArray(v) && v.length === 0)
+    ? "none"
+    : (v as string[]).join(", ")
+
 /** Registry entries in canonical serialization order (docs/MIG_FORMAT.md §4). */
 export const FIELD_SPECS: readonly FieldSpec[] = [
   {
@@ -114,6 +127,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     kind: "string",
     appliesTo: always,
     isoBaseline: (el) => el.definition,
+    render: renderText,
   },
   {
     key: "minOccurs",
@@ -122,6 +136,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     tightenDir: "min",
     appliesTo: always,
     isoBaseline: (el) => el.minOccurs,
+    render: renderNumber,
   },
   {
     key: "maxOccurs",
@@ -131,6 +146,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     range: { minKey: "minOccurs", label: "Occurs" },
     appliesTo: always,
     isoBaseline: (el) => el.maxOccurs,
+    render: (v) => (v === null ? "unbounded" : String(v)),
   },
   {
     key: "minInclusive",
@@ -140,6 +156,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(INCLUSIVE_BASE_TYPES),
     isoBaseline: (el) => el.minInclusive,
+    render: renderNumber,
   },
   {
     key: "maxInclusive",
@@ -150,6 +167,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(INCLUSIVE_BASE_TYPES),
     isoBaseline: (el) => el.maxInclusive,
+    render: renderNumber,
   },
   {
     key: "totalDigits",
@@ -159,6 +177,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(DIGITS_BASE_TYPES),
     isoBaseline: (el) => el.totalDigits,
+    render: renderNumber,
   },
   {
     key: "fractionDigits",
@@ -168,6 +187,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(DIGITS_BASE_TYPES),
     isoBaseline: (el) => el.fractionDigits,
+    render: renderNumber,
   },
   {
     key: "minLength",
@@ -178,6 +198,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     appliesTo: ofBaseType(LENGTH_BASE_TYPES),
     // An exact `length` acts as both bounds when the dedicated facets are unset.
     isoBaseline: (el) => el.minLength ?? el.length,
+    render: renderNumber,
   },
   {
     key: "maxLength",
@@ -188,6 +209,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(LENGTH_BASE_TYPES),
     isoBaseline: (el) => el.maxLength ?? el.length,
+    render: renderNumber,
   },
   {
     key: "pattern",
@@ -196,6 +218,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(PATTERN_BASE_TYPES),
     isoBaseline: (el) => el.pattern,
+    render: renderText,
   },
   {
     key: "allowedValues",
@@ -204,6 +227,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     typeFacet: true,
     appliesTo: ofBaseType(ALLOWED_VALUES_BASE_TYPES),
     isoBaseline: (el) => el.codes.map((c) => c.codeName),
+    render: renderList,
   },
   {
     key: "examples",
@@ -211,6 +235,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     kind: "stringList",
     appliesTo: anySimpleType,
     isoBaseline: (el) => el.examples,
+    render: renderList,
   },
 ]
 
