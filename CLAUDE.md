@@ -53,8 +53,14 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 
 - **`core/types/types.ts`** — the single data model. Read this first. Defines the
   e-Repository shape (`ERepository` → `BusinessArea` → `MessageDefinition` →
-  `MessageElement` tree) and the MIG overlay (`MessageImplementationGuide`,
-  `ElementOverride`, `ConstraintOverride`).
+  `MessageElement` tree), the MIG overlay (`MessageImplementationGuide`,
+  `ElementOverride`, `ConstraintOverride`), and the file form a MIG takes on
+  disk (`MigDocument`).
+- **`core/model/`** — the model vocabulary shared across layers: `fields.ts` is
+  the field registry (one spec per overridable field: label, applicability, ISO
+  baseline, classification, rendering) that every field list derives from;
+  `path.ts` is the structured `ElementPath` / `ConstraintRef` and the per-message
+  `PathIndex` that builds and interns them.
 - **`core/erepository/`** — parses the uploaded `.iso20022` repository (a zip of
   XMI) via a streaming SAX parser (`eRepository.ts`), and resolves a message's
   element tree (`resolveMessage.ts`, `elementPath.ts`).
@@ -68,8 +74,12 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   constraint's `expression` field carries is specified in
   [`docs/RULES.md`](./docs/RULES.md).
 - **`core/storage/`** — IndexedDB persistence. `db.ts` is a dependency-free raw
-  wrapper around one database (`iso20022`) with four object stores: `eRepository`
-  (single record), `mig`, `revision`, `trash`. Each `*Store.ts` wraps one store.
+  wrapper around one database (`iso20022`) — connections plus `withStore` /
+  `withStores` (one transaction across several stores, resolving on commit).
+  `schema.ts` holds the store names and record shapes (schema v3), `migrateV3.ts`
+  the v1/v2 upgrade, `sync.ts` the cross-tab change channel. Four object stores:
+  `eRepository` (single record), `mig`, `revision`, `trash`; each `*Store.ts`
+  wraps one.
 - **`app/`** — hash-router (`routes.ts`), shell, route view, recovery screen.
 - **`features/repository/`** — repository upload + read-only message explorer.
 - **`features/mig/`** — the MIG editor and all MIG-related screens.
@@ -77,8 +87,18 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 
 ### Key model concepts (get these wrong and everything breaks)
 
-- **MIG identity is `name:version`** — see `core/mig/migKey.ts`. This is the key
-  in the `mig` store, in `parentMIG` references, and in routes.
+- **A MIG has two identities** — see `core/mig/migKey.ts`. A minted `id` (UUID)
+  is the *stable* one: the `mig` store's key, and what parent links point at.
+  `name:version` (`getMigKey`) is the *human* one: unique, and what routes,
+  YAML files and the UI carry. A rename changes only the second, so it is one
+  record update — nothing reparents, nothing moves.
+
+- **A MIG on disk and a MIG in storage are different types.** `MigDocument` is
+  the file shape (no id; parent named `name:version`);
+  `MessageImplementationGuide` is the stored shape (`id`; parent by
+  `ParentRef`). `core/mig/migDocument.ts` is the only place the two meet —
+  `toMigDocuments` out, `adoptMigDocuments` in. Don't hand a stored MIG to the
+  serializer or a document to the stores.
 
 - **Overrides are tri-state.** In `ElementOverride`/`ConstraintOverride`, a field
   that is **absent** means *inherit*, an explicit **`null`** means *remove/clear*,
@@ -88,7 +108,7 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   `null` as absent. See the long comment atop `core/mig/overrideFold.ts`, the
   one home of those semantics.
 
-- **MIGs inherit via a `parentMIG` chain.** The *effective* overlay is the chain
+- **MIGs inherit via a parent chain.** The *effective* overlay is the chain
   merged ancestor→leaf (leaf wins per field; composites like annotations and
   `additionalConstraints` accumulate). `projectMig()` computes it with
   provenance (`mergeOverrides()` flattens it without); this is a computed view
@@ -97,7 +117,10 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   CSM rules → bank community rules).
 
 - **`elementOverrides` is keyed by `xmlPath`** (slash-joined element path into the
-  message tree), not by element id.
+  message tree), not by element id. That string is `ElementPath.canonical`; a
+  *constraint* node lives in its own namespace, `<elementPath>#<ruleName>`
+  (`constraintPath` / `parseNodeRef` in `core/model/path.ts`), so a rule can't be
+  mistaken for a sibling element.
 
 - **Serialization is a stable contract.** `serializeMig.ts` emits canonical YAML
   in schema/document order so diffs stay stable; `null` is preserved, empty
@@ -108,7 +131,8 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 
 - **Revisions are append-only full snapshots.** Each carries a one-line
   `summary` computed once against the previous revision (`core/mig/revisions.ts`);
-  the editor debounces snapshotting.
+  the editor debounces snapshotting. Stored one record per revision, keyed
+  `[migId, seq]` — append writes only what's new, never the whole history.
 
 ### Routing & app gating
 

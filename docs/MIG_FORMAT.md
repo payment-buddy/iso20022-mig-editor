@@ -56,7 +56,7 @@ stringify(mig, {
 
 ```yaml
 formatVersion: 1
-name: <string>                     # identity = name:version
+name: <string>                     # identity on disk = name:version
 version: <string>
 messageIdentifier: <string>        # e.g. pacs.008.001.08 (exact version)
 parentMIG: <name:version | absent> # optional inheritance reference

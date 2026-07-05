@@ -290,7 +290,39 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** diff parity tests vs v1 outputs for non-overlay cases; new
   tests for the overlay cases; golden corpus unchanged.
 
-### Stage 5 — Identity, paths, storage v3 *(M/L, the only stage with data migration)*
+### Stage 5 — Identity, paths, storage v3 *(M/L, the only stage with data migration)* ✅ **done 2026-08-06**
+
+> Landed as specified, with interpretation notes. The file/storage split is
+> explicit in the type system: `MigDocument` (no id, parent by `name:version`)
+> versus `MessageImplementationGuide` (`id`, parent by `ParentRef`), meeting
+> only in `core/mig/migDocument.ts` — so the serializer takes documents and the
+> golden corpus never moved. A parent link is `{kind:"id"}` once resolved and
+> `{kind:"key"}` while it isn't, which is how an imported child whose parent
+> hasn't arrived yet keeps its link (and heals when it does); an import that
+> overwrites a stored MIG takes over its id, so history and children survive.
+> `ConstraintRef`'s namespace separator is `#` — an XML tag can't contain one,
+> so `parseNodeRef` splits element from rule lexically; this changes constraint
+> node ids and `?path=` deep links (`/Doc/Amt/Rule` → `/Doc/Amt#Rule`), the one
+> user-visible break, and pre-ship there is nothing to migrate. `ElementPath`
+> keeps `isAttribute` per step because the canonical string — being the on-disk
+> override key — cannot encode it. Storage keeps its four out-of-line-keyed
+> stores rather than recreating them, so v3 only changes what the keys *are*
+> plus two indexes: the migration can then run as plain data operations inside
+> the `versionchange` transaction, whose all-or-nothing abort *is* the
+> "keep v2 until v3 verifies" guarantee (no shadow stores needed). Revision
+> records are keyed `[migId, seq]`, not by `Revision.id`, because seq is the
+> only ordering that sorts correctly; `saveRevisions` became `appendRevisions` /
+> `replaceRevisions` so an edit writes one record instead of the whole list, and
+> `loadLatestRevisionTimes` now takes the MIG ids to look up. Multi-tab: `rev`
+> is per-record and restarts if the record is deleted and rewritten, which is
+> enough to tell "a write I haven't seen" from one this tab made. `renameMig`
+> lost `reparented`/`oldKey`/`newKey`, and `renameRevisions` is gone.
+>
+> Deliberately left alone: `formatVersion` was already read on import (the
+> pre-Stage-2 format rebuild did it); the expression DSL's operand/path types
+> did **not** tighten onto `ElementPath` — its paths are *relative* to a context
+> node, a different thing from the absolute paths this stage typed, and forcing
+> them together would have muddied both.
 
 - **Stable MIG id:** `id` (UUID) becomes the storage key; `name:version`
   stays the human identity (URLs, YAML, uniqueness); parent links by id in
@@ -338,9 +370,12 @@ In value order, each independent:
 
 - The YAML file format and serializer contract (guarded by the corpus).
 - The expression DSL (`core/mig/expression/`) — lexer, parser, evaluator,
-  ISO transpiler port unchanged; only operand/path types tighten in
-  Stage 5.
-- The typed hash router and route shapes (deep links keep working).
+  ISO transpiler port unchanged. (Stage 5 planned to tighten its operand/path
+  types onto the new `ElementPath`; it didn't — DSL paths are *relative* to a
+  context node, which is not what `ElementPath` models. See the stage note.)
+- The typed hash router and route shapes. Deep links keep working, except
+  that Stage 5 moved constraint nodes into their own namespace, so a
+  `?path=` link to a *rule* now spells `<element>#<rule>`.
 - Tri-state override semantics and key-presence merging.
 - Advisory-only validation philosophy; autosave; append-only revisions.
 - The e-Repository SAX parser (Stage 6.5 may re-shape its *output*
