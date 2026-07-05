@@ -1,18 +1,26 @@
-// Shared model for the two global searches (Message Definitions and MIGs).
+// Shared model for the global text searches (Message Definitions and MIGs).
 //
-// Both searches reduce their domain to *field matches*: a located, labelled,
+// Both reduce their domain to *field matches*: a located, labelled,
 // snippet-able hit on one text-bearing field. The message search additionally
 // folds matches across a message's many near-identical versions into deduped
 // rows with per-value version clusters (see `searchMessages.ts`); the MIG search
 // has no versions to fold (each MIG is its own result). Keep this file free of
 // React/DOM so the matchers stay unit-testable in isolation.
+//
+// The palette's third scope searches override *state* rather than text and has
+// no snippet to show, so it carries its own hit shape in `searchOverrides.ts`;
+// only the query matchers below are shared with it.
 
 import { constraintPath } from "@/core/model/path"
 import type { Constraint } from "@/core/types/types"
 import type { Snippet } from "./snippet"
 
-/** The two independent search domains, toggled in the palette. */
-export type SearchScope = "migs" | "messages"
+/**
+ * The independent search domains, toggled in the palette. `migs` and `messages`
+ * search *text*; `overrides` searches **state** — which fields a MIG overrides
+ * at all, which no text query can find (see `searchOverrides.ts`).
+ */
+export type SearchScope = "migs" | "messages" | "overrides"
 
 /**
  * Which text-bearing field matched. Drives the result badge label and the

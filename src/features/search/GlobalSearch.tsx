@@ -20,6 +20,10 @@ import {
 } from "@/core/search/searchMessages"
 import { searchMigs } from "@/core/search/searchMigs"
 import {
+  searchOverrides,
+  type OverrideHit,
+} from "@/core/search/searchOverrides"
+import {
   fieldLabel,
   hitTargetPath,
   MIN_QUERY,
@@ -42,6 +46,7 @@ const rowId = (i: number) => `global-search-row-${i}`
 const SCOPES: { value: SearchScope; label: string }[] = [
   { value: "migs", label: "MIGs" },
   { value: "messages", label: "Messages" },
+  { value: "overrides", label: "Overrides" },
 ]
 
 // The palette opens with ⌘K on macOS and Ctrl+K elsewhere; show the platform's
@@ -80,7 +85,8 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
     },
   ])
 
-  // MIGs change as the user edits them, so (re)load each time the palette opens.
+  // MIGs change as the user edits them, so (re)load each time the palette
+  // opens — both MIG-scoped searches read them.
   useEffect(() => {
     if (!open) return
     let alive = true
@@ -118,8 +124,20 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
     () => (open && scope === "migs" ? searchMigs(repo, migs, deferred) : []),
     [open, scope, repo, migs, deferred]
   )
+  const overrideHits = useMemo(
+    () =>
+      open && scope === "overrides"
+        ? searchOverrides(repo, migs, deferred)
+        : [],
+    [open, scope, repo, migs, deferred]
+  )
 
-  const count = scope === "messages" ? messageHits.length : migHits.length
+  const count =
+    scope === "messages"
+      ? messageHits.length
+      : scope === "overrides"
+        ? overrideHits.length
+        : migHits.length
   const shown = Math.min(count, SHOWN)
 
   // Reset the keyboard cursor to the top whenever the result set changes —
@@ -156,10 +174,18 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
     close()
   }
 
+  const goOverride = (hit: OverrideHit) => {
+    navigate({ name: "mig", key: hit.migKey, path: hit.xmlPath })
+    close()
+  }
+
   const activateActive = () => {
     if (scope === "messages") {
       const hit = messageHits[active]
       if (hit) goMessage(hit, hit.latestIdentifier)
+    } else if (scope === "overrides") {
+      const hit = overrideHits[active]
+      if (hit) goOverride(hit)
     } else {
       const hit = migHits[active]
       if (hit) goMig(hit)
@@ -226,7 +252,9 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
                 placeholder={
                   scope === "messages"
                     ? "Search message definitions…"
-                    : "Search your MIGs…"
+                    : scope === "overrides"
+                      ? "Find overridden fields — “max length”, or an element…"
+                      : "Search your MIGs…"
                 }
                 aria-label="Search query"
                 role="combobox"
@@ -235,16 +263,21 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
                 aria-activedescendant={shown > 0 ? rowId(active) : undefined}
                 className="h-7 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               />
+              {/* A radiogroup, not a tablist: these pick which set the one
+                  results listbox shows — there is no tabpanel per scope, and
+                  promising tab semantics would promise arrow-key navigation
+                  that belongs to the results. */}
               <div
-                role="tablist"
+                role="radiogroup"
                 aria-label="Search scope"
                 className="flex shrink-0 rounded-md border border-border p-0.5 text-xs"
               >
                 {SCOPES.map((s) => (
                   <button
                     key={s.value}
-                    role="tab"
-                    aria-selected={scope === s.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={scope === s.value}
                     onClick={() => setScope(s.value)}
                     className={cn(
                       "rounded px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
@@ -271,6 +304,20 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
                 <Hint>Indexing message definitions…</Hint>
               ) : count === 0 ? (
                 <Hint>No matches for “{deferred.trim()}”.</Hint>
+              ) : scope === "overrides" ? (
+                overrideHits.slice(0, SHOWN).map((hit, i) => (
+                  <OverrideRow
+                    key={`${hit.migKey}|${hit.xmlPath}|${hit.field}`}
+                    id={rowId(i)}
+                    ref={(el) => {
+                      rowRefs.current[i] = el
+                    }}
+                    hit={hit}
+                    active={i === active}
+                    onHover={() => setActive(i)}
+                    onOpen={() => goOverride(hit)}
+                  />
+                ))
               ) : scope === "messages" ? (
                 messageHits.slice(0, SHOWN).map((hit, i) => (
                   <MessageRow
@@ -420,6 +467,53 @@ function MessageRow({
             </span>
           </div>
         ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * An override-state hit: the field that is overridden, on which element of
+ * which MIG, and how far it moves the ISO baseline. There is no snippet — the
+ * match is on the *state*, not on any text the MIG wrote.
+ */
+function OverrideRow({
+  id,
+  hit,
+  active,
+  onHover,
+  onOpen,
+  ref,
+}: {
+  id: string
+  hit: OverrideHit
+  active: boolean
+  onHover: () => void
+  onOpen: () => void
+  ref?: React.Ref<HTMLDivElement>
+}) {
+  return (
+    <div
+      id={id}
+      ref={ref}
+      role="option"
+      aria-selected={active}
+      onMouseMove={onHover}
+      onClick={onOpen}
+      className={rowClass(active)}
+    >
+      <div className="flex items-center gap-1.5">
+        <span className="truncate text-sm font-medium">{hit.elementName}</span>
+        <FieldBadge label={hit.label} />
+      </div>
+      <div className="truncate text-[0.6875rem] text-muted-foreground">
+        <span className="text-foreground/70">
+          {hit.migName} {hit.migVersion}
+        </span>{" "}
+        · <span title={hit.xmlPath}>{collapsePath(hit.xmlPath)}</span>
+      </div>
+      <div className="mt-1 text-xs text-muted-foreground">
+        ISO {hit.iso} → <span className="text-foreground">{hit.value}</span>
       </div>
     </div>
   )
