@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from "react"
 import {
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
@@ -6,6 +13,7 @@ import {
   DownloadSimpleIcon,
   ListChecksIcon,
   ShieldCheckIcon,
+  WarningIcon,
 } from "@phosphor-icons/react"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
@@ -27,6 +35,8 @@ import {
   updateConstraint,
 } from "@/core/mig/overrides"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
+import { STORE_MIG } from "@/core/storage/db"
+import { subscribeStorage } from "@/core/storage/sync"
 import type {
   ERepository,
   MessageImplementationGuide,
@@ -113,25 +123,50 @@ export function MigEditor({
   const selectedPathRef = useRef<string | null>(null)
   // Round-robin position for the next-diagnostic key.
   const diagnosticIdx = useRef(0)
+  // Another tab wrote this MIG while it was open here (spec §3.11). Saving is
+  // last-writer-wins, so the only safe move is to say so and offer a reload.
+  const [staleInOtherTab, setStaleInOtherTab] = useState(false)
+
+  // Read the MIG and the pool it resolves its chain against. `alive` guards a
+  // load that lands after the editor moved on.
+  const load = useCallback(
+    (alive: () => boolean = () => true) =>
+      loadAllMigs()
+        .then((all) => {
+          if (!alive()) return
+          const found = all.find((m) => getMigKey(m) === migKey) ?? null
+          setAllMigs(all)
+          setMig(found)
+          setStatus(found ? "ready" : "missing")
+          setStaleInOtherTab(false)
+        })
+        .catch((err) => {
+          console.error("Failed to load MIG:", err)
+          if (alive()) setStatus("missing")
+        }),
+    [migKey]
+  )
 
   useEffect(() => {
     let active = true
-    loadAllMigs()
-      .then((all) => {
-        if (!active) return
-        const found = all.find((m) => getMigKey(m) === migKey) ?? null
-        setAllMigs(all)
-        setMig(found)
-        setStatus(found ? "ready" : "missing")
-      })
-      .catch((err) => {
-        console.error("Failed to load MIG:", err)
-        if (active) setStatus("missing")
-      })
+    void load(() => active)
     return () => {
       active = false
     }
-  }, [migKey])
+  }, [load])
+
+  // A write from another tab: to this MIG, flag it; to any other, just take the
+  // new pool in (it feeds the parent picker and the chain).
+  const migId = mig?.id
+  useEffect(
+    () =>
+      subscribeStorage((change) => {
+        if (change.store !== STORE_MIG) return
+        if (change.id === migId) setStaleInOtherTab(true)
+        else void loadAllMigs().then(setAllMigs)
+      }),
+    [migId]
+  )
 
   // Auto-snapshot edits into the MIG's revision history (debounced; flushes on
   // unmount). History follows the MIG's stable id, so a rename doesn't move it;
@@ -447,6 +482,22 @@ export function MigEditor({
           </Button>
         </div>
       </div>
+
+      {staleInOtherTab && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-500"
+        >
+          <WarningIcon className="size-4 shrink-0" aria-hidden />
+          <span className="mr-auto">
+            This MIG changed in another tab. Saving here overwrites that
+            version.
+          </span>
+          <Button variant="outline" size="sm" onClick={() => void load()}>
+            Reload
+          </Button>
+        </div>
+      )}
 
       {/* The inheritance chain: ISO → ancestors → this MIG. Hovering a layer
           highlights its contributions in the tree; ancestors open that MIG. */}

@@ -32,6 +32,7 @@ import { normalizeMig } from "@/core/mig/normalizeMig"
 import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import { loadLatestRevisionTimes } from "@/core/storage/revisionStore"
+import { subscribeStorage } from "@/core/storage/sync"
 import { loadTrashCount, trashMig } from "@/core/storage/trashStore"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import type {
@@ -155,6 +156,10 @@ export function MigHome({ repo }: { repo: ERepository }) {
   }, [])
 
   useEffect(refresh, [refresh])
+
+  // Another tab saved, deleted or trashed a MIG — reload the list rather than
+  // keep showing (and acting on) a stale one.
+  useEffect(() => subscribeStorage(refresh), [refresh])
 
   // Keep the select-all checkbox's indeterminate state in sync.
   useEffect(() => {

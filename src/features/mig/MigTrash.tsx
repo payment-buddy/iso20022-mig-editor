@@ -9,6 +9,7 @@ import {
   restoreFromTrash,
   type TrashedMig,
 } from "@/core/storage/trashStore"
+import { subscribeStorage } from "@/core/storage/sync"
 import { hashFor } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
 
@@ -38,6 +39,9 @@ export function MigTrash() {
   }, [])
 
   useEffect(refresh, [refresh])
+
+  // Another tab trashed, restored or purged something.
+  useEffect(() => subscribeStorage(refresh), [refresh])
 
   const restore = async (id: string) => {
     await restoreFromTrash(id)

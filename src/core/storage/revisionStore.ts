@@ -9,6 +9,7 @@
 import type { Revision } from "@/core/mig/revisions"
 import { request, REVISION_BY_MIG_AT, STORE_REVISION, withStores } from "./db"
 import { migKeyRange, revisionRecords, type RevisionRecord } from "./schema"
+import { publishChange } from "./sync"
 
 /** Load a MIG's revisions (oldest → newest), or `[]` if none. */
 export async function loadRevisions(migId: string): Promise<Revision[]> {
@@ -62,6 +63,7 @@ export async function appendRevisions(
     for (const record of revisionRecords(migId, revisions, existing))
       store.put(record, [record.migId, record.seq])
   })
+  publishChange({ store: STORE_REVISION, migId })
 }
 
 /** Replace a MIG's whole history (restoring one, reverting a merge). */
@@ -75,6 +77,7 @@ export async function replaceRevisions(
     for (const record of revisionRecords(migId, revisions))
       store.put(record, [record.migId, record.seq])
   })
+  publishChange({ store: STORE_REVISION, migId })
 }
 
 /** Drop a MIG's revision history (e.g. when the MIG is deleted). */
@@ -82,4 +85,5 @@ export async function deleteRevisions(migId: string): Promise<void> {
   await withStores([STORE_REVISION], "readwrite", (stores) => {
     stores[STORE_REVISION].delete(migKeyRange(migId))
   })
+  publishChange({ store: STORE_REVISION, migId })
 }

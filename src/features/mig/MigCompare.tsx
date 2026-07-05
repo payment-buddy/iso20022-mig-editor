@@ -152,7 +152,7 @@ export function MigCompare({
   }
 
   const save = () => {
-    const writes: Promise<void>[] = []
+    const writes: Promise<unknown>[] = []
     if (draft.a && draft.a !== saved.a) writes.push(saveMig(draft.a))
     if (draft.b && draft.b !== saved.b) writes.push(saveMig(draft.b))
     Promise.all(writes)

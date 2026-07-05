@@ -2427,3 +2427,44 @@ describe("MigEditor", () => {
     )
   })
 })
+
+describe("MigEditor — multi-tab safety", () => {
+  /** Post a change the way another tab would (a channel never echoes to itself). */
+  const otherTabSaved = async (id: string, rev: number) => {
+    const bc = new BroadcastChannel("iso20022-storage")
+    bc.postMessage({ store: "mig", id, rev })
+    bc.close()
+    await new Promise((r) => setTimeout(r, 0))
+  }
+
+  it("warns when this MIG changed elsewhere, and reloads on demand", async () => {
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+
+    // Another tab writes this MIG.
+    await saveMig({ ...MIG, description: "from the other tab" })
+    await otherTabSaved(MIG.id, 2)
+
+    const banner = await screen.findByRole("status")
+    expect(banner).toHaveTextContent(/changed in another tab/i)
+
+    await userEvent.click(
+      within(banner).getByRole("button", { name: /reload/i })
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    )
+    expect(screen.getByText("from the other tab")).toBeInTheDocument()
+  })
+
+  it("stays quiet when the change is to a different MIG", async () => {
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await otherTabSaved("some-other-mig", 1)
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+})

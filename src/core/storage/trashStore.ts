@@ -30,6 +30,7 @@ import {
   type RevisionRecord,
   type TrashRecord,
 } from "./schema"
+import { publishChange } from "./sync"
 
 export type TrashedMig = {
   mig: MessageImplementationGuide
@@ -80,6 +81,8 @@ export async function trashMig(id: string, deletedAt: number): Promise<void> {
       stores[STORE_REVISION].delete(migKeyRange(id))
     }
   )
+  publishChange({ store: STORE_MIG, id, deleted: true })
+  publishChange({ store: STORE_TRASH })
 }
 
 /**
@@ -112,14 +115,18 @@ export async function restoreFromTrash(id: string): Promise<void> {
       stores[STORE_TRASH].delete(id)
     }
   )
+  publishChange({ store: STORE_MIG, id, rev: 1 })
+  publishChange({ store: STORE_TRASH })
 }
 
 /** Permanently delete one trashed MIG. */
 export async function purgeFromTrash(id: string): Promise<void> {
   await withStore(STORE_TRASH, (s) => s.delete(id), "readwrite")
+  publishChange({ store: STORE_TRASH })
 }
 
 /** Permanently delete every trashed MIG. */
 export async function emptyTrash(): Promise<void> {
   await withStore(STORE_TRASH, (s) => s.clear(), "readwrite")
+  publishChange({ store: STORE_TRASH })
 }
