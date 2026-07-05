@@ -16,12 +16,8 @@ import {
 } from "@/core/mig/projectMig"
 import { DotsMenu, type DotsMenuItem } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { DetailPanel, Field } from "@/features/repository/ElementTree"
-import { ProvenanceDot } from "./ProvenanceDot"
-
-/** `name version` for a provenance tooltip; undefined when ISO. */
-const layerName = (layer: Layer | null) =>
-  layer ? `${layer.name} ${layer.version}` : undefined
+import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { ProvenanceChip } from "./ProvenanceChip"
 
 /**
  * Detail panel for a standard (ISO) or inherited constraint.
@@ -34,6 +30,7 @@ const layerName = (layer: Layer | null) =>
 export function MigStandardConstraintDetail({
   projected,
   leafDepth,
+  layers,
   element,
   path,
   annotationNames,
@@ -49,6 +46,8 @@ export function MigStandardConstraintDetail({
   projected: ProjectedConstraint
   /** The edited MIG's chain depth; its touches read as "overridden here". */
   leafDepth: number
+  /** The projection's chain layers — chip identities for the blame popovers. */
+  layers: Layer[]
   /** The element this constraint is attached to — paths resolve against it. */
   element: MessageElement | null
   /** Full xmlPath of the constraint (for display). */
@@ -74,12 +73,19 @@ export function MigStandardConstraintDetail({
     return {
       baseline: b.value,
       overridden,
-      // No own override, but a parent sets it → the value is inherited here.
-      inherited: !overridden && b.state !== "iso",
-      sourceName: layerName(b.source),
       text: (overridden ? (p.effective ?? null) : b.value) ?? "",
     }
   }
+  /** The facet's layer chip + blame popover (nothing for an untouched base). */
+  const chipFor = (p: Projected<string>, label: string) => (
+    <ProvenanceChip
+      projected={p}
+      layers={layers}
+      leafDepth={leafDepth}
+      render={(v) => v || "—"}
+      label={label}
+    />
+  )
 
   const definition = field(projected.definition)
   const commitDefinition = (text: string) => {
@@ -153,9 +159,7 @@ export function MigStandardConstraintDetail({
       <OverrideField
         label="Definition"
         overridden={definition.overridden}
-        inherited={definition.inherited}
-        baseline={definition.baseline || "—"}
-        sourceName={definition.sourceName}
+        provenance={chipFor(projected.definition, "Definition")}
         onReset={onClearDefinition}
       >
         <InlineEdit
@@ -170,9 +174,7 @@ export function MigStandardConstraintDetail({
       <OverrideField
         label="Expression"
         overridden={expression.overridden}
-        inherited={expression.inherited}
-        baseline={expression.baseline || "none"}
-        sourceName={expression.sourceName}
+        provenance={chipFor(projected.expression, "Expression")}
         onReset={onClearExpression}
       >
         <InlineEdit
@@ -217,12 +219,7 @@ export function MigStandardConstraintDetail({
               <div key={name} className="flex items-start gap-2">
                 <div className="flex w-28 shrink-0 items-center gap-1.5 pt-1.5 text-xs font-medium break-words">
                   {name}
-                  <ProvenanceDot
-                    overridden={overridden}
-                    inherited={inheritedHere}
-                    baseline={inhVal || "—"}
-                    sourceName={layerName(inheritedBelow?.source ?? null)}
-                  />
+                  {p && chipFor(p, name)}
                 </div>
                 <div className="min-w-0 flex-1">
                   <InlineEdit
@@ -252,25 +249,20 @@ export function MigStandardConstraintDetail({
 }
 
 /**
- * A labelled override field: a green dot + reset when overridden here, a blue dot
- * when the value is inherited from a parent MIG (matching the element-tree tints
- * and the element detail panel), else unmarked (ISO original).
+ * A labelled override field: the facet's layer chip + blame popover (matching
+ * the element detail panel), plus a reset affordance when overridden here.
  */
 function OverrideField({
   label,
   overridden,
-  inherited = false,
-  baseline,
-  sourceName,
+  provenance = null,
   onReset,
   children,
 }: {
   label: string
   overridden: boolean
-  inherited?: boolean
-  baseline: string
-  /** The MIG that set the baseline, for the provenance tooltip. */
-  sourceName?: string
+  /** The facet's layer chip + blame popover. */
+  provenance?: ReactNode
   onReset: () => void
   children: ReactNode
 }) {
@@ -281,12 +273,7 @@ function OverrideField({
           <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
             {label}
           </span>
-          <ProvenanceDot
-            overridden={overridden}
-            inherited={inherited}
-            baseline={baseline}
-            sourceName={sourceName}
-          />
+          {provenance}
         </div>
         {overridden && (
           <button

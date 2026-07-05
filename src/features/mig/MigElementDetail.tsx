@@ -26,22 +26,20 @@ import {
 } from "@/core/model/fields"
 import { EditableList } from "@/components/ui/editable-list"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { DetailPanel, Field } from "@/features/repository/ElementTree"
-import { ProvenanceDot } from "./ProvenanceDot"
-
-/** `name version` for a provenance tooltip; undefined when ISO. */
-const layerName = (layer: Layer | null) =>
-  layer ? `${layer.name} ${layer.version}` : undefined
+import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { ProvenanceChip } from "./ProvenanceChip"
 
 /**
  * Element detail/edit panel for the MIG Editor. Read-only
- * identity fields plus editable override fields, each showing its inherited
- * baseline (with the contributing MIG named, via the projection's blame stack)
- * and an overridden flag + reset-to-inherited affordance.
+ * identity fields plus editable override fields, each carrying its layer chip
+ * with the blame popover (ISO → layer values → effective, from the
+ * projection's touch stack) and an overridden flag + reset-to-inherited
+ * affordance.
  */
 export function MigElementDetail({
   node,
   leafDepth,
+  layers,
   propertyNames,
   onSet,
   onClear,
@@ -51,6 +49,8 @@ export function MigElementDetail({
   node: MigNode
   /** The edited MIG's chain depth; its touches read as "overridden here". */
   leafDepth: number
+  /** The projection's chain layers — chip identities for the blame popovers. */
+  layers: Layer[]
   /** Declared MIG-level annotation names (managed in the metadata block). */
   propertyNames: string[]
   /** Persist one override field. */
@@ -70,17 +70,6 @@ export function MigElementDetail({
     const p = node.fields[field]
     return p !== undefined && touchedAt(p, leafDepth)
   }
-  const below = (field: FieldKey) => {
-    const p = node.fields[field]
-    return p
-      ? projectedBelow(p, leafDepth)
-      : { value: null, state: "iso" as const, source: null }
-  }
-  // A field shown without its own override but set by a parent reads "inherited".
-  const inheritedHere = (field: FieldKey) =>
-    !has(field) && below(field).state !== "iso"
-  /** The layer that set the baseline (reset target), for the dot tooltip. */
-  const sourceName = (field: FieldKey) => layerName(below(field).source)
   // The baseline a field shows and resets to — the value in force below this
   // MIG (classic `fieldBaseline` conventions: an inherited `definition: null`
   // reads as the empty string; a corrupt non-number falls back to ISO).
@@ -98,8 +87,25 @@ export function MigElementDetail({
       return p.iso
     return b.value
   }
-  // Per-field state for a numeric facet: baseline (inherited-or-ISO), own-
-  // override and inherited flags, and the effective value in force.
+  /** The field's layer chip + blame popover (nothing for an ISO original). */
+  const chipFor = (
+    field: FieldKey,
+    render?: (v: FieldValue) => string
+  ): ReactNode => {
+    const p = node.fields[field]
+    if (!p) return null
+    return (
+      <ProvenanceChip
+        projected={p}
+        layers={layers}
+        leafDepth={leafDepth}
+        render={(v) => (render ?? FIELDS[field].render)(v as FieldValue)}
+        label={FIELDS[field].label}
+      />
+    )
+  }
+  // Per-field state for a numeric facet: baseline (inherited-or-ISO),
+  // own-override flag, and the effective value in force.
   const numField = (field: NumericFieldKey) => {
     const baseline = baselineOf(field) as number | null
     const overridden = has(field)
@@ -107,8 +113,6 @@ export function MigElementDetail({
     return {
       baseline,
       overridden,
-      inherited: inheritedHere(field),
-      sourceName: sourceName(field),
       effective: overridden ? (typeof raw === "number" ? raw : null) : baseline,
     }
   }
@@ -274,6 +278,8 @@ export function MigElementDetail({
     else onSet("annotations", next)
   }
 
+  const summarizeList = (v: FieldValue) => summarize((v as string[]) ?? [])
+
   return (
     <DetailPanel label="Element details">
       <div className="font-medium">{element.name}</div>
@@ -293,9 +299,7 @@ export function MigElementDetail({
       <OverrideRow
         label="Definition"
         overridden={defOverridden}
-        inherited={inheritedHere("definition")}
-        baseline={defBaseline || "none"}
-        sourceName={sourceName("definition")}
+        provenance={chipFor("definition")}
         onReset={() => onClear("definition")}
       >
         <InlineEdit
@@ -313,8 +317,7 @@ export function MigElementDetail({
           ariaLabel="Min occurs"
           baseline={minOccurs.baseline}
           overridden={minOccurs.overridden}
-          inherited={minOccurs.inherited}
-          sourceName={minOccurs.sourceName}
+          provenance={chipFor("minOccurs")}
           warning={minOccursWarn}
           effective={minOccurs.effective}
           allowNull={false}
@@ -327,8 +330,7 @@ export function MigElementDetail({
           ariaLabel="Max occurs"
           baseline={maxOccurs.baseline}
           overridden={maxOccurs.overridden}
-          inherited={maxOccurs.inherited}
-          sourceName={maxOccurs.sourceName}
+          provenance={chipFor("maxOccurs")}
           warning={maxOccursWarn}
           effective={maxOccurs.effective}
           allowNull
@@ -345,8 +347,7 @@ export function MigElementDetail({
             ariaLabel="Min length"
             baseline={minLength.baseline}
             overridden={minLength.overridden}
-            inherited={minLength.inherited}
-            sourceName={minLength.sourceName}
+            provenance={chipFor("minLength")}
             warning={minLengthWarn}
             effective={minLength.effective}
             allowNull
@@ -359,8 +360,7 @@ export function MigElementDetail({
             ariaLabel="Max length"
             baseline={maxLength.baseline}
             overridden={maxLength.overridden}
-            inherited={maxLength.inherited}
-            sourceName={maxLength.sourceName}
+            provenance={chipFor("maxLength")}
             warning={maxLengthWarn}
             effective={maxLength.effective}
             allowNull
@@ -378,8 +378,7 @@ export function MigElementDetail({
             ariaLabel="Min inclusive"
             baseline={minInclusive.baseline}
             overridden={minInclusive.overridden}
-            inherited={minInclusive.inherited}
-            sourceName={minInclusive.sourceName}
+            provenance={chipFor("minInclusive")}
             warning={minInclusiveWarn}
             effective={minInclusive.effective}
             allowNull
@@ -393,8 +392,7 @@ export function MigElementDetail({
             ariaLabel="Max inclusive"
             baseline={maxInclusive.baseline}
             overridden={maxInclusive.overridden}
-            inherited={maxInclusive.inherited}
-            sourceName={maxInclusive.sourceName}
+            provenance={chipFor("maxInclusive")}
             warning={maxInclusiveWarn}
             effective={maxInclusive.effective}
             allowNull
@@ -413,8 +411,7 @@ export function MigElementDetail({
             ariaLabel="Total digits"
             baseline={totalDigits.baseline}
             overridden={totalDigits.overridden}
-            inherited={totalDigits.inherited}
-            sourceName={totalDigits.sourceName}
+            provenance={chipFor("totalDigits")}
             warning={totalDigitsWarn}
             effective={totalDigits.effective}
             allowNull
@@ -427,8 +424,7 @@ export function MigElementDetail({
             ariaLabel="Fraction digits"
             baseline={fractionDigits.baseline}
             overridden={fractionDigits.overridden}
-            inherited={fractionDigits.inherited}
-            sourceName={fractionDigits.sourceName}
+            provenance={chipFor("fractionDigits")}
             warning={fractionDigitsWarn}
             effective={fractionDigits.effective}
             allowNull
@@ -443,10 +439,8 @@ export function MigElementDetail({
         <OverrideRow
           label="Pattern"
           overridden={patternOverridden}
-          inherited={inheritedHere("pattern")}
+          provenance={chipFor("pattern")}
           warning={patternWarn}
-          baseline={basePattern || "none"}
-          sourceName={sourceName("pattern")}
           onReset={() => onClear("pattern")}
         >
           <InlineEdit
@@ -462,9 +456,7 @@ export function MigElementDetail({
         <OverrideRow
           label="Allowed values"
           overridden={allowedOverridden}
-          inherited={inheritedHere("allowedValues")}
-          baseline={summarize(baseAllowedValues)}
-          sourceName={sourceName("allowedValues")}
+          provenance={chipFor("allowedValues", summarizeList)}
           onReset={() => onClear("allowedValues")}
         >
           <EditableList
@@ -481,9 +473,7 @@ export function MigElementDetail({
         <OverrideRow
           label="Examples"
           overridden={examplesOverridden}
-          inherited={inheritedHere("examples")}
-          baseline={summarize(baseExamples)}
-          sourceName={sourceName("examples")}
+          provenance={chipFor("examples", summarizeList)}
           onReset={() => onClear("examples")}
         >
           <EditableList
@@ -518,12 +508,15 @@ export function MigElementDetail({
               <div key={name} className="flex items-start gap-2">
                 <div className="flex w-28 shrink-0 items-center gap-1.5 pt-1.5 text-xs font-medium break-words">
                   {name}
-                  <ProvenanceDot
-                    overridden={overridden}
-                    inherited={inheritedHere}
-                    baseline={inhVal || "—"}
-                    sourceName={layerName(inheritedBelow?.source ?? null)}
-                  />
+                  {projected && (
+                    <ProvenanceChip
+                      projected={projected}
+                      layers={layers}
+                      leafDepth={leafDepth}
+                      render={(v) => v || "—"}
+                      label={name}
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <InlineEdit
@@ -572,9 +565,8 @@ function NumberOverrideField({
   ariaLabel,
   baseline,
   overridden,
-  inherited = false,
+  provenance = null,
   warning = null,
-  sourceName,
   effective,
   allowNull,
   emptyLabel,
@@ -586,10 +578,9 @@ function NumberOverrideField({
   ariaLabel: string
   baseline: number | null
   overridden: boolean
-  inherited?: boolean
+  /** The field's layer chip + blame popover. */
+  provenance?: ReactNode
   warning?: string | null
-  /** The MIG that set the baseline, for the provenance tooltip. */
-  sourceName?: string
   effective: number | null
   allowNull: boolean
   emptyLabel: string
@@ -598,7 +589,7 @@ function NumberOverrideField({
   onSet: (value: number | null) => void
   onClear: () => void
 }) {
-  // Empty facet reads as "<none>" in view/tooltip (consistent with text fields);
+  // Empty facet reads as "<none>" in view (consistent with text fields);
   // `emptyLabel` is only the editing hint for what leaving it empty means.
   const fmt = (v: number | null) => (v === null ? "<none>" : String(v))
 
@@ -623,10 +614,8 @@ function NumberOverrideField({
     <OverrideRow
       label={label}
       overridden={overridden}
-      inherited={inherited}
+      provenance={provenance}
       warning={warning}
-      baseline={fmt(baseline)}
-      sourceName={sourceName}
       onReset={onClear}
     >
       <InlineEdit
@@ -642,29 +631,24 @@ function NumberOverrideField({
 }
 
 /**
- * One editable override field: a label, plus a state affordance — a green dot +
- * reset when **overridden here**, or a blue dot when the value comes from a
- * parent MIG (otherwise it's the unmarked ISO original). The dot colours match
- * the element-tree tints. Both carry the baseline in their tooltip.
+ * One editable override field: a label, plus the field's provenance chip
+ * (★/①… with the blame popover — nothing for an unmarked ISO original) and a
+ * reset affordance when **overridden here**.
  */
 function OverrideRow({
   label,
   overridden,
-  inherited = false,
+  provenance = null,
   warning = null,
-  baseline,
-  sourceName,
   onReset,
   children,
 }: {
   label: string
   overridden: boolean
-  inherited?: boolean
+  /** The field's layer chip + blame popover. */
+  provenance?: ReactNode
   /** Advisory loosening warning shown beneath the field. */
   warning?: string | null
-  baseline: string
-  /** The MIG that set the baseline, for the provenance tooltip. */
-  sourceName?: string
   onReset: () => void
   children: ReactNode
 }) {
@@ -675,12 +659,7 @@ function OverrideRow({
           <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
             {label}
           </span>
-          <ProvenanceDot
-            overridden={overridden}
-            inherited={inherited}
-            baseline={baseline}
-            sourceName={sourceName}
-          />
+          {provenance}
         </div>
         {overridden && (
           <button

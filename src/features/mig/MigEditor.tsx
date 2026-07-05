@@ -1,18 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useReducer, useRef, useState } from "react"
 import {
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
   ClockCounterClockwiseIcon,
   DownloadSimpleIcon,
+  ListChecksIcon,
   ShieldCheckIcon,
 } from "@phosphor-icons/react"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { resolveParentChain } from "@/core/mig/effectiveMig"
-import {
-  flattenEffectiveOverrides,
-  projectMig,
-} from "@/core/mig/projectMig"
+import { flattenEffectiveOverrides, projectMig } from "@/core/mig/projectMig"
 import { getMigKey } from "@/core/mig/migKey"
 import { renameMig } from "@/core/mig/renameMig"
 import { buildPathOrder } from "@/core/mig/serializeMig"
@@ -34,12 +32,14 @@ import type {
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
+import { useKeymap } from "@/app/keymap"
 import { Button } from "@/components/ui/button"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import {
-  ElementTree,
-  type ElementTreeHandle,
-} from "@/features/repository/ElementTree"
+import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
+import { changedPaths } from "@/features/tree/treeModel"
+import { ChainBar } from "./ChainBar"
+import { ChangesPanel } from "./ChangesPanel"
+import { editorHistory, moveEditorHistory } from "./editorHistory"
 import { MigMetadata } from "./MigMetadata"
 import { MigElementDetail } from "./MigElementDetail"
 import { MigConstraintDetail } from "./MigConstraintDetail"
@@ -94,16 +94,25 @@ export function MigEditor({
   const [validateOpen, setValidateOpen] = useState(false)
   // Error from renaming via the header title (duplicate/blank); cleared on success.
   const [renameError, setRenameError] = useState<string | null>(null)
-  // Undo/redo stacks of prior MIG snapshots (most recent last). Edits push onto
-  // `past` and clear `future`; undo/redo move the current state between them.
-  const [past, setPast] = useState<MessageImplementationGuide[]>([])
-  const [future, setFuture] = useState<MessageImplementationGuide[]>([])
+  // Undo/redo stacks of prior MIG snapshots (most recent last), held in the
+  // session store so they survive navigation and rename. Handlers mutate the
+  // store and bump the reducer so React re-reads it; render only reads.
+  // Edits push onto `past` and clear `future`; undo/redo move the current
+  // state between them.
+  const history = editorHistory(migKey)
+  const [, bumpHistory] = useReducer((n: number) => n + 1, 0)
   // Whether a text field is focused — undo there belongs to the browser, so the
-  // buttons are disabled (mirrors the keyboard guard).
+  // buttons are disabled (mirrors the keymap's input guard).
   const [editingText, setEditingText] = useState(false)
-  const treeRef = useRef<ElementTreeHandle>(null)
-  // Latest undo/redo closures, so the once-registered key handler stays current.
-  const historyRef = useRef<{ undo: () => void; redo: () => void }>(null)
+  // The chain depth a hovered chain-bar segment highlights in the tree.
+  const [highlightDepth, setHighlightDepth] = useState<number | null>(null)
+  // The Changes panel (spec §3.5) — toggled by the header button or `c`.
+  const [changesOpen, setChangesOpen] = useState(false)
+  const treeRef = useRef<TreeViewHandle>(null)
+  // The tree's current selection — anchor for the n/p jump keys.
+  const selectedPathRef = useRef<string | null>(null)
+  // Round-robin position for the next-diagnostic key.
+  const diagnosticIdx = useRef(0)
 
   useEffect(() => {
     let active = true
@@ -179,48 +188,107 @@ export function MigEditor({
     saveMig(next).catch((err) => console.error("Failed to save MIG:", err))
   }
 
-  // Autosave an edit, recording the prior state for undo and dropping any redo.
+  // Autosave an edit, recording the prior state for undo and dropping any
+  // redo. Handlers look the stacks up from the store themselves (never the
+  // render-scope binding) so render stays mutation-free.
   const persist = (next: MessageImplementationGuide) => {
-    if (mig) setPast((p) => [...p, mig].slice(-UNDO_LIMIT))
-    setFuture([])
+    if (mig) {
+      const h = editorHistory(migKey)
+      h.past = [...h.past, mig].slice(-UNDO_LIMIT)
+      h.future = []
+      bumpHistory()
+    }
     applyMig(next)
   }
 
   const undo = () => {
-    if (!mig || past.length === 0) return
-    setPast((p) => p.slice(0, -1))
-    setFuture((f) => [...f, mig])
-    applyMig(past[past.length - 1])
+    const h = editorHistory(migKey)
+    if (!mig || h.past.length === 0) return
+    const prev = h.past[h.past.length - 1]
+    h.past = h.past.slice(0, -1)
+    h.future = [...h.future, mig]
+    bumpHistory()
+    applyMig(prev)
   }
 
   const redo = () => {
-    if (!mig || future.length === 0) return
-    setFuture((f) => f.slice(0, -1))
-    setPast((p) => [...p, mig])
-    applyMig(future[future.length - 1])
+    const h = editorHistory(migKey)
+    if (!mig || h.future.length === 0) return
+    const next = h.future[h.future.length - 1]
+    h.future = h.future.slice(0, -1)
+    h.past = [...h.past, mig]
+    bumpHistory()
+    applyMig(next)
   }
-  // Keep the once-registered key handler's view of undo/redo current.
-  useEffect(() => {
-    historyRef.current = { undo, redo }
-  })
 
-  // ⌘/Ctrl-Z undoes the last edit; add Shift (or Ctrl-Y) to redo. Skipped while a
-  // text field is focused, so it stays the browser's native text-undo there.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey)) return
-      const key = e.key.toLowerCase()
-      const isUndo = key === "z" && !e.shiftKey
-      const isRedo = (key === "z" && e.shiftKey) || key === "y"
-      if (!isUndo && !isRedo) return
-      if (isTextEditing(e.target)) return
-      e.preventDefault()
-      if (isRedo) historyRef.current?.redo()
-      else historyRef.current?.undo()
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  // The n/p jump ring: every changed element/constraint path, document order.
+  const changed = useMemo(
+    () => (projection ? changedPaths(projection) : []),
+    [projection]
+  )
+  const jumpChanged = (dir: 1 | -1) => {
+    if (changed.length === 0) return
+    const idx = selectedPathRef.current
+      ? changed.indexOf(selectedPathRef.current)
+      : -1
+    const next =
+      idx === -1
+        ? dir === 1
+          ? changed[0]
+          : changed[changed.length - 1]
+        : changed[(idx + dir + changed.length) % changed.length]
+    treeRef.current?.select(next)
+  }
+  const nextDiagnostic = () => {
+    if (diagnostics.length === 0) return
+    const d = diagnostics[diagnosticIdx.current % diagnostics.length]
+    diagnosticIdx.current++
+    treeRef.current?.select(d.path)
+  }
+
+  // Editor keys (spec §3.10). The keymap's input guard keeps ⌘Z the browser's
+  // native text-undo while a field is focused, and the plain-letter jump keys
+  // inert while typing.
+  useKeymap([
+    { combo: "mod+z", description: "Undo", group: "Editor", onTrigger: undo },
+    {
+      combo: "mod+shift+z",
+      description: "Redo",
+      group: "Editor",
+      onTrigger: redo,
+    },
+    {
+      combo: "mod+y",
+      description: "Redo",
+      group: "Editor",
+      hidden: true,
+      onTrigger: redo,
+    },
+    {
+      combo: "n",
+      description: "Next changed node",
+      group: "Editor",
+      onTrigger: () => jumpChanged(1),
+    },
+    {
+      combo: "p",
+      description: "Previous changed node",
+      group: "Editor",
+      onTrigger: () => jumpChanged(-1),
+    },
+    {
+      combo: "d",
+      description: "Next diagnostic",
+      group: "Editor",
+      onTrigger: nextDiagnostic,
+    },
+    {
+      combo: "c",
+      description: "Toggle the changes panel",
+      group: "Editor",
+      onTrigger: () => setChangesOpen((o) => !o),
+    },
+  ])
 
   // Track whether focus is in a text field, so the Undo/Redo buttons disable
   // there (consistent with the keyboard guard). `focusout.relatedTarget` is the
@@ -252,6 +320,8 @@ export function MigEditor({
     await Promise.all(result.reparented.map(saveMig))
     await deleteMig(result.oldKey)
     await renameRevisions(result.oldKey, result.newKey)
+    // The undo/redo stacks follow the MIG to its new key (session store).
+    moveEditorHistory(result.oldKey, result.newKey)
     navigate({ name: "mig", key: result.newKey })
     return null
   }
@@ -319,7 +389,7 @@ export function MigEditor({
               size="icon"
               aria-label="Undo"
               title="Undo (Ctrl/⌘ Z)"
-              disabled={past.length === 0 || editingText}
+              disabled={history.past.length === 0 || editingText}
               onClick={undo}
             >
               <ArrowUUpLeftIcon aria-hidden />
@@ -329,7 +399,7 @@ export function MigEditor({
               size="icon"
               aria-label="Redo"
               title="Redo (Ctrl/⌘ ⇧ Z)"
-              disabled={future.length === 0 || editingText}
+              disabled={history.future.length === 0 || editingText}
               onClick={redo}
             >
               <ArrowUUpRightIcon aria-hidden />
@@ -340,6 +410,16 @@ export function MigEditor({
               <ClockCounterClockwiseIcon data-icon="inline-start" aria-hidden />
               History
             </a>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-pressed={changesOpen}
+            title="Toggle the changes panel (c)"
+            onClick={() => setChangesOpen((o) => !o)}
+          >
+            <ListChecksIcon data-icon="inline-start" aria-hidden />
+            Changes
           </Button>
           <Button
             variant="outline"
@@ -365,6 +445,10 @@ export function MigEditor({
         </div>
       </div>
 
+      {/* The inheritance chain: ISO → ancestors → this MIG. Hovering a layer
+          highlights its contributions in the tree; ancestors open that MIG. */}
+      <ChainBar projection={projection!} onHighlight={setHighlightDepth} />
+
       <ValidateInstanceDialog
         open={validateOpen}
         onOpenChange={setValidateOpen}
@@ -385,11 +469,23 @@ export function MigEditor({
         onSelect={(path) => treeRef.current?.select(path)}
       />
 
-      <ElementTree
+      {changesOpen && (
+        <ChangesPanel
+          projection={projection!}
+          onSelect={(path) => treeRef.current?.select(path)}
+          onClose={() => setChangesOpen(false)}
+        />
+      )}
+
+      <TreeView
         ref={treeRef}
         key={mig.messageIdentifier}
         projection={projection!}
         ariaLabel={`${mig.name} structure`}
+        highlightDepth={highlightDepth}
+        onSelectionChange={(sel) => {
+          selectedPathRef.current = sel?.path ?? null
+        }}
         renderDetail={(sel, actions) => {
           if (sel?.kind === "element") {
             return (
@@ -398,6 +494,7 @@ export function MigEditor({
                 key={sel.path}
                 node={projection!.byPath.get(sel.path)!}
                 leafDepth={projection!.leafDepth}
+                layers={projection!.layers}
                 propertyNames={mig.elementAnnotationNames ?? []}
                 onSet={(field, value) =>
                   persist(setOverrideField(mig, sel.path, field, value))
@@ -440,6 +537,7 @@ export function MigEditor({
                       .constraints.find((c) => c.name === name)!
                   }
                   leafDepth={projection!.leafDepth}
+                  layers={projection!.layers}
                   element={elementAtPath(root, elementPath)}
                   path={sel.path}
                   annotationNames={mig.constraintAnnotationNames ?? []}

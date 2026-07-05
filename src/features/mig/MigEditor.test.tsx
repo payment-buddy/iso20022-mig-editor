@@ -20,6 +20,7 @@ import type {
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { projectMig } from "@/core/mig/projectMig"
+import { clearEditorHistory } from "./editorHistory"
 import { MigEditor } from "./MigEditor"
 import {
   downloadMigExcel,
@@ -117,6 +118,9 @@ const MIG: MessageImplementationGuide = {
 afterEach(async () => {
   cleanup()
   window.location.hash = ""
+  // Undo/redo stacks live in a session store so they survive navigation —
+  // between tests they must not.
+  clearEditorHistory()
   await deleteDatabase()
 })
 
@@ -942,14 +946,14 @@ describe("MigEditor", () => {
     )
     const panel = screen.getByRole("region", { name: /constraint details/i })
 
-    // Expression is inherited from the parent's overlay → blue diamond naming
-    // the contributing MIG.
-    const inheritedDot = within(panel).getByTitle(
+    // Expression is inherited from the parent's overlay → the parent's ①
+    // layer chip, its tooltip naming the contributing MIG.
+    const inheritedChip = within(panel).getByTitle(
       /inherited from Base 1\.0: x > 0/i
     )
-    expect(inheritedDot).toHaveClass("rotate-45", "bg-provenance-inherited")
+    expect(inheritedChip).toHaveTextContent("①")
 
-    // Override it here → blue circle, baseline still the inherited value.
+    // Override it here → the ★ (this MIG) chip, baseline still the inherited value.
     await user.click(
       within(panel).getByRole("button", { name: "Edit Constraint expression" })
     )
@@ -959,8 +963,8 @@ describe("MigEditor", () => {
     await user.clear(input)
     await user.type(input, "Amt > 0")
     await user.tab()
-    const ownDot = within(panel).getByTitle(/overridden — inherited: x > 0/i)
-    expect(ownDot).toHaveClass("rounded-full", "bg-provenance-own")
+    const ownChip = within(panel).getByTitle(/overridden — inherited: x > 0/i)
+    expect(ownChip).toHaveTextContent("★")
   })
 
   const stdRuleRepo = (): ERepository => ({
@@ -1092,7 +1096,7 @@ describe("MigEditor", () => {
     ).toBeUndefined()
   })
 
-  it("colours an own-overridden node and shows the legend", async () => {
+  it("chips an own-overridden node (★) with delta text in the row", async () => {
     const guide: MessageImplementationGuide = {
       ...MIG,
       elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 20 } },
@@ -1101,11 +1105,11 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: /Document/ })
 
-    expect(screen.getByText("Overridden here")).toBeInTheDocument()
     const item = screen.getByRole("treeitem", { name: /GrpHdr/ })
-    expect(item.querySelector(".text-provenance-own")?.textContent).toBe(
-      "GrpHdr"
-    )
+    // The row carries the leaf MIG's ★ chip (named in its tooltip) and a
+    // compact facet delta instead of a colour tint.
+    expect(within(item).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
+    expect(item).toHaveTextContent("maxLen 35→20")
   })
 
   it("filters to changes (and their ancestors) via the 'Only changes' toggle", async () => {
@@ -1158,11 +1162,9 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: /Document/ })
 
     const item = screen.getByRole("treeitem", { name: /GrpHdr/ })
-    expect(item.querySelector(".text-provenance-inherited")?.textContent).toBe(
-      "GrpHdr"
-    )
-    // It isn't this MIG's own override.
-    expect(item.querySelector(".text-provenance-own")).toBeNull()
+    // The parent's ① chip — and no ★, it isn't this MIG's own override.
+    expect(within(item).getByTitle("Base 1.0")).toHaveTextContent("①")
+    expect(within(item).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
   })
 
   it("does not tint an element that has only a constraint override, but tints the constraint", async () => {
@@ -1178,15 +1180,12 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: /Document/ })
 
-    // The element itself carries no element-field override → no tint.
+    // The element itself carries no element-field override → no layer chip.
     const doc = screen.getByRole("treeitem", { name: /Document/ })
-    expect(doc.querySelector(".text-provenance-own")).toBeNull()
-    expect(doc.querySelector(".text-provenance-inherited")).toBeNull()
-    // The added constraint node is tinted by its own provenance.
+    expect(within(doc).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
+    // The added constraint row carries the ★ chip itself.
     const con = screen.getByRole("treeitem", { name: /constraint mine/i })
-    expect(con.querySelector(".text-provenance-own")?.textContent).toContain(
-      "Mine"
-    )
+    expect(within(con).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
   })
 
   it("marks a disabled added constraint (`enabled: false`) in the tree", async () => {
@@ -1245,12 +1244,9 @@ describe("MigEditor", () => {
     const overlaid = screen.getByRole("treeitem", {
       name: /constraint stdrule/i,
     })
-    expect(
-      overlaid.querySelector(".text-provenance-own")?.textContent
-    ).toContain("StdRule")
+    expect(within(overlaid).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
     const plain = screen.getByRole("treeitem", { name: /constraint plain/i })
-    expect(plain.querySelector(".text-provenance-own")).toBeNull()
-    expect(plain.querySelector(".text-provenance-inherited")).toBeNull()
+    expect(within(plain).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
   })
 
   it("shows an inherited (parent-MIG) constraint and overlays an expression on it", async () => {
@@ -1379,12 +1375,11 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("treeitem", { name: "GrpHdr" }))
     const panel = screen.getByRole("region", { name: /element details/i })
 
-    // Max length inherits the parent's 20 (not the ISO 35), flagged with a blue
-    // "inherited" diamond (consistent with the element-tree tint) that names
-    // the contributing MIG.
-    const inheritedDot = within(panel).getByTitle(/inherited from Base 1: 20/i)
-    expect(inheritedDot).toBeInTheDocument()
-    expect(inheritedDot).toHaveClass("rotate-45", "bg-provenance-inherited")
+    // Max length inherits the parent's 20 (not the ISO 35), flagged with the
+    // parent's ① layer chip whose tooltip names the contributing MIG.
+    const inheritedChip = within(panel).getByTitle(/inherited from Base 1: 20/i)
+    expect(inheritedChip).toBeInTheDocument()
+    expect(inheritedChip).toHaveTextContent("①")
     await user.click(
       within(panel).getByRole("button", { name: "Edit Max length" })
     )
@@ -1402,9 +1397,9 @@ describe("MigEditor", () => {
         "/DocumentTag/GrpHdrTag"
       ]?.maxLength
     ).toBe(15)
-    const ownDot = within(panel).getByTitle(/overridden — inherited: 20/i)
-    expect(ownDot).toBeInTheDocument()
-    expect(ownDot).toHaveClass("rounded-full", "bg-provenance-own")
+    const ownChip = within(panel).getByTitle(/overridden — inherited: 20/i)
+    expect(ownChip).toBeInTheDocument()
+    expect(ownChip).toHaveTextContent("★")
 
     // Reset drops the own override → back to inheriting the parent's 20.
     await user.click(
@@ -1943,16 +1938,16 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("treeitem", { name: "GrpHdr" }))
     const panel = screen.getByRole("region", { name: /element details/i })
 
-    // Owner is overridden here (over the parent's "ops") → own (green) dot; the
+    // Owner is overridden here (over the parent's "ops") → the ★ chip; the
     // tooltip names the MIG the baseline comes from.
     expect(
       within(panel).getByTitle("Overridden — inherited: ops (Base 1.0)")
-    ).toHaveClass("bg-provenance-own")
+    ).toHaveTextContent("★")
     expect(within(panel).getByText("mine")).toBeInTheDocument()
-    // Usage is inherited from the parent → inherited (blue) dot, value shown.
+    // Usage is inherited from the parent → the parent's ① chip, value shown.
     expect(
       within(panel).getByTitle("Inherited from Base 1.0: credit")
-    ).toHaveClass("bg-provenance-inherited")
+    ).toHaveTextContent("①")
     expect(within(panel).getByText("credit")).toBeInTheDocument()
     // "Extra" is declared only by the parent — the child doesn't list it, so its
     // field (and inherited value) are hidden.
@@ -1997,11 +1992,11 @@ describe("MigEditor", () => {
       name: /constraint details/i,
     })
 
-    // Severity is inherited from the parent → inherited (blue) dot naming the
+    // Severity is inherited from the parent → the parent's ① chip naming the
     // declaring MIG, value shown.
     expect(
       within(panel).getByTitle("Inherited from Base 1.0: high")
-    ).toHaveClass("bg-provenance-inherited")
+    ).toHaveTextContent("①")
     expect(within(panel).getByText("high")).toBeInTheDocument()
 
     // Override it for this MIG — stored on the constraint overlay's annotations.
@@ -2017,10 +2012,10 @@ describe("MigEditor", () => {
       (await loadMig(getMigKey(child)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides?.R1?.annotations
     ).toEqual({ Severity: "low" })
-    // Now overridden here → own (green) dot, with the inherited value as baseline.
+    // Now overridden here → the ★ chip, with the inherited value as baseline.
     expect(
       within(panel).getByTitle("Overridden — inherited: high (Base 1.0)")
-    ).toHaveClass("bg-provenance-own")
+    ).toHaveTextContent("★")
   })
 
   it("declares constraint-annotation names in metadata and edits per-constraint values", async () => {
@@ -2077,10 +2072,9 @@ describe("MigEditor", () => {
         annotations: { Severity: "high" },
       },
     })
-    // The set value is this MIG's own → a blue provenance dot.
-    expect(within(panel).getByTitle("Overridden — inherited: —")).toHaveClass(
-      "bg-provenance-own"
-    )
+    // The set value is this MIG's own → the ★ chip (an added constraint is
+    // wholly this MIG's, so there is no inherited baseline to blame).
+    expect(within(panel).getByTitle("Set by this MIG")).toHaveTextContent("★")
 
     // Removing the name strips the value but leaves the constraint in place.
     await user.click(
@@ -2278,5 +2272,118 @@ describe("MigEditor", () => {
     expect(
       await screen.findByText(/isn’t in the loaded e-Repository/i)
     ).toBeInTheDocument()
+  })
+
+  it("keeps the undo stack across an editor remount (session store)", async () => {
+    const user = userEvent.setup()
+    await saveMig(MIG)
+    const first = render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // Commit an edit so there is something to undo.
+    await user.click(screen.getByRole("button", { name: "Edit Description" }))
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "survives"
+    )
+    await user.click(screen.getByRole("treeitem", { name: "Document" }))
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled()
+
+    // Simulate navigating away and back: unmount, mount fresh.
+    first.unmount()
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // The stack survived — undo is available and reverts the edit.
+    const undoBtn = screen.getByRole("button", { name: "Undo" })
+    expect(undoBtn).toBeEnabled()
+    await user.click(undoBtn)
+    await waitFor(async () =>
+      expect((await loadMig(getMigKey(MIG)))?.description).toBeUndefined()
+    )
+  })
+
+  it("shows the chain bar with ISO, ancestors and this MIG", async () => {
+    const parent: MessageImplementationGuide = {
+      name: "Base",
+      version: "1.0",
+      messageIdentifier: "pacs.008.001.10",
+      elementOverrides: {},
+    }
+    const child: MessageImplementationGuide = {
+      ...MIG,
+      parentMIG: getMigKey(parent),
+    }
+    await saveMig(parent)
+    await saveMig(child)
+    render(<MigEditor migKey={getMigKey(child)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
+    expect(bar).toHaveTextContent("ISO")
+    expect(
+      within(bar).getByRole("link", { name: /Base 1\.0/ })
+    ).toHaveAttribute("href", "#mig/Base%3A1.0")
+    expect(bar).toHaveTextContent("(this MIG)")
+  })
+
+  it("toggles the changes panel with `c` and jumps from an entry", async () => {
+    const user = userEvent.setup()
+    await saveMig({
+      ...MIG,
+      elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 20 } },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    expect(
+      screen.queryByRole("region", { name: "Changes" })
+    ).not.toBeInTheDocument()
+
+    await user.keyboard("c")
+    const panel = await screen.findByRole("region", { name: "Changes" })
+    expect(panel).toHaveTextContent("Max length")
+
+    // An entry jumps to (selects) its tree node.
+    await user.click(within(panel).getByTitle("Go to /DocumentTag/GrpHdrTag"))
+    expect(screen.getByRole("treeitem", { name: "GrpHdr" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+
+    await user.keyboard("c")
+    expect(
+      screen.queryByRole("region", { name: "Changes" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("jumps between changed nodes with n/p", async () => {
+    const user = userEvent.setup()
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag/GrpHdrTag": { maxLength: 20 },
+        "/DocumentTag/RateTag": { maxInclusive: 50 },
+      },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // n cycles through changed nodes in document order.
+    await user.keyboard("n")
+    expect(screen.getByRole("treeitem", { name: "GrpHdr" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+    await user.keyboard("n")
+    expect(screen.getByRole("treeitem", { name: "Rate" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+    // p goes back.
+    await user.keyboard("p")
+    expect(screen.getByRole("treeitem", { name: "GrpHdr" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
   })
 })

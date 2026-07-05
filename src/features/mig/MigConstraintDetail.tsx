@@ -10,8 +10,9 @@ import { validateConstraintExpression } from "@/core/mig/expression"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { DetailPanel, Field } from "@/features/repository/ElementTree"
-import { ProvenanceDot } from "./ProvenanceDot"
+import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { LayerChip } from "@/features/tree/LayerChip"
+import { ownIdentity } from "@/features/tree/layers"
 
 /**
  * Editable detail panel for a MIG-specific (additional) constraint:
@@ -178,7 +179,13 @@ export function MigConstraintDetail({
                 <div className="flex w-28 shrink-0 items-center gap-1.5 pt-1.5 text-xs font-medium break-words">
                   {name}
                   {/* An added constraint is wholly this MIG's, so a set value is own. */}
-                  <ProvenanceDot overridden={value !== ""} baseline="—" />
+                  {value !== "" && (
+                    <LayerChip
+                      identity={ownIdentity()}
+                      title="Set by this MIG"
+                      className="size-3.5"
+                    />
+                  )}
                 </div>
                 <div className="min-w-0 flex-1">
                   <InlineEdit
