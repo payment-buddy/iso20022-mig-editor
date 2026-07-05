@@ -255,7 +255,12 @@ export function buildMigExportRows(
   // "inherited" when it's an ancestor. From the projection's blame stacks —
   // no chain re-walk.
   const provenanceOf = (
-    ...projecteds: (Projected<FieldValue> | Projected<string> | Projected<boolean> | undefined)[]
+    ...projecteds: (
+      | Projected<FieldValue>
+      | Projected<string>
+      | Projected<boolean>
+      | undefined
+    )[]
   ): { name: string; kind: "own" | "inherited" } => {
     let deepest: Layer | null = null
     for (const p of projecteds) {
@@ -355,10 +360,7 @@ export function buildMigExportRows(
         Object.values(pc.annotations).some((p) => p.stack.length > 0)
       const disabled = pc.disabled.effective === true
       if (overlaid) {
-        const prov = provenanceOf(
-          ...facets,
-          ...Object.values(pc.annotations)
-        )
+        const prov = provenanceOf(...facets, ...Object.values(pc.annotations))
         rows.push(
           ruleRow(
             disabled ? "disabled" : prov.kind,
@@ -388,10 +390,7 @@ export function buildMigExportRows(
       if (setsMin || setsMax) {
         const effMin = setsMin ? (ov.minOccurs as number) : el.minOccurs
         const effMax = setsMax ? (ov.maxOccurs as number) : el.maxOccurs
-        const prov = provenanceOf(
-          node.fields.minOccurs,
-          node.fields.maxOccurs
-        )
+        const prov = provenanceOf(node.fields.minOccurs, node.fields.maxOccurs)
         rows.push(
           ruleRow(
             prov.kind,
@@ -405,9 +404,7 @@ export function buildMigExportRows(
 
       // Type override (any simple-type facet).
       if (TYPE_FACET_KEYS.some((k) => k in ov)) {
-        const prov = provenanceOf(
-          ...TYPE_FACET_KEYS.map((k) => node.fields[k])
-        )
+        const prov = provenanceOf(...TYPE_FACET_KEYS.map((k) => node.fields[k]))
         rows.push(
           ruleRow(
             prov.kind,
@@ -422,12 +419,18 @@ export function buildMigExportRows(
 
     // Added constraints (this MIG's plus inherited), overlay applied. The
     // provenance names the layer whose declaration is in force.
-    for (const pc of node.constraints.filter((c) => c.origin === "additional")) {
+    for (const pc of node.constraints.filter(
+      (c) => c.origin === "additional"
+    )) {
       const declaredBy = pc.declaredBy!
       const disabled = pc.disabled.effective === true
       rows.push(
         ruleRow(
-          disabled ? "disabled" : declaredBy.depth === leafDepth ? "own" : "inherited",
+          disabled
+            ? "disabled"
+            : declaredBy.depth === leafDepth
+              ? "own"
+              : "inherited",
           migSourceName(chain[declaredBy.depth - 1]),
           ruleName(pc.name, disabled),
           pc.definition.effective ?? "",
@@ -437,7 +440,12 @@ export function buildMigExportRows(
     }
 
     for (const child of node.children) {
-      walk(child, level + 1, [...names, child.element.name], el.isChoice === true)
+      walk(
+        child,
+        level + 1,
+        [...names, child.element.name],
+        el.isChoice === true
+      )
     }
   }
 

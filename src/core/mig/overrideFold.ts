@@ -74,7 +74,11 @@ export function layersOf(chain: MessageImplementationGuide[]): Layer[] {
   }))
 }
 
-function pushTouch<K, T>(map: Map<K, FieldTouch<T>[]>, key: K, touch: FieldTouch<T>) {
+function pushTouch<K, T>(
+  map: Map<K, FieldTouch<T>[]>,
+  key: K,
+  touch: FieldTouch<T>
+) {
   const stack = map.get(key)
   if (stack) stack.push(touch)
   else map.set(key, [touch])
@@ -128,7 +132,8 @@ function foldLayer(fold: PathFold, layer: Layer, ov: ElementOverride): void {
       continue
     }
     // Scalar registry field — key-presence is the touch, `null` preserved.
-    if (key in FIELDS) pushTouch(fold.fields, key, { layer, value: ov[key] ?? null })
+    if (key in FIELDS)
+      pushTouch(fold.fields, key, { layer, value: ov[key] ?? null })
   }
 }
 
@@ -160,18 +165,21 @@ export function foldOverrides(
   return out
 }
 
-const last = <T,>(stack: T[]): T => stack[stack.length - 1]
+const last = <T>(stack: T[]): T => stack[stack.length - 1]
 
 /**
  * Flatten one constraint-override fold to the classic merged entry: scalars by
  * key-presence (last touch wins, `null`/`false` preserved), annotations
  * accumulated per name (`null` values kept — a real stored state).
  */
-function flattenConstraintOverride(co: ConstraintOverrideFold): ConstraintOverride {
+function flattenConstraintOverride(
+  co: ConstraintOverrideFold
+): ConstraintOverride {
   const out: ConstraintOverride = {}
   if (co.definition.length > 0) out.definition = last(co.definition).value
   if (co.expression.length > 0) out.expression = last(co.expression).value
-  if (co.disabled.length > 0) out.disabled = last(co.disabled).value ?? undefined
+  if (co.disabled.length > 0)
+    out.disabled = last(co.disabled).value ?? undefined
   if (co.annotations.size > 0) {
     const annotations: Record<string, string | null> = {}
     for (const [name, stack] of co.annotations)
