@@ -27,6 +27,7 @@ import {
 } from "./treeModel"
 import { treeKeyAction, isTreeKey } from "./treeKeymap"
 import { identityAt, layerIdentities, type LayerIdentity } from "./layers"
+import { Breadcrumb } from "./Breadcrumb"
 import { LayerChip } from "./LayerChip"
 import { TreeToolbar } from "./TreeToolbar"
 
@@ -364,10 +365,20 @@ export function TreeView({
             ))}
           </ul>
         )}
-        {/* `select` reads refs but is only invoked from the detail panel's event
-            handlers (never during render), so the refs-in-render rule is moot. */}
-        {/* eslint-disable-next-line react-hooks/refs */}
-        {renderDetail(selected, { select })}
+        {/* `select` reads refs but is only invoked from the breadcrumb's and the
+            detail panel's event handlers (never during render), so the
+            refs-in-render rule is moot. */}
+        <div className="flex min-w-0 flex-col gap-2">
+          {selected && (
+            <Breadcrumb
+              projection={projection}
+              path={selected.path}
+              onSelect={select}
+            />
+          )}
+          {/* eslint-disable-next-line react-hooks/refs */}
+          {renderDetail(selected, { select })}
+        </div>
       </div>
     </div>
   )

@@ -191,3 +191,51 @@ describe("TreeView on a two-layer projection", () => {
     expect(row("D").className).not.toContain("bg-blue-600/10")
   })
 })
+
+describe("TreeView breadcrumb", () => {
+  const crumbs = () =>
+    within(screen.getByRole("navigation", { name: /selected element path/i }))
+
+  it("names the selected node's ancestors and marks the node itself", async () => {
+    const user = userEvent.setup()
+    renderTree()
+    await user.click(row("B"))
+    await user.keyboard("{ArrowRight}")
+    await user.click(row("C"))
+
+    expect(crumbs().getByRole("button", { name: "Doc" })).toBeInTheDocument()
+    expect(crumbs().getByRole("button", { name: "B" })).toBeInTheDocument()
+    // The selection is current, not a link.
+    expect(
+      crumbs().queryByRole("button", { name: "C" })
+    ).not.toBeInTheDocument()
+    expect(crumbs().getByText("C")).toHaveAttribute("aria-current", "true")
+  })
+
+  it("selects an ancestor when its crumb is clicked", async () => {
+    const user = userEvent.setup()
+    renderTree()
+    await user.click(row("B"))
+    await user.keyboard("{ArrowRight}")
+    await user.click(row("C"))
+
+    await user.click(crumbs().getByRole("button", { name: "B" }))
+    expect(row("B")).toHaveAttribute("aria-selected", "true")
+  })
+
+  it("trails a constraint node with its rule name", async () => {
+    const user = userEvent.setup()
+    renderTree()
+    await user.click(row("A"))
+    await user.keyboard("{ArrowRight}")
+    await user.click(
+      screen.getByRole("treeitem", { name: /constraint isorule/i })
+    )
+
+    expect(crumbs().getByRole("button", { name: "A" })).toBeInTheDocument()
+    expect(crumbs().getByText("IsoRule")).toHaveAttribute(
+      "aria-current",
+      "true"
+    )
+  })
+})
