@@ -200,9 +200,11 @@ Design values, in priority order:
   order) with field-level copy between them; diff-based merge of an uploaded
   MIG into the current one (take-incoming per field).
 - **must** **(new)** All diff surfaces cover **all** override content,
-  including constraint overlays — a change confined to a constraint overlay
-  must appear in compare, merge, and revision summaries (v1 silently
-  dropped these).
+  including constraint overlays — retargeting a rule's expression, disabling
+  an ISO rule, switching off an own rule, or annotating either appears in
+  compare, merge, and revision summaries, and is copyable between MIGs like
+  any other field. v1 compared neither overlays nor a rule's enabled state,
+  so an edit burst confined to them was summarized as "No changes".
 
 ### 3.6 Validation (always advisory)
 
@@ -240,7 +242,10 @@ Design values, in priority order:
 - **must** **Markdown**: effective-vs-ISO diff — inheritance chain line,
   warnings (missing parent, loosening count), per changed element a
   field table (ISO / this MIG / change kind) and constraint list.
-  **should** **(new)** name the contributing layer per row.
+  **must** **(new)** For an inheriting MIG the table carries a *From* column
+  naming the layer behind each row, and an inherited rule is tagged with the
+  layer that contributed it. A MIG with no parent has no layers to name, so
+  its report keeps the plain four-column table.
 - **must** **Excel**: the whole message tree in document order, one sheet
   per MIG — level, choice, name, XML tag, path, multiplicity, type,
   annotations, provenance (ISO or contributing MIG's name), rules with
