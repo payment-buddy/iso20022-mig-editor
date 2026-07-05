@@ -255,8 +255,8 @@ Design values, in priority order:
 
 ### 3.9 Search & navigation
 
-- **must** Global search palette (⌘K/Ctrl-K): scopes **MIGs** and
-  **Messages**; matches element names, XML tags, definitions, constraint
+- **must** Global search palette (⌘K/Ctrl-K): scopes **MIGs**, **Messages**
+  and **Overrides**; matches element names, XML tags, definitions, constraint
   names/text, annotation values; results show context (path, business area)
   with highlighted snippets; Enter deep-links to the exact tree node
   (including a specific message version).
@@ -266,7 +266,10 @@ Design values, in priority order:
   excluded, changes-only (with layer scoping, §3.3). Filtering keeps and
   auto-expands ancestors of matches.
 - **must** **(new)** Search by override state: find elements where a given
-  field is overridden (e.g. "any maxLength override in the chain").
+  field is overridden (e.g. "any maxLength override in the chain"). Two
+  surfaces: the tree filter narrows "only changes" to one field *and* one
+  layer within the open MIG's chain; the palette's **Overrides** scope finds
+  the same state across every stored MIG.
 - **must** Deep links: every screen and selected tree node has a stable URL
   (hash-based) suitable for bookmarks.
 - **must** Breadcrumb of the selected element's path, ancestors clickable.

@@ -346,13 +346,73 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** migration fixture test; rename is a single transaction; all
   cross-store flows (trash/restore/import) atomic.
 
-### Stage 6 — Remaining spec features & polish *(M)*
+### Stage 6 — Remaining spec features & polish *(M)* ✅ **done 2026-08-06**
+
+> Landed as specified except item 5, which was declined on its own terms (see
+> below). Interpretation notes:
+>
+> `diffProjections(a, b, { on })` gained a **reading axis** rather than a fixed
+> comparison. `"effective"` (the default) answers "how do these two views of the
+> message differ"; `"iso"` answers "how did the standard underneath them move",
+> and that is the one re-basing needs — the same chain projects both sides, so an
+> override sits identically on each and only the baseline can have shifted under
+> it. Constraints are deliberately outside `diffProjections`: a projected rule is
+> a bundle of facets, not a `SideValue` the shared `ChangeRef`/`renderSide`
+> contract can carry, and its one consumer needs only "does the rule this MIG
+> overlays still exist", which the planner reads off the projections directly.
+>
+> The **re-base plan** is advisory data; the only per-path decision is keep/drop.
+> Redundant *fields* are not offered as a resolution — `normalizeMig` prunes them
+> exactly as the editor prunes an edit and an import prunes a file — so the plan
+> only *predicts* that pruning, through the now-exported `isBaselineNoOp` so the
+> prediction and the pruning can't drift. Because a parent link is only eligible
+> between MIGs on the same message version, the plan also warns about a parent or
+> children the move would strand.
+>
+> **Override-state search** landed on two surfaces with different scopes, because
+> they answer different questions. The tree filter has the resolved chain in
+> hand, so it does the real layer scoping (`buildFilter`'s `changes` argument
+> became a `ChangesFilter` — scope *and* field); a field query never keeps a
+> constraint row, since a rule is not a registry field. The ⌘K **Overrides**
+> scope is declaration-scoped across all MIGs — every MIG of a chain searched in
+> its own right, so a rulebook's override surfaces under the rulebook's name
+> instead of once per descendant — and it walks declared override paths rather
+> than the message tree, which is what keeps it cheap enough to run per keystroke.
+>
+> **Per-layer instance validation** reads "at layer *d*" as the chain up to and
+> including *d*: a rulebook inherits the ones above it, so that is what "would
+> this pass the CSM rules alone?" means. ⓪ ISO is the chain with no layers.
+> `flattenEffectiveOverrides` was retired here — `flattenOverridesBelow` above the
+> leaf is the same thing, and the dialog was its last consumer.
+>
+> **Bulk subtree** edits are asymmetric by design: excluding is one
+> `maxOccurs: 0` (ISO's convention already removes the descendants, so writing 0
+> on each would bloat the document without saying anything new), while restoring
+> is the sweep that clears an over-eager exclusion pass. Only this MIG's own
+> overrides are touched. The **breadcrumb** lives in `TreeView`, so the read-only
+> explorer gets it too.
+>
+> Audit fixes beyond the sweep itself: search deep links to constraint nodes were
+> still spelled with `/` (a Stage-5 leftover — `hitTargetPath` now uses
+> `constraintPath`); diff cells carried their change kind in colour alone and now
+> add a glyph plus a screen-reader word; the palette's scope switcher was a
+> `tablist` with no tabpanel and no arrow keys, and became a `radiogroup`.
+>
+> One latent bug surfaced by re-basing, fixed at its source: `normalizeMig` took
+> its inherited baseline from the *parent's* freshly-resolved chain, and a
+> hand-imported cycle puts the MIG itself back into that chain — the cycle guard
+> trips one step too late. The MIG then normalized against its own overrides and
+> lost every field its parent didn't also set. Import has always been exposed to
+> this; `applyRebase` made it a second, more destructive door. A MIG can never
+> legitimately inherit from itself, so the chain now excludes it outright, which
+> also makes the plan's redundancy prediction and the pruning agree in every case.
 
 In value order, each independent:
 
 1. **Re-base assistant** (spec §3.2): move a MIG to another message
    version; interactive orphan/changed-baseline resolution. Builds on
-   `diffProjections` across versions.
+   `diffProjections` across versions. — `core/mig/rebase.ts` +
+   `features/mig/MigRebase.tsx`, route `#rebase/<name:version>`.
 2. **Override-state search** (spec §3.9): "elements where maxLength is
    overridden", scoped by layer — a query over the projection, surfaced in
    the ⌘K palette and tree filter.
@@ -360,7 +420,13 @@ In value order, each independent:
 4. Breadcrumb for the selected node; bulk subtree exclude/restore.
 5. Repository storage split (per-message records instead of one blob) —
    **optional**, only if repo size/perf warrants; the projection API
-   already hides where messages come from.
+   already hides where messages come from. — **declined.** Nothing warrants
+   it: the Stage 0/3 perf budgets hold, and the premise doesn't. Every
+   consumer (`resolveMessage`, `searchMessages`, `makePathOrderResolver`,
+   the screens) takes `ERepository` as a plain in-memory value, so
+   per-message records would only pay off behind an *async* accessor —
+   which would ripple through all of them for no measured gain. Revisit
+   only with a real repository that hurts.
 6. Accessibility + PWA/offline audit; docs refresh (CLAUDE.md architecture
    map updated to the post-refactor module layout).
 
@@ -375,7 +441,8 @@ In value order, each independent:
   context node, which is not what `ElementPath` models. See the stage note.)
 - The typed hash router and route shapes. Deep links keep working, except
   that Stage 5 moved constraint nodes into their own namespace, so a
-  `?path=` link to a *rule* now spells `<element>#<rule>`.
+  `?path=` link to a *rule* now spells `<element>#<rule>`. (Stage 6 added
+  one route, `#rebase/<name:version>`; existing shapes are untouched.)
 - Tri-state override semantics and key-presence merging.
 - Advisory-only validation philosophy; autosave; append-only revisions.
 - The e-Repository SAX parser (Stage 6.5 may re-shape its *output*

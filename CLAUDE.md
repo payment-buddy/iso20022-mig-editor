@@ -11,18 +11,19 @@ definitions (the "e-Repository") and authoring **Message Implementation Guides
 (MIGs)** — versioned overlays that constrain a standard message for a specific
 use. No backend: everything parses, persists, and runs in the browser.
 
-## v2 refactoring (in progress)
+## v2 refactoring (complete)
 
-The codebase is being refactored in place toward the v2 target described in
+The codebase was refactored in place to the v2 target described in
 [`docs/FUNCTIONAL_SPEC.md`](./docs/FUNCTIONAL_SPEC.md) (what it does) and
-[`docs/REFACTORING_PLAN.md`](./docs/REFACTORING_PLAN.md) (the target data
-model — a single provenance-carrying projection derived from one field
-registry — refactored in six always-green stages). When a change touches an
-area the plan covers, follow the plan's target shape rather than extending
-the legacy pattern. Everything below describes the code as it stands. Stable
-throughout: the MIG YAML file format
-([`docs/MIG_FORMAT.md`](./docs/MIG_FORMAT.md)), the tri-state override
-semantics, the expression DSL, and the conventions/commands in this file.
+[`docs/REFACTORING_PLAN.md`](./docs/REFACTORING_PLAN.md) (how — six
+always-green stages, all landed, each with a note recording how it was
+actually interpreted). The target data model is what the code now is: a
+single provenance-carrying projection derived from one field registry. Read
+the plan's stage notes before changing anything in the areas they cover —
+they explain choices the code can't. Stable across the whole refactor: the
+MIG YAML file format ([`docs/MIG_FORMAT.md`](./docs/MIG_FORMAT.md)), the
+tri-state override semantics, the expression DSL, and the
+conventions/commands in this file.
 
 ## Commands
 
@@ -64,10 +65,19 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`core/erepository/`** — parses the uploaded `.iso20022` repository (a zip of
   XMI) via a streaming SAX parser (`eRepository.ts`), and resolves a message's
   element tree (`resolveMessage.ts`, `elementPath.ts`).
-- **`core/mig/`** — all MIG logic: merging, diffing, validation, YAML
-  serialization, revisions, and report export. **Only YAML round-trips** (export
-  via `serializeMig.ts`, import-validation via `validateMigImport.ts`);
-  `migMarkdown.ts` and `migXlsx.ts` are **export-only** reports. The heart of the app.
+- **`core/mig/`** — all MIG logic; the heart of the app. `projectMig.ts` is the
+  one read model (see below) and `overrideFold.ts` the merge semantics it shares
+  with `effectiveMig.ts`; `diff.ts` is the one diff engine (three entry points:
+  a projection vs. its ISO baseline, two documents' declared overrides, and two
+  projections of one chain over different message versions); `rebase.ts` plans a
+  move to another message version; `subtree.ts` holds the bulk branch edits.
+  **Only YAML round-trips** (export via `serializeMig.ts`, import-validation via
+  `validateMigImport.ts`); `migMarkdown.ts` and `migXlsx.ts` are **export-only**
+  reports.
+- **`core/search/`** — the ⌘K palette's three scopes. `searchMessages.ts` and
+  `searchMigs.ts` search *text* (the standard, and what a MIG authors);
+  `searchOverrides.ts` searches **state** — which fields a MIG overrides at all,
+  which no text query can find. `search.ts` is their shared model.
 - **`core/mig/expression/`** — a small lexer→parser→evaluator for the formal
   constraint-expression language (custom DSL on element paths). Used for advisory
   validation of constraint rules; never blocks editing. The XML grammar a
@@ -80,9 +90,19 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   the v1/v2 upgrade, `sync.ts` the cross-tab change channel. Four object stores:
   `eRepository` (single record), `mig`, `revision`, `trash`; each `*Store.ts`
   wraps one.
-- **`app/`** — hash-router (`routes.ts`), shell, route view, recovery screen.
-- **`features/repository/`** — repository upload + read-only message explorer.
-- **`features/mig/`** — the MIG editor and all MIG-related screens.
+- **`app/`** — hash-router (`routes.ts`), shell, route view, recovery screen, and
+  the app-wide keyboard registry (`keymap.ts` + the `?` overlay) that replaced
+  the per-component `keydown` effects.
+- **`features/tree/`** — the element tree, shared by the editor and the read-only
+  explorer: `treeModel.ts` (pure flatten/filter/deltas over `MigNode`),
+  `treeKeymap.ts`, `TreeView.tsx`, `TreeToolbar.tsx`, `Breadcrumb.tsx`, and
+  `layers.ts` (the per-depth layer identity: colour *and* ordinal glyph, never
+  colour alone).
+- **`features/repository/`** — repository upload + read-only message explorer
+  (which renders a zero-layer projection, so there is no second tree path).
+- **`features/mig/`** — the MIG editor and all MIG-related screens (history,
+  compare, merge, re-base, trash).
+- **`features/search/`** — the ⌘K command palette.
 - **`components/ui/`** — shadcn/ui components (Radix + Tailwind v4, Phosphor icons).
 
 ### Key model concepts (get these wrong and everything breaks)
@@ -116,6 +136,16 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   community rulebooks that each tighten the previous one (e.g. EPC rulebook →
   CSM rules → bank community rules).
 
+- **The projection is the read model.** Every read-side consumer — tree rows,
+  detail panels, the Changes panel, diagnostics, instance validation, the
+  Markdown/Excel reports, the ISO diff — folds over `MigNode`, and the editor
+  computes **one memoized projection per edit**. Don't add a parallel walk of the
+  message + overrides; derive from `MigProjection` instead. Its per-field
+  `Projected<T>` carries the ISO baseline, the value in force, and the
+  ancestor-first stack of layer touches that produced it (`projectedBelow` gives
+  the reset baseline, `flattenOverridesBelow` an override map for any prefix of
+  the chain — that is how per-layer instance validation works).
+
 - **`elementOverrides` is keyed by `xmlPath`** (slash-joined element path into the
   message tree), not by element id. That string is `ElementPath.canonical`; a
   *constraint* node lives in its own namespace, `<elementPath>#<ruleName>`
@@ -139,7 +169,19 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 Routing is a dependency-free typed hash-router: the URL hash is the single source
 of truth (`app/routes.ts` `parseHash`/`hashFor`/`navigate`). `App.tsx` gates the
 whole app on a state machine — load repo → `upload` / `ready` / `updating` /
-`error` (recovery screen when IndexedDB can't be opened).
+`error` (recovery screen when IndexedDB can't be opened). Routes carrying a MIG
+name it by `name:version`; `#<code>` and `#mig/<key>` take an optional
+`?path=<node>` that deep-links a tree node (a rule spells `<element>#<rule>`).
+
+### Keyboard & accessibility
+
+Shortcuts are registered through `app/keymap.ts` (`useKeymap`), never as
+component-local `keydown` effects — the `?` overlay renders the live registry, so
+a binding that isn't registered there is undiscoverable. The tree keeps its own
+navigation keys in `features/tree/treeKeymap.ts` (roving tabindex, documented
+statically in the overlay). Every state-bearing colour needs a non-colour cue:
+layer chips carry an ordinal glyph, exclusion is strikethrough + badge, diff
+cells carry a glyph plus a screen-reader word.
 
 ## Conventions
 
