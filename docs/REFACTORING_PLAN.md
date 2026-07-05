@@ -206,6 +206,15 @@ Also in this stage (small, enabled by the registry):
 > Enumerated test change: the tint-class assertions in `MigEditor.test.tsx`
 > were rewritten against chips/deltas — the tint's replacement is exactly
 > this stage's intent.
+>
+> **Row delta text, removed (2026-08-06).** `elementDeltas` and the row's
+> secondary text are gone; the rows keep the effective cardinality, the
+> exclusion strikethrough+badge, and the layer chips. The chip already answers
+> "did this change, and who changed it", which is what a tree is good at; the
+> summaries answered "what changed" a second time, competing for row width with
+> the label they annotate, and both the detail panel (with the blame popover)
+> and the Changes panel say it in full. `FieldSpec.render` keeps its other
+> consumers (blame popover, Changes panel, diff, override search).
 
 The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 (960 lines) is **replaced**, not massaged:
@@ -221,8 +230,9 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
   segments clickable (open that MIG) and hoverable (highlight that layer's
   contributions); missing-parent segment rendered as a warning chip.
 - **Rows:** replace the green/blue text tint with per-row layer chips +
-  delta text (`[1..1]→[0..0]`, `70→140`, `+2 rules`); keep
-  strikethrough+badge for exclusion (that part of v1 worked).
+  delta text (`[1..1]→[0..0]`, `70→140`, `+2 rules` — the delta text
+  **removed again**, see the stage note above); keep strikethrough+badge for
+  exclusion (that part of v1 worked).
 - **Blame popover** on every `ProvenanceDot` (now a layer chip): the
   `Projected.stack` rendered as ISO → layer values → effective.
 - **Changes panel:** toggleable side/bottom panel listing all

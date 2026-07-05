@@ -92,7 +92,7 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   the app-wide keyboard registry (`keymap.ts` + the `?` overlay) that replaced
   the per-component `keydown` effects.
 - **`features/tree/`** — the element tree, shared by the editor and the read-only
-  explorer: `treeModel.ts` (pure flatten/filter/deltas over `MigNode`),
+  explorer: `treeModel.ts` (pure flatten/filter over `MigNode`),
   `treeKeymap.ts`, `TreeView.tsx`, `TreeToolbar.tsx`, `Breadcrumb.tsx`, and
   `layers.ts` (the per-depth layer identity: colour *and* ordinal glyph, never
   colour alone).

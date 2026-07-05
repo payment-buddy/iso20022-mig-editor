@@ -10,7 +10,6 @@ import {
   buildFilter,
   changedPaths,
   collectChanges,
-  elementDeltas,
   elementLayerDepths,
   flattenTree,
   type ChangesScope,
@@ -83,23 +82,6 @@ describe("elementLayerDepths", () => {
       },
     ])
     expect(elementLayerDepths(p.byPath.get("/Doc/A")!)).toEqual([])
-  })
-})
-
-describe("elementDeltas", () => {
-  it("summarizes cardinality, facet, list and rule changes", () => {
-    const p = projection()
-    expect(elementDeltas(p.byPath.get("/Doc/A")!)).toEqual([
-      "maxLen 35→15",
-      "+1 rule",
-    ])
-    expect(elementDeltas(p.byPath.get("/Doc/B")!)).toEqual(["[1..1]→[1..0]"])
-    // `allowedValues: null` (removed) reads as "any".
-    expect(elementDeltas(p.byPath.get("/Doc/D")!)).toEqual([
-      "[1..1]→[0..1]",
-      "values 1→any",
-    ])
-    expect(elementDeltas(p.byPath.get("/Doc")!)).toEqual([])
   })
 })
 
@@ -245,7 +227,7 @@ describe("collectChanges / changedPaths", () => {
 })
 
 describe("flattenTree", () => {
-  it("emits rows with chips and deltas, collapsed subtrees omitted", () => {
+  it("emits rows with chips, collapsed subtrees omitted", () => {
     const p = projection()
     const rows = flattenTree(p.root, new Set(["/Doc"]), null, false, 2)
     expect(rows.map((r) => r.path)).toEqual([
@@ -257,6 +239,6 @@ describe("flattenTree", () => {
     const a = rows[1]
     expect(a.kind).toBe("element")
     expect(a.layerDepths).toEqual([1, 2])
-    if (a.kind === "element") expect(a.deltas).toContain("maxLen 35→15")
+    if (a.kind === "element") expect(a.maxOccurs).toBe(1)
   })
 })

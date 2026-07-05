@@ -1,8 +1,8 @@
 // The pure view-model of the element tree (REFACTORING_PLAN Stage 3): flatten
 // + filter over the provenance projection's `MigNode`s, plus the per-row
-// derivations the rows render — contributing-layer depths (the chips), delta
-// summaries ("[1..1]→[0..0]", "maxLen 70→140", "+2 rules"), and the flat
-// change list the Changes panel shows. No React, unit-tested in isolation.
+// derivations the rows render — contributing-layer depths (the chips) — and
+// the flat change list the Changes panel shows. No React, unit-tested in
+// isolation.
 
 import type { Constraint } from "@/core/types/types"
 import type { MigNode, MigProjection, Projected } from "@/core/mig/projectMig"
@@ -50,8 +50,6 @@ export type TreeRow = {
       /** Effective cardinality (own + inherited override over the base). */
       minOccurs: number
       maxOccurs: number | null
-      /** Compact change summaries for the row's secondary text. */
-      deltas: string[]
     }
   | {
       kind: "constraint"
@@ -127,69 +125,6 @@ export function elementLayerDepths(node: MigNode): number[] {
 /** Cardinality display, `[min..max]` with `*` for unbounded. */
 export function cardinality(min: number, max: number | null): string {
   return `[${min}..${max ?? "*"}]`
-}
-
-// Terse per-facet labels for the row delta text; occurs is rendered as a
-// combined cardinality delta and the long-form labels live in the registry.
-const SHORT_LABELS: Partial<Record<FieldKey, string>> = {
-  minLength: "minLen",
-  maxLength: "maxLen",
-  minInclusive: "min",
-  maxInclusive: "max",
-  totalDigits: "digits",
-  fractionDigits: "fraction",
-}
-
-/**
- * Compact change summaries for an element row: a cardinality delta when occurs
- * changed, `label iso→effective` per changed facet, markers for long-form
- * fields (definition/pattern), count deltas for the list fields, an
- * `annotations` marker, and `+N rules` for chain-added constraints.
- */
-export function elementDeltas(node: MigNode): string[] {
-  const out: string[] = []
-
-  const minP = node.fields.minOccurs
-  const maxP = node.fields.maxOccurs
-  if (minP?.state !== "iso" || maxP?.state !== "iso") {
-    const isoMin = (minP?.iso as number | null) ?? 0
-    const isoMax = (maxP?.iso as number | null) ?? null
-    const eff = effectiveOccurs(node)
-    out.push(
-      `${cardinality(isoMin, isoMax)}→${cardinality(eff.minOccurs, eff.maxOccurs)}`
-    )
-  }
-
-  for (const [key, p] of Object.entries(node.fields) as [
-    FieldKey,
-    Projected<unknown>,
-  ][]) {
-    if (p.state === "iso" || key === "minOccurs" || key === "maxOccurs")
-      continue
-    const spec = FIELDS[key]
-    if (spec.kind === "number") {
-      out.push(
-        `${SHORT_LABELS[key] ?? spec.label} ${spec.render(p.iso as number | null)}→${spec.render(p.effective as number | null)}`
-      )
-    } else if (spec.kind === "stringList") {
-      const count = (v: unknown) =>
-        v === null ? "any" : String((v as string[]).length)
-      const label = key === "allowedValues" ? "values" : "examples"
-      out.push(`${label} ${count(p.iso)}→${count(p.effective)}`)
-    } else {
-      // Long-form text (definition/pattern): the delta is a marker, the value
-      // lives in the detail panel and the blame popover.
-      out.push(key)
-    }
-  }
-
-  if (Object.values(node.annotations).some((p) => p.state !== "iso"))
-    out.push("annotations")
-
-  const added = node.constraints.filter((c) => c.declaredBy !== null).length
-  if (added > 0) out.push(`+${added} ${added === 1 ? "rule" : "rules"}`)
-
-  return out
 }
 
 /**
@@ -398,7 +333,6 @@ export function flattenTree(
       kind: "element",
       node,
       ...effectiveOccurs(node),
-      deltas: elementDeltas(node),
       layerDepths: elementLayerDepths(node),
       path,
       level,

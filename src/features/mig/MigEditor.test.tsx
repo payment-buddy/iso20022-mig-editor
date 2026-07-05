@@ -1107,7 +1107,7 @@ describe("MigEditor", () => {
     ).toBeUndefined()
   })
 
-  it("chips an own-overridden node (★) with delta text in the row", async () => {
+  it("chips an own-overridden node (★) in the row", async () => {
     const guide: MessageImplementationGuide = {
       ...MIG,
       elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 20 } },
@@ -1117,10 +1117,10 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: /Document/ })
 
     const item = screen.getByRole("treeitem", { name: /GrpHdr/ })
-    // The row carries the leaf MIG's ★ chip (named in its tooltip) and a
-    // compact facet delta instead of a colour tint.
+    // The row carries the leaf MIG's ★ chip (named in its tooltip) instead of
+    // a colour tint. What changed is the detail panel's job, not the row's.
     expect(within(item).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
-    expect(item).toHaveTextContent("maxLen 35→20")
+    expect(item).not.toHaveTextContent("maxLen")
   })
 
   it("filters to changes (and their ancestors) via the 'Only changes' toggle", async () => {

@@ -15,7 +15,7 @@ import { TreeView } from "./TreeView"
 // The tree's direct unit net (ported from the Stage 2 ElementTree baseline):
 // a hand-built two-layer projection — Parent → Leaf — over a small message.
 // Stage 3 replaced the own/inherited colour tints with per-layer chips
-// (ordinal glyph + named tooltip) and row delta text.
+// (ordinal glyph + named tooltip).
 
 const MESSAGE = messageOf(
   el("Doc", {}, [
@@ -83,13 +83,14 @@ describe("TreeView on a two-layer projection", () => {
     expect(within(row(/^Doc/)).queryByTitle("Leaf 1")).not.toBeInTheDocument()
   })
 
-  it("shows effective cardinality and delta text from the projection", () => {
+  it("shows effective cardinality from the projection", () => {
     renderTree()
     expect(row("D")).toHaveTextContent("[0..1]") // leaf lowered minOccurs
-    expect(row("D")).toHaveTextContent("[1..1]→[0..1]") // …with its delta
     expect(row("B")).toHaveTextContent("[1..0]") // parent excluded it
-    expect(row("A")).toHaveTextContent("maxLen 35→20")
-    expect(row("A")).toHaveTextContent("+1 rule")
+    // Only the effective value — the row says *that* it changed (the chip),
+    // not what it was.
+    expect(row("D")).not.toHaveTextContent("→")
+    expect(row("A")).not.toHaveTextContent("maxLen")
   })
 
   it("styles exclusion, propagating to descendants via the ancestor", async () => {

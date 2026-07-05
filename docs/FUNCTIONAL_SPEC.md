@@ -190,11 +190,12 @@ Design values, in priority order:
   reachable) listing every effective change of the MIG as a flat, ordered
   list: element, field, ISO → effective value, contributing layer. Groupable
   **by element** or **by layer**; each entry jumps to the tree node.
-- **must** **(new)** Tree rows carry a compact **delta display** rather than
-  color-tint alone: effective cardinality is always shown, changed facets as
-  `70→140`-style summaries in the row's secondary text, and per-layer chips
-  for who contributed. Exclusion renders as struck-through + badge (kept
-  from v1).
+- **must** **(new)** Tree rows say **that** an element changed and by whom,
+  rather than color-tint alone: effective cardinality is always shown, plus
+  per-layer chips for who contributed. Exclusion renders as struck-through +
+  badge (kept from v1). *What* changed is the detail panel's and the changes
+  panel's job — the row's `70→140`-style delta text shipped and was removed
+  again as noise.
 - **must** The diagnostics banner (consistency findings, §3.6) and the
   changes panel deep-link into the tree.
 - **must** Diff any MIG against the ISO baseline (this is what the Markdown

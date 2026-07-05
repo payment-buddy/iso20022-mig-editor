@@ -73,9 +73,10 @@ function toSelected(row: TreeRow): SelectedNode {
  * Keyboard-first element tree over the provenance projection: roving-tabindex
  * ARIA `tree` with the toolbar (filter, toggles, layer scope) and a detail
  * pane wired to selection-follows-focus via `renderDetail`. Rows carry the
- * effective cardinality, compact delta text, and per-layer contribution chips
- * (spec §3.5). Shared by the read-only Message Explorer (a zero-layer
- * projection) and the MIG Editor.
+ * effective cardinality and the per-layer contribution chips (spec §3.5) —
+ * *that* a row changed and by whom; *what* changed lives in the detail panel
+ * and the Changes overview. Shared by the read-only Message Explorer (a
+ * zero-layer projection) and the MIG Editor.
  *
  * Internal state (expansion, focus, filter) initializes from the projection's
  * root, so callers must remount (via `key`) when the message changes.
@@ -520,14 +521,6 @@ function TreeRowItem({
         {row.kind === "constraint" && row.disabled && <Badge>disabled</Badge>}
         {row.kind === "constraint" && row.reEnabled && (
           <Badge tone="own">enabled</Badge>
-        )}
-        {row.kind === "element" && row.deltas.length > 0 && !muted && (
-          <span
-            className="min-w-0 truncate text-xs text-muted-foreground/80"
-            title={row.deltas.join(" · ")}
-          >
-            {row.deltas.join(" · ")}
-          </span>
         )}
         {row.layerDepths.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1.5">
