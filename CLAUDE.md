@@ -85,14 +85,16 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   and a value means *set*. This distinction must survive every merge,
   serialization, and round-trip. Consequence: merges use **key-presence**
   (`{ ...base, ...layer }`), **never `??`** — `??` would treat an intentional
-  `null` as absent. See the long comment atop `core/mig/effectiveMig.ts`.
+  `null` as absent. See the long comment atop `core/mig/overrideFold.ts`, the
+  one home of those semantics.
 
 - **MIGs inherit via a `parentMIG` chain.** The *effective* overlay is the chain
   merged ancestor→leaf (leaf wins per field; composites like annotations and
-  `additionalConstraints` accumulate). `effectiveMig()` flattens it; this is a
-  computed view for diffing/reporting and is **not** stored. The motivating case
-  is a chain of community rulebooks that each tighten the previous one (e.g. EPC
-  rulebook → CSM rules → bank community rules).
+  `additionalConstraints` accumulate). `projectMig()` computes it with
+  provenance (`mergeOverrides()` flattens it without); this is a computed view
+  for diffing/reporting and is **not** stored. The motivating case is a chain of
+  community rulebooks that each tighten the previous one (e.g. EPC rulebook →
+  CSM rules → bank community rules).
 
 - **`elementOverrides` is keyed by `xmlPath`** (slash-joined element path into the
   message tree), not by element id.
@@ -134,7 +136,7 @@ whole app on a state machine — load repo → `upload` / `ready` / `updating` /
 - **Components**: PascalCase (`CreateMigDialog`, `ElementDetailEdit`).
 - **Types/interfaces**: PascalCase, descriptive (`MessageImplementationGuide`,
   `ElementOverride`).
-- **Functions/variables**: camelCase (`parseRepository`, `effectiveMig`).
+- **Functions/variables**: camelCase (`parseRepository`, `projectMig`).
 - **Event handlers**: `handle` prefix (`handleParsed`, `handleMigDownload`).
 - **Booleans**: `is`/`has`/`can` prefixes where natural (`isChoice`, `isTextType`).
 

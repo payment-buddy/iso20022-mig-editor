@@ -117,7 +117,7 @@ fold over `MigNode`, replacing v1's ~9 parallel representations.
 - Golden YAML corpus: check in fixture MIGs (real-shaped, covering nulls,
   annotations, constraint overlays, deep chains) + a test asserting
   byte-identical serialization; runs in `npm test` from now on.
-- Perf smoke test for `effectiveMig` + tree flatten on a large fixture
+- Perf smoke test for the chain merge + tree flatten on a large fixture
   message, as a baseline to compare Stage 2/3 against.
 - **Exit:** corpus test green against current code.
 
@@ -238,11 +238,48 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** spec §3.3/§3.5 must-items demoable; component tests for chips,
   blame stack, layer filter, keymap; old `ElementTree.tsx` deleted.
 
-### Stage 4 — One diff engine *(M)*
+### Stage 4 — One diff engine *(M)* ✅ **done 2026-08-06**
 
-- `core/mig/diff.ts`: `diffProjections(a, b)` + a declared-overrides mode,
-  producing one structured `FieldChange` (data, not pre-rendered strings;
-  rendering via `FIELDS[k].render`).
+> Landed as specified, with interpretation notes. The projection mode is
+> `diffProjection(projection)` — a projection against the ISO baseline it
+> already carries — because that is what both Stage-4 consumers need; the
+> two-projection `diffProjections(a, b)` waits for Stage 6's re-base
+> assistant, which is the first caller with two projections to compare. The
+> declared mode is `diffOverrides(a, b, {order, nameFor})` over
+> `ElementOverrides` maps rather than whole MIGs, so `sameMessage` moved into
+> `MigCompare`, its only consumer. `FieldChange` carries **two**
+> classifications: presence-level `kind` (added/removed/changed), which the
+> side-by-side screens tint by, and registry-driven `direction`
+> (tightened/loosened), which only the ISO report needs — one field couldn't
+> serve both without breaking one of them. `DiffSide` distinguishes the two
+> readings of `null`: `cleared` (a document stores an explicit null) versus
+> `unset` (nothing constrains the field). Constraints are whole-entry
+> everywhere: the ISO report gets a structured `ConstraintReport[]` per path,
+> the declared diff gets `constraint`/`constraintOverride` refs that
+> `applyFieldCopy` can copy across. `FieldSpec.constraining` was added to the
+> Stage 1 registry — the engine needs to know which removals loosen and which
+> list fields compare as sets. Deliberately left alone: `collectChanges` in
+> `features/tree/`, which is a display enumeration already folding over
+> `MigNode` (the target shape), not a fourth engine. `effectiveMig()` retired
+> here as Stage 2 promised; `resolveParentChain` and `mergeOverrides` stay.
+>
+> Behaviour changes beyond the two enumerated below, all falling out of
+> classifying against the registry instead of by hand: a constraint annotation
+> stored as `null` no longer compares equal to an absent one (v1 collapsed
+> them, against the tri-state rule); an added constraint's own `enabled: false`
+> counts as part of its entry; a cleared enumeration reads "any" rather than
+> "none"; an element whose overrides turn out to change nothing no longer emits
+> an empty report section; a cleared `definition` reads as removed rather than
+> as a change to the empty string; `examples` and orphan rows read
+> added/removed rather than "changed"; orphan paths sort deterministically. A
+> changed `pattern` deliberately keeps v1's presence classification — two
+> regexes can't be ordered, so only its removal is detectable as a loosening.
+
+- `core/mig/diff.ts`: a projection mode (`diffProjection`, against the ISO
+  baseline — see the note; the two-projection `diffProjections(a, b)` is
+  Stage 6's) + a declared-overrides mode (`diffOverrides`), producing one
+  structured `FieldChange` (data, not pre-rendered strings; rendering via
+  `FIELDS[k].render`).
 - Re-plumb: `migDiff.ts` (Markdown/ISO diff), `compareMigs.ts`
   (compare/merge screens — `FieldRef`/`applyFieldCopy` keep working),
   `revisions.summarizeChange`, `MigHistory` — then delete the three old
