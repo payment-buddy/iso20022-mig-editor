@@ -185,7 +185,27 @@ Also in this stage (small, enabled by the registry):
   null-removal, disable/re-enable, annotation overlays); perf test shows
   editor renders no longer re-merge; golden corpus unchanged.
 
-### Stage 3 — Provenance & overview UX *(L)*
+### Stage 3 — Provenance & overview UX *(L)* ✅ **done 2026-08-05**
+
+> Landed as specified, with interpretation notes: rows were fast enough
+> without virtualization (the Stage 0 perf budget holds), so `TreeView` is
+> plain rows. `FieldSpec.render` (§1.1's one display-string impl) was pulled
+> forward into the registry here — the delta text, blame popover, and Changes
+> panel read it for registry-field *values*; deliberately outside it: list
+> deltas render as counts, long-text deltas as markers, and non-registry
+> values (constraint definitions, annotations) keep local render callbacks.
+> Stage 4's diff rendering reuses the registry impl. `ProvenanceDot`/
+> `ProvenanceMarker` became `ProvenanceChip` (layer chip + Radix blame
+> popover) and `LayerChip`; the chip tooltips keep the v1 "Overridden —
+> inherited: …" / "Inherited from …" phrasing. The chain bar leads with a
+> ⓪ ISO anchor segment so the chip ordinals have a visible legend. Jump keys
+> chosen: `n`/`p` changed node, `d` next diagnostic, `c` changes panel. The
+> `?` overlay lists the live keymap registry; the tree's own navigation keys
+> stay component-local (`treeKeymap.ts`, roving tabindex) and are documented
+> statically in the overlay. `treeFilterMatch` moved into `features/tree/`.
+> Enumerated test change: the tint-class assertions in `MigEditor.test.tsx`
+> were rewritten against chips/deltas — the tint's replacement is exactly
+> this stage's intent.
 
 The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 (960 lines) is **replaced**, not massaged:
