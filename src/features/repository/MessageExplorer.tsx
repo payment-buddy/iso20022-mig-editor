@@ -14,13 +14,9 @@ import type {
 import { projectMig } from "@/core/mig/projectMig"
 import { hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
+import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { downloadMessageYaml } from "./downloadMessage"
-import {
-  DetailPanel,
-  ElementTree,
-  Field,
-  type ElementTreeHandle,
-} from "./ElementTree"
 
 /** Read-only message explorer (bare minimum) with a detail panel. */
 export function MessageExplorer({
@@ -77,7 +73,7 @@ function MessageView({
   // with no overlay in force.
   const projection = useMemo(() => projectMig(current, []), [current])
   const [createOpen, setCreateOpen] = useState(false)
-  const treeRef = useRef<ElementTreeHandle>(null)
+  const treeRef = useRef<TreeViewHandle>(null)
 
   // Select the deep-linked element once the tree is mounted, and whenever the
   // target path changes (e.g. clicking another result for the same message).
@@ -152,7 +148,7 @@ function MessageView({
         </div>
       )}
 
-      <ElementTree
+      <TreeView
         ref={treeRef}
         projection={projection}
         ariaLabel={`${current.name} structure`}
