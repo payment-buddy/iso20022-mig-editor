@@ -180,8 +180,9 @@ Design values, in priority order:
   baseline, min/max inversions, invalid regex pattern, allowed values
   outside the inherited/ISO set (waived for external code sets), values
   violating effective length/pattern/digit facets. Nothing ever blocks.
-- **should** **(new)** Bulk edits: exclude/restore a whole subtree in one
-  action; copy an element's overrides to another element of the same type.
+- **should** **(new)** Bulk edits: copy an element's overrides to another
+  element of the same type. (Bulk subtree exclude/restore shipped and was
+  removed again — excluding a branch is one `maxOccurs: 0` edit on its root.)
 
 ### 3.5 Changes overview ⚠ core of v2
 

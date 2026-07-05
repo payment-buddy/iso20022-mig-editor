@@ -348,9 +348,9 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 ### Stage 6 — Remaining spec features & polish *(M)* ✅ **done 2026-08-06**
 
 > Landed as specified except item 5, which was declined on its own terms (see
-> below). Item 1, the **re-base assistant**, was built as specified and then
-> **removed again on 2026-08-06** — see the note at the end of this stage.
-> Interpretation notes:
+> below). Item 1, the **re-base assistant**, and the bulk-subtree half of item 4
+> were built as specified and then **removed again on 2026-08-06** — see the
+> notes at the end of this stage. Interpretation notes:
 >
 > **Override-state search** landed on two surfaces with different scopes, because
 > they answer different questions. The tree filter has the resolved chain in
@@ -368,12 +368,13 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > `flattenEffectiveOverrides` was retired here — `flattenOverridesBelow` above the
 > leaf is the same thing, and the dialog was its last consumer.
 >
-> **Bulk subtree** edits are asymmetric by design: excluding is one
+> **Bulk subtree** edits were asymmetric by design: excluding was one
 > `maxOccurs: 0` (ISO's convention already removes the descendants, so writing 0
 > on each would bloat the document without saying anything new), while restoring
-> is the sweep that clears an over-eager exclusion pass. Only this MIG's own
-> overrides are touched. The **breadcrumb** lives in `TreeView`, so the read-only
-> explorer gets it too.
+> was the sweep that cleared an over-eager exclusion pass. Only this MIG's own
+> overrides were touched. They were **removed again on 2026-08-06** — see the
+> note at the end of this stage. The **breadcrumb** lives in `TreeView`, so the
+> read-only explorer gets it too.
 >
 > Audit fixes beyond the sweep itself: search deep links to constraint nodes were
 > still spelled with `/` (a Stage-5 leftover — `hitTargetPath` now uses
@@ -404,6 +405,15 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > `isBaselineNoOp` went back to module-private with `normalizeMig` its only
 > caller. Orphaned override paths are still detected — see the diagnostics
 > banner — they just aren't a migration flow.
+>
+> **Bulk subtree exclude/restore, removed (2026-08-06).** `core/mig/subtree.ts`
+> and the detail panel's two buttons are gone. Excluding a branch was never more
+> than `maxOccurs: 0` on its root — the field edit the detail panel already
+> offers — so the action bought a label, not a capability; and the restore sweep
+> existed mainly to undo exclusions the action itself made easy to scatter.
+> Nothing else consumed the module, and the semantics it relied on are ISO's,
+> not ours: `maxOccurs: 0` still removes an element and everything beneath it,
+> and the projection still reads that as `ProjectedExclusion.viaAncestor`.
 
 In value order, each independent:
 
@@ -414,7 +424,8 @@ In value order, each independent:
    overridden", scoped by layer — a query over the projection, surfaced in
    the ⌘K palette and tree filter.
 3. Per-layer instance validation (spec §3.6 should).
-4. Breadcrumb for the selected node; bulk subtree exclude/restore.
+4. Breadcrumb for the selected node; bulk subtree exclude/restore — the
+   latter **removed again**, see the stage note above.
 5. Repository storage split (per-message records instead of one blob) —
    **optional**, only if repo size/perf warrants; the projection API
    already hides where messages come from. — **declined.** Nothing warrants

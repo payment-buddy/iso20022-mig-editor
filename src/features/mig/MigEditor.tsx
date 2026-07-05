@@ -36,11 +36,6 @@ import {
   setOverrideField,
   updateConstraint,
 } from "@/core/mig/overrides"
-import {
-  excludeSubtree,
-  ownExclusions,
-  restoreSubtree,
-} from "@/core/mig/subtree"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import { STORE_MIG } from "@/core/storage/db"
 import { subscribeStorage } from "@/core/storage/sync"
@@ -571,12 +566,6 @@ export function MigEditor({
                 onClear={(field) =>
                   persist(clearOverrideField(mig, sel.path, field))
                 }
-                subtree={{
-                  exclusions: ownExclusions(mig.elementOverrides, sel.path)
-                    .length,
-                  onExclude: () => persist(excludeSubtree(mig, sel.path)),
-                  onRestore: () => persist(restoreSubtree(mig, sel.path)),
-                }}
                 onAddConstraint={() => {
                   // Unique within the element across standard + already-added.
                   const existing = [

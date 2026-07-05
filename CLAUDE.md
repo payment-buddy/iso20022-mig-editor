@@ -68,8 +68,7 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`core/mig/`** — all MIG logic; the heart of the app. `projectMig.ts` is the
   one read model (see below) and `overrideFold.ts` the merge semantics it shares
   with `effectiveMig.ts`; `diff.ts` is the one diff engine (two entry points:
-  a projection vs. its ISO baseline, and two documents' declared overrides);
-  `subtree.ts` holds the bulk branch edits.
+  a projection vs. its ISO baseline, and two documents' declared overrides).
   **Only YAML round-trips** (export via `serializeMig.ts`, import-validation via
   `validateMigImport.ts`); `migMarkdown.ts` and `migXlsx.ts` are **export-only**
   reports.

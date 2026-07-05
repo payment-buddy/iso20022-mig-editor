@@ -2,7 +2,6 @@ import { type ReactNode } from "react"
 import {
   ArrowCounterClockwiseIcon,
   PlusIcon,
-  ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
 import type { ElementOverride } from "@/core/types/types"
@@ -45,7 +44,6 @@ export function MigElementDetail({
   onSet,
   onClear,
   onAddConstraint,
-  subtree,
 }: {
   /** The projected element — ISO base plus every layer's touches. */
   node: MigNode
@@ -64,13 +62,6 @@ export function MigElementDetail({
   onClear: (field: keyof ElementOverride) => void
   /** Add a MIG-specific constraint to this element and select it in the tree. */
   onAddConstraint: () => void
-  /** Bulk branch edits (spec §3.4) — see `core/mig/subtree.ts`. */
-  subtree: {
-    /** How many own `maxOccurs: 0` overrides sit at or under this element. */
-    exclusions: number
-    onExclude: () => void
-    onRestore: () => void
-  }
 }) {
   const { element, path } = node
   // Key-presence, not truthiness: a stored `null` still counts as set — a
@@ -541,7 +532,7 @@ export function MigElementDetail({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3">
+      <div className="flex items-center border-t border-border pt-3">
         <button
           type="button"
           onClick={onAddConstraint}
@@ -550,33 +541,6 @@ export function MigElementDetail({
           <PlusIcon className="size-3.5" aria-hidden />
           Add constraint
         </button>
-        {/* Excluding a branch is one `maxOccurs: 0` — descendants follow by the
-            ISO convention. Offered only where there is a branch to exclude and
-            it isn't gone already. */}
-        {element.elements.length > 0 &&
-          !node.excluded.effective &&
-          maxOccurs.effective !== 0 && (
-            <button
-              type="button"
-              onClick={subtree.onExclude}
-              title="Exclude this element and everything beneath it"
-              className="flex items-center gap-1 rounded-sm text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              <ProhibitIcon className="size-3.5" aria-hidden />
-              Exclude subtree
-            </button>
-          )}
-        {subtree.exclusions > 0 && (
-          <button
-            type="button"
-            onClick={subtree.onRestore}
-            title="Clear this MIG's own exclusions here and beneath"
-            className="flex items-center gap-1 rounded-sm text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            <ArrowCounterClockwiseIcon className="size-3.5" aria-hidden />
-            Restore subtree ({subtree.exclusions})
-          </button>
-        )}
       </div>
     </DetailPanel>
   )

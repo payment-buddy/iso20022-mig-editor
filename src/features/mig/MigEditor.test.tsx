@@ -1156,41 +1156,6 @@ describe("MigEditor", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("excludes and restores a whole subtree in one action (spec §3.4)", async () => {
-    const user = userEvent.setup()
-    const guide: MessageImplementationGuide = {
-      ...MIG,
-      // An over-eager exclusion pass: the branch and a node inside it.
-      elementOverrides: {
-        "/DocumentTag/CdtTrfTxInfTag": { maxOccurs: 0 },
-        "/DocumentTag/CdtTrfTxInfTag/AmtTag": { maxOccurs: 0 },
-      },
-    }
-    await saveMig(guide)
-    render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
-    await screen.findByRole("treeitem", { name: "Document" })
-
-    await user.click(screen.getByRole("treeitem", { name: /CdtTrfTxInf/ }))
-    // Both exclusions are in the branch, so one action clears them.
-    await user.click(
-      screen.getByRole("button", { name: /restore subtree \(2\)/i })
-    )
-    await waitFor(async () => {
-      expect((await loadMigByKey(getMigKey(guide)))?.elementOverrides).toEqual(
-        {}
-      )
-    })
-
-    // And the reverse: one `maxOccurs: 0` at the branch root, descendants
-    // following by the ISO convention.
-    await user.click(screen.getByRole("button", { name: /exclude subtree/i }))
-    await waitFor(async () => {
-      expect((await loadMigByKey(getMigKey(guide)))?.elementOverrides).toEqual({
-        "/DocumentTag/CdtTrfTxInfTag": { maxOccurs: 0 },
-      })
-    })
-  })
-
   it("validates an instance against a chosen chain layer (spec §3.6)", async () => {
     const user = userEvent.setup()
     // The parent caps GrpHdr at 5; the leaf tightens it to 2.
