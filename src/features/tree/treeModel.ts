@@ -7,6 +7,7 @@
 import type { Constraint } from "@/core/types/types"
 import type { MigNode, MigProjection, Projected } from "@/core/mig/projectMig"
 import { FIELDS, type FieldKey } from "@/core/model/fields"
+import { constraintPath } from "@/core/model/path"
 import { treeFilterMatch } from "./treeFilterMatch"
 
 /** Number of rows ↕ a PageUp/PageDown jumps. */
@@ -316,7 +317,7 @@ export function buildFilter(
           annotationMatch(con.annotations, q)) &&
         conChanged
       if (conMatch) {
-        keep.add(`${node.path}/${con.constraint.name}`)
+        keep.add(constraintPath(node.path, con.constraint.name))
         descMatch = true
       }
     }
@@ -358,7 +359,7 @@ export function flattenTree(
     })
     const cons = constraintsAt(node, leafDepth)
     const childCons = cons.filter((c) => {
-      if (filter && !filter.keep.has(`${path}/${c.constraint.name}`))
+      if (filter && !filter.keep.has(constraintPath(path, c.constraint.name)))
         return false
       // "Hide excluded" also drops disabled rules (a re-enabled rule reports
       // `disabled: false`, so it stays).
@@ -400,7 +401,7 @@ export function flattenTree(
         disabled,
         reEnabled,
         layerDepths,
-        path: `${path}/${constraint.name}`,
+        path: constraintPath(path, constraint.name),
         level: level + 1,
         parentPath: path,
         hasChildren: false,
@@ -478,7 +479,7 @@ export function collectChanges(projection: MigProjection): ChangeEntry[] {
     }
 
     for (const pc of node.constraints) {
-      const conPath = `${node.path}/${pc.name}`
+      const conPath = constraintPath(node.path, pc.name)
       if (pc.declaredBy !== null) {
         out.push({
           ...base,

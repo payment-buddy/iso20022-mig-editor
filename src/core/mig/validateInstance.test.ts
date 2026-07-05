@@ -342,7 +342,7 @@ describe("validateMessageInstance", () => {
       const d = run(valid(), constraint("Amt > 600"))
       expect(d).toContainEqual({
         kind: "constraint",
-        path: "/Doc/AmtRule",
+        path: "/Doc#AmtRule",
         elementName: "AmtRule",
         message: "Amount must exceed 600",
       })
@@ -378,7 +378,7 @@ describe("validateMessageInstance", () => {
       })
       expect(d).toContainEqual({
         kind: "constraint",
-        path: "/Doc/StdRule",
+        path: "/Doc#StdRule",
         elementName: "StdRule",
         message: "Std doc rule",
       })

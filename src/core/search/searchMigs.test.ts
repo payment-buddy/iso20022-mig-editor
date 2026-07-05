@@ -113,7 +113,7 @@ describe("searchMigs", () => {
     expect(h.field).toBe("annotation")
     expect(h.detail).toBe("Rationale")
     // Navigates to the constraint node, where the annotation is edited.
-    expect(h.xmlPath).toBe("/Document/Dbtr/DbtrRule")
+    expect(h.xmlPath).toBe("/Document/Dbtr#DbtrRule")
   })
 
   it("does not match the underlying standard message fields", () => {

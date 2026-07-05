@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
+import { parseNodeRef } from "@/core/model/path"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
@@ -130,7 +131,7 @@ export function MigConstraintDetail({
         />
       </div>
       <Field label="XML path">
-        <code className="text-xs">{path.slice(0, path.lastIndexOf("/"))}</code>
+        <code className="text-xs">{parseNodeRef(path).path}</code>
       </Field>
       <div>
         <div className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">

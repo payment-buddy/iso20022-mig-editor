@@ -11,6 +11,7 @@ import {
 import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import type { MigProjection } from "@/core/mig/projectMig"
+import { parseNodeRef } from "@/core/model/path"
 import { cn } from "@/lib/utils"
 import { useKeymap } from "@/app/keymap"
 import {
@@ -184,16 +185,19 @@ export function TreeView({
     nodeRefs.current.get(path)?.focus()
   }
 
-  // Open every ancestor of `path` so the target is reachable (its parent may be
-  // collapsed). Paths are absolute, so parts[0] is "" and parts[1] is the root —
-  // the first real ancestor prefix is parts[0..2] (e.g. "/Document").
-  const expandAncestors = (path: string) => {
-    const parts = path.split("/")
-    if (parts.length <= 2) return
+  // Open every ancestor of `ref` so the target is reachable (its parent may be
+  // collapsed). A constraint ref names its owning element, which must itself be
+  // open for the rule row to exist. Element paths are absolute, so parts[0] is
+  // "" and parts[1] is the root — the first real ancestor prefix is parts[0..2]
+  // (e.g. "/Document").
+  const expandAncestors = (ref: string) => {
+    const node = parseNodeRef(ref)
+    const parts = node.path.split("/")
     setExpanded((prev) => {
       const next = new Set(prev)
       for (let i = 2; i < parts.length; i++)
         next.add(parts.slice(0, i).join("/"))
+      if (node.kind === "constraint") next.add(node.path)
       return next
     })
   }

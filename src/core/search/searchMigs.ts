@@ -9,6 +9,7 @@
 
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { getMigKey } from "@/core/mig/migKey"
+import { constraintPath, parseNodeRef } from "@/core/model/path"
 import type {
   ERepository,
   MessageDefinition,
@@ -65,8 +66,15 @@ export function searchMigs(
   for (const mig of migs) {
     const migKey = getMigKey(mig)
     const root = messageFor(mig.messageIdentifier)?.rootElement
-    const elementName = (xmlPath: string) =>
-      (root && elementAtPath(root, xmlPath)?.name) || lastSegment(xmlPath)
+    // A hit's display name: the element's, or — for a hit on a constraint node —
+    // the rule's own name (its element is named by the `detail` line instead).
+    const elementName = (ref: string) => {
+      const node = parseNodeRef(ref)
+      if (node.kind === "constraint") return node.name
+      return (
+        (root && elementAtPath(root, node.path)?.name) || lastSegment(node.path)
+      )
+    }
 
     const base = {
       migKey,
@@ -114,11 +122,11 @@ export function searchMigs(
         at("constraint", constraintText({ name: cname, ...ac }), cname)
         // Annotation values on the constraint itself — navigate to the
         // constraint node (where they're edited), not just its element.
-        const constraintPath = `${xmlPath}/${cname}`
+        const conPath = constraintPath(xmlPath, cname)
         for (const [name, value] of Object.entries(ac.annotations ?? {}))
           if (value)
             add("annotation", `${name}: ${value}`, {
-              xmlPath: constraintPath,
+              xmlPath: conPath,
               detail: name,
             })
       }

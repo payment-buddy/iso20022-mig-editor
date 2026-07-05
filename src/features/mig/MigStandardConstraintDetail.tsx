@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react"
 import type { MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
+import { parseNodeRef } from "@/core/model/path"
 import {
   projectedBelow,
   touchedAt,
@@ -153,7 +154,7 @@ export function MigStandardConstraintDetail({
         <DotsMenu label="Constraint actions" items={actions} />
       </div>
       <Field label="XML path">
-        <code className="text-xs">{path.slice(0, path.lastIndexOf("/"))}</code>
+        <code className="text-xs">{parseNodeRef(path).path}</code>
       </Field>
 
       <OverrideField

@@ -20,7 +20,7 @@
 //     2-space indent, trailing newline.
 
 import { stringify } from "yaml"
-import { rootPath } from "@/core/erepository/elementPath"
+import { createPathIndex, type ElementPath } from "@/core/model/path"
 import {
   ADDITIONAL_CONSTRAINT_PROPERTY_ORDER,
   CONSTRAINT_OVERRIDE_PROPERTY_ORDER,
@@ -50,17 +50,19 @@ const UNKNOWN = Number.MAX_SAFE_INTEGER
 
 /**
  * Build a `xmlPath → document-ordinal` index by walking the message tree in
- * order. Paths match the `elementOverrides` keys (absolute: `/${root.xmlTag}`,
- * then `${path}/${child.xmlTag}`). Pass to `serializeMig` for schema-ordered output.
+ * order. Paths come from the message's `PathIndex`, so they are the same
+ * canonical strings the `elementOverrides` keys use. Pass to `serializeMig`
+ * for schema-ordered output.
  */
 export function buildPathOrder(root: MessageElement): Map<string, number> {
   const order = new Map<string, number>()
+  const paths = createPathIndex(root)
   let i = 0
-  const walk = (el: MessageElement, path: string) => {
-    order.set(path, i++)
-    for (const child of el.elements) walk(child, `${path}/${child.xmlTag}`)
+  const walk = (el: MessageElement, ref: ElementPath) => {
+    order.set(ref.canonical, i++)
+    for (const child of el.elements) walk(child, paths.child(ref, child))
   }
-  walk(root, rootPath(root))
+  walk(root, paths.root)
   return order
 }
 
@@ -232,7 +234,9 @@ export function serializeMig(
  */
 export function serializeMigStream(
   migs: readonly MessageImplementationGuide[],
-  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
+  pathOrderFor?: (
+    mig: MessageImplementationGuide
+  ) => Map<string, number> | undefined
 ): string {
   return [...migs]
     .sort((a, b) => byString(getMigKey(a), getMigKey(b)))

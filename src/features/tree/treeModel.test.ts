@@ -107,7 +107,7 @@ describe("buildFilter layer scoping", () => {
     expect([...f.keep].sort()).toEqual([
       "/Doc",
       "/Doc/A",
-      "/Doc/A/PRule",
+      "/Doc/A#PRule",
       "/Doc/B",
       "/Doc/D",
     ])
@@ -119,11 +119,11 @@ describe("buildFilter layer scoping", () => {
     expect(leafOnly.keep.has("/Doc/D")).toBe(true)
     expect(leafOnly.keep.has("/Doc/A")).toBe(true) // leaf maxLength
     expect(leafOnly.keep.has("/Doc/B")).toBe(false)
-    expect(leafOnly.keep.has("/Doc/A/PRule")).toBe(false)
+    expect(leafOnly.keep.has("/Doc/A#PRule")).toBe(false)
 
     const parentOnly = buildFilter(p.root, "", 1, leafDepth)
     expect(parentOnly.keep.has("/Doc/B")).toBe(true)
-    expect(parentOnly.keep.has("/Doc/A/PRule")).toBe(true)
+    expect(parentOnly.keep.has("/Doc/A#PRule")).toBe(true)
     expect(parentOnly.keep.has("/Doc/D")).toBe(false)
   })
 
@@ -151,7 +151,7 @@ describe("collectChanges / changedPaths", () => {
     })
     expect(entries).toContainEqual({
       path: "/Doc/A",
-      selectPath: "/Doc/A/PRule",
+      selectPath: "/Doc/A#PRule",
       elementName: "A",
       field: "rule PRule",
       iso: "none",
@@ -172,7 +172,7 @@ describe("collectChanges / changedPaths", () => {
   it("changedPaths yields unique select paths in document order", () => {
     expect(changedPaths(projection())).toEqual([
       "/Doc/A",
-      "/Doc/A/PRule",
+      "/Doc/A#PRule",
       "/Doc/B",
       "/Doc/D",
     ])

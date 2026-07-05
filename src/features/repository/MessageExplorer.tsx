@@ -12,6 +12,7 @@ import type {
   MessageElement,
 } from "@/core/types/types"
 import { projectMig } from "@/core/mig/projectMig"
+import { parseNodeRef } from "@/core/model/path"
 import { hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
 import { DetailPanel, Field } from "@/components/ui/detail-panel"
@@ -179,7 +180,7 @@ function ConstraintDetail({
       </div>
       <Field label="Kind">Constraint (rule)</Field>
       <Field label="XML path">
-        <code className="text-xs">{path.slice(0, path.lastIndexOf("/"))}</code>
+        <code className="text-xs">{parseNodeRef(path).path}</code>
       </Field>
       {constraint.definition && (
         <Field label="Definition">

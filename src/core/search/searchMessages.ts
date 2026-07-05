@@ -20,7 +20,8 @@
 // The index is built off the keystroke (time-sliced via `prewarmMessageIndex`)
 // and cached per repo.
 
-import { elementAtPath, rootPath } from "@/core/erepository/elementPath"
+import { elementAtPath } from "@/core/erepository/elementPath"
+import { createPathIndex, type ElementPath } from "@/core/model/path"
 import type {
   ERepository,
   MessageDefinition,
@@ -154,7 +155,8 @@ function familiesOf(repo: ERepository): Family[] {
 /** Append one record per element of `family`'s latest version. */
 function indexFamily(family: Family, out: ElementRecord[]): void {
   const latest = family.versions[family.versions.length - 1]
-  const walk = (el: MessageElement, path: string) => {
+  const paths = createPathIndex(latest.rootElement)
+  const walk = (el: MessageElement, ref: ElementPath) => {
     // Sentinel spaces wrap the haystack so an edge-boundary query (e.g. `amount `)
     // matches a field value at the very start/end of the haystack, not just at an
     // interior field join — matching `matchesQuery`'s semantics without a
@@ -170,13 +172,13 @@ function indexFamily(family: Family, out: ElementRecord[]): void {
       shortCode: family.shortCode,
       area: family.area,
       messageName: latest.name,
-      xmlPath: path,
+      xmlPath: ref.canonical,
       el,
       hay,
     })
-    for (const child of el.elements) walk(child, `${path}/${child.xmlTag}`)
+    for (const child of el.elements) walk(child, paths.child(ref, child))
   }
-  walk(latest.rootElement, rootPath(latest.rootElement))
+  walk(latest.rootElement, paths.root)
 }
 
 function buildIndexSync(repo: ERepository): MessageIndex {

@@ -9,7 +9,12 @@ import { createValueValidator } from "./fieldValidation"
 import { resolveConstraints } from "./constraints"
 import { evaluateExpression, parseExpression } from "./expression"
 import { isExternalCodeSet } from "@/core/erepository/codeSet"
-import { rootPath } from "@/core/erepository/elementPath"
+import {
+  constraintPath,
+  createPathIndex,
+  type ElementPath,
+  type PathIndex,
+} from "@/core/model/path"
 import type {
   ElementOverride,
   ElementOverrides,
@@ -108,10 +113,12 @@ function leafErrors(
 function walk(
   el: MessageElement,
   node: InstanceNode,
-  path: string,
+  ref: ElementPath,
+  paths: PathIndex,
   overrides: ElementOverrides,
   out: InstanceDiagnostic[]
 ) {
+  const path = ref.canonical
   // Leaf value (simple types carry a value; complex containers don't).
   if (el.baseType !== null) {
     for (const message of leafErrors(el, overrides[path], node.text.trim())) {
@@ -137,7 +144,7 @@ function walk(
       out.push({
         kind: "constraint",
         // Point at the constraint node so navigation opens its detail panel.
-        path: `${path}/${constraint.name}`,
+        path: constraintPath(path, constraint.name),
         elementName: constraint.name,
         message: definition || "This constraint is not satisfied.",
       })
@@ -146,7 +153,8 @@ function walk(
 
   const elementTags = new Set<string>()
   for (const child of el.elements) {
-    const childPath = `${path}/${child.xmlTag}`
+    const childRef = paths.child(ref, child)
+    const childPath = childRef.canonical
     const override = overrides[childPath]
     const { minOccurs, maxOccurs } = effOccurs(override, child)
 
@@ -205,7 +213,8 @@ function walk(
         })
       }
     }
-    for (const inst of instances) walk(child, inst, childPath, overrides, out)
+    for (const inst of instances)
+      walk(child, inst, childRef, paths, overrides, out)
   }
 
   // Choice (one-of): a present choice element must contain exactly one branch.
@@ -253,14 +262,15 @@ export function validateMessageInstance(
 ): InstanceDiagnostic[] {
   const out: InstanceDiagnostic[] = []
   const rootEl = message.rootElement
+  const paths = createPathIndex(rootEl)
   if (root.localName !== rootEl.xmlTag) {
     out.push({
-      path: rootPath(rootEl),
+      path: paths.root.canonical,
       elementName: rootEl.name,
       message: `Root <${root.localName}> does not match the message root <${rootEl.xmlTag}>.`,
     })
     return out
   }
-  walk(rootEl, root, rootPath(rootEl), effectiveOverrides, out)
+  walk(rootEl, root, paths.root, paths, effectiveOverrides, out)
   return out
 }

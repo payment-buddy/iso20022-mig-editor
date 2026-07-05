@@ -12,6 +12,7 @@ import { elementAtPath } from "@/core/erepository/elementPath"
 import { resolveParentChain } from "@/core/mig/effectiveMig"
 import { flattenEffectiveOverrides, projectMig } from "@/core/mig/projectMig"
 import { getMigKey } from "@/core/mig/migKey"
+import { constraintPath } from "@/core/model/path"
 import { renameMig } from "@/core/mig/renameMig"
 import { buildPathOrder } from "@/core/mig/serializeMig"
 import { validateMigConsistency } from "@/core/mig/validateMig"
@@ -516,7 +517,7 @@ export function MigEditor({
                     addConstraint(mig, sel.path, name, { definition: "" })
                   )
                   // Reveal and select the new constraint under its element.
-                  actions.select(`${sel.path}/${name}`)
+                  actions.select(constraintPath(sel.path, name))
                 }}
               />
             )
@@ -658,7 +659,7 @@ export function MigEditor({
                 onRename={(name) => {
                   persist(updateConstraint(mig, elementPath, current, { name }))
                   // The path changed; keep the renamed constraint selected.
-                  actions.select(`${elementPath}/${name}`)
+                  actions.select(constraintPath(elementPath, name))
                 }}
                 onSetDefinition={(definition) =>
                   persist(

@@ -20,8 +20,12 @@
 // their OR (an overlay `disabled: false` cannot re-enable a rule its own
 // declaration switched off — v1 behavior, property-tested).
 
-import { FIELD_SPECS, type FieldKey, type FieldValue } from "@/core/model/fields"
-import { rootPath } from "@/core/erepository/elementPath"
+import {
+  FIELD_SPECS,
+  type FieldKey,
+  type FieldValue,
+} from "@/core/model/fields"
+import { createPathIndex, type ElementPath } from "@/core/model/path"
 import {
   foldOverrides,
   flattenFold,
@@ -84,8 +88,10 @@ export interface ProjectedExclusion {
 
 /** One element of the message with everything the chain did to it. */
 export interface MigNode {
-  /** Canonical xmlPath — identical construction to `buildPathOrder`. */
+  /** Canonical xmlPath — `ref.canonical`, kept flat for map keys and overrides. */
   path: string
+  /** The structured path (steps + kinds), interned per projection. */
+  ref: ElementPath
   /** Document-order ordinal (serialization/diff order). */
   ordinal: number
   /** The ISO element (read-only; shared across paths — the graph is a DAG). */
@@ -118,7 +124,10 @@ export interface MigProjection {
   fold: Map<string, PathFold>
 }
 
-function project<T>(iso: T | null, stack: FieldTouch<T>[] | undefined): Projected<T> {
+function project<T>(
+  iso: T | null,
+  stack: FieldTouch<T>[] | undefined
+): Projected<T> {
   if (!stack || stack.length === 0)
     return { iso, effective: iso, state: "iso", source: null, stack: [] }
   const top = stack[stack.length - 1]
@@ -297,6 +306,8 @@ export function projectMig(
   const layers = layersOf(chain)
   const fold = foldOverrides(chain, layers)
   const byPath = new Map<string, MigNode>()
+  // Paths are extended from the parent's, never rebuilt from the root.
+  const paths = createPathIndex(message.rootElement)
   // The element graph is a shared DAG (type re-entry): the same element object
   // may appear under many paths (each gets its own node), but it can never sit
   // on the *current* walk stack twice — that would be a cycle. Guard and cut.
@@ -305,9 +316,10 @@ export function projectMig(
 
   const walk = (
     element: MessageElement,
-    path: string,
+    ref: ElementPath,
     ancestorExcluded: boolean
   ): MigNode => {
+    const path = ref.canonical
     const pf = fold.get(path)
 
     const fields: Partial<Record<FieldKey, Projected<FieldValue>>> = {}
@@ -331,6 +343,7 @@ export function projectMig(
 
     const node: MigNode = {
       path,
+      ref,
       ordinal: ordinal++,
       element,
       children: [],
@@ -350,16 +363,18 @@ export function projectMig(
         continue
       }
       node.children.push(
-        walk(child, `${path}/${child.xmlTag}`, excluded.effective)
+        walk(child, paths.child(ref, child), excluded.effective)
       )
     }
     onStack.delete(element)
     return node
   }
 
-  const root = walk(message.rootElement, rootPath(message.rootElement), false)
+  const root = walk(message.rootElement, paths.root, false)
 
-  const orphanPaths = [...fold.keys()].filter((p) => !byPath.has(p)).sort(byString)
+  const orphanPaths = [...fold.keys()]
+    .filter((p) => !byPath.has(p))
+    .sort(byString)
 
   return {
     root,
@@ -421,7 +436,7 @@ export function flattenOverridesBelow(
   depth: number
 ): ElementOverrides {
   const filtered = new Map<string, PathFold>()
-  const below = <T,>(stack: FieldTouch<T>[]) =>
+  const below = <T>(stack: FieldTouch<T>[]) =>
     stack.filter((t) => t.layer.depth < depth)
   for (const [path, pf] of projection.fold) {
     const fields = new Map<FieldKey, FieldTouch<FieldValue>[]>()
