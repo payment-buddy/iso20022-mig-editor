@@ -3,7 +3,7 @@
 // summary (computed once, against the previous revision). Pure — persistence is
 // `core/storage/revisionStore.ts`, snapshotting is the editor's debounced hook.
 
-import { compareMigs } from "./compareMigs"
+import { diffOverrides } from "./diff"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 export type Revision = {
@@ -43,7 +43,8 @@ export function summarizeChange(
   }
 
   const counts = { changed: 0, added: 0, removed: 0 }
-  for (const p of compareMigs(prev, next).paths) counts[p.kind]++
+  for (const p of diffOverrides(prev.elementOverrides, next.elementOverrides))
+    counts[p.kind]++
   const overrides: string[] = []
   if (counts.changed) overrides.push(`${counts.changed} changed`)
   if (counts.added) overrides.push(`${counts.added} added`)

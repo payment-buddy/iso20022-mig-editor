@@ -1,4 +1,4 @@
-import type { FieldChange } from "@/core/mig/compareMigs"
+import { renderSide, type FieldChange } from "@/core/mig/diff"
 import { hashFor } from "@/app/routes"
 
 /**
@@ -12,23 +12,21 @@ import { hashFor } from "@/app/routes"
 export const COLS = "grid grid-cols-[minmax(0,1fr)_3.25rem_minmax(0,1fr)]"
 
 /**
- * One side's value in a diff row, tinted by the kind of change it carries. The
- * left column is side `"a"`, the right is `"b"` (Compare: MIG A / MIG B; Merge:
+ * One side of a diff row, tinted by the kind of change it carries. The left
+ * column is side `"a"`, the right is `"b"` (Compare: MIG A / MIG B; Merge:
  * current / incoming). Tint the side that carries the change: removed → red on
- * `a`, added → green on `b`, changed → blue on both. A `null` value means that
- * MIG doesn't set the field.
+ * `a`, added → green on `b`, changed → blue on both. A side that renders to
+ * `null` is one the MIG doesn't set at all.
  */
 export function Cell({
-  label,
-  value,
+  change,
   side,
-  kind,
 }: {
-  label: string
-  value: string | null
+  change: FieldChange
   side: "a" | "b"
-  kind: FieldChange["kind"]
 }) {
+  const { label, kind } = change
+  const value = renderSide(change.ref, change[side])
   const tinted =
     kind === "changed" ||
     (kind === "removed" && side === "a") ||

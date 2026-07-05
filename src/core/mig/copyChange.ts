@@ -1,9 +1,9 @@
-// Copy one diffed field (a `FieldRef` from `compareMigs`) from a source MIG into
-// a target MIG at the same path, returning a new target MIG. Powers the per-field
-// "copy across" buttons in the Compare screen (and is a building block for the
-// planned Merge feature). Tri-state preserving: if the source doesn't set the
-// field (inherits), the target's field is *cleared* back to inherit; a stored
-// `null` (cleared) and a concrete value both copy verbatim.
+// Copy one diffed field (a `ChangeRef` from the diff engine) from a source MIG
+// into a target MIG at the same path, returning a new target MIG. Powers the
+// per-field "copy across" buttons in the Compare screen and the "take" buttons
+// in Merge. Tri-state preserving: if the source doesn't set the field
+// (inherits), the target's field is *cleared* back to inherit; a stored `null`
+// (cleared) and a concrete value both copy verbatim.
 
 import {
   addConstraint,
@@ -12,14 +12,14 @@ import {
   setOverrideField,
   updateConstraint,
 } from "./overrides"
-import type { FieldRef } from "./compareMigs"
+import type { ChangeRef } from "./diff"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 export function applyFieldCopy(
   source: MessageImplementationGuide,
   target: MessageImplementationGuide,
   path: string,
-  ref: FieldRef
+  ref: ChangeRef
 ): MessageImplementationGuide {
   const srcOv = source.elementOverrides[path]
 
@@ -44,6 +44,20 @@ export function applyFieldCopy(
       : setOverrideField(target, path, "annotations", next)
   }
 
+  if (ref.type === "constraintOverride") {
+    const { name } = ref
+    const srcEntry = srcOv?.constraintOverrides?.[name]
+    const prev = target.elementOverrides[path]?.constraintOverrides ?? {}
+    const next = { ...prev }
+    // Whole-entry, like the added-constraint case: the overlay's fields are
+    // authored together, so copying half of one would leave a hybrid rule.
+    if (srcEntry === undefined) delete next[name]
+    else next[name] = srcEntry
+    return Object.keys(next).length === 0
+      ? clearOverrideField(target, path, "constraintOverrides")
+      : setOverrideField(target, path, "constraintOverrides", next)
+  }
+
   // ref.type === "constraint"
   const { name } = ref
   const srcC = srcOv?.additionalConstraints?.[name]
@@ -54,10 +68,12 @@ export function applyFieldCopy(
   if (!exists) return addConstraint(target, path, name, srcC)
   // Overwrite the existing constraint to mirror the source exactly. Passing ""
   // expression / {} annotations makes updateConstraint prune them when the source
-  // has none, so the copy isn't left with stale fields.
+  // has none, so the copy isn't left with stale fields; an absent `enabled`
+  // likewise prunes the target's off-switch.
   return updateConstraint(target, path, name, {
     definition: srcC.definition,
     expression: srcC.expression ?? "",
+    enabled: srcC.enabled,
     annotations: srcC.annotations ?? {},
   })
 }

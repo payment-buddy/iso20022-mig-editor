@@ -47,6 +47,37 @@ describe("summarizeChange", () => {
     ).toBe("annotations")
   })
 
+  it("notices an edit that only overlays a standard constraint", () => {
+    const prev = mig({
+      elementOverrides: { "/Doc/A": { additionalConstraints: {} } },
+    })
+    const next = mig({
+      elementOverrides: {
+        "/Doc/A": {
+          additionalConstraints: {},
+          constraintOverrides: { StdRule: { disabled: true } },
+        },
+      },
+    })
+    expect(summarizeChange(prev, next)).toBe("1 changed")
+  })
+
+  it("notices an added constraint being switched off", () => {
+    const prev = mig({
+      elementOverrides: {
+        "/Doc/A": { additionalConstraints: { R: { definition: "d" } } },
+      },
+    })
+    const next = mig({
+      elementOverrides: {
+        "/Doc/A": {
+          additionalConstraints: { R: { definition: "d", enabled: false } },
+        },
+      },
+    })
+    expect(summarizeChange(prev, next)).toBe("1 changed")
+  })
+
   it("combines metadata and override changes", () => {
     const next = mig({
       description: "x",

@@ -4,7 +4,7 @@ import {
   ArrowLeftIcon,
   ClockCounterClockwiseIcon,
 } from "@phosphor-icons/react"
-import { compareMigs, type MigComparison } from "@/core/mig/compareMigs"
+import { diffOverrides, renderSide, type PathDiff } from "@/core/mig/diff"
 import { appendRevision, type Revision } from "@/core/mig/revisions"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
@@ -89,9 +89,13 @@ export function MigHistory({
   const selectedIndex = revisions.findIndex((r) => r.id === selectedId)
   const selected = selectedIndex >= 0 ? revisions[selectedIndex] : null
   const previous = selectedIndex > 0 ? revisions[selectedIndex - 1] : null
-  const diff =
+  const paths =
     selected && previous
-      ? compareMigs(previous.mig, selected.mig, order, nameFor)
+      ? diffOverrides(
+          previous.mig.elementOverrides,
+          selected.mig.elementOverrides,
+          { order, nameFor }
+        )
       : null
 
   const revert = async (rev: Revision) => {
@@ -146,8 +150,8 @@ export function MigHistory({
             ))}
           </ul>
           <div className="min-w-0">
-            {diff ? (
-              <DiffView diff={diff} />
+            {paths ? (
+              <DiffView paths={paths} />
             ) : selected && !previous ? (
               <p className="text-sm text-muted-foreground">
                 Initial snapshot — there's no earlier revision to compare
@@ -214,8 +218,8 @@ function RevisionRow({
 
 /** Read-only diff of a revision vs its predecessor — the before (left) / after
  *  (right) of what changed at that revision. */
-function DiffView({ diff }: { diff: MigComparison }) {
-  if (diff.paths.length === 0) {
+function DiffView({ paths }: { paths: PathDiff[] }) {
+  if (paths.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
         No changes in this revision.
@@ -234,7 +238,7 @@ function DiffView({ diff }: { diff: MigComparison }) {
         <span>Before</span>
         <span>This revision</span>
       </div>
-      {diff.paths.map((p) => (
+      {paths.map((p) => (
         <section key={p.path} className="rounded-md border border-border">
           <header className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-1.5">
             <span className="text-sm font-medium">{p.name}</span>
@@ -250,8 +254,8 @@ function DiffView({ diff }: { diff: MigComparison }) {
               <div key={f.label} className="px-3 py-1.5">
                 <div className="text-xs text-muted-foreground">{f.label}</div>
                 <div className="grid grid-cols-2 gap-3 text-sm break-words">
-                  <div>{value(f.a)}</div>
-                  <div>{value(f.b)}</div>
+                  <div>{value(renderSide(f.ref, f.a))}</div>
+                  <div>{value(renderSide(f.ref, f.b))}</div>
                 </div>
               </div>
             ))}

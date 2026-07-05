@@ -10,14 +10,15 @@ import {
 } from "@phosphor-icons/react"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
+import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
 import { buildPathOrder } from "@/core/mig/serializeMig"
 import { applyFieldCopy } from "@/core/mig/copyChange"
 import {
-  compareMigs,
+  diffOverrides,
+  type ChangeRef,
   type FieldChange,
-  type FieldRef,
   type PathDiff,
-} from "@/core/mig/compareMigs"
+} from "@/core/mig/diff"
 import { loadMig, saveMig } from "@/core/storage/migStore"
 import type {
   ERepository,
@@ -35,7 +36,7 @@ type Loaded = {
 }
 
 type CopyDir = "a-to-b" | "b-to-a"
-type CopyFn = (path: string, ref: FieldRef, dir: CopyDir) => void
+type CopyFn = (path: string, ref: ChangeRef, dir: CopyDir) => void
 
 /**
  * Compare two MIGs. Loads both by key, resolves the message
@@ -123,7 +124,15 @@ export function MigCompare({
     (messageB && elementAtPath(messageB.rootElement, path)?.name) ||
     undefined
 
-  const diff = compareMigs(a, b, order, nameFor)
+  const paths = diffOverrides(a.elementOverrides, b.elementOverrides, {
+    order,
+    nameFor,
+  })
+  // Same message family (any flavour/version) means schema-order alignment is
+  // meaningful; a cross-family comparison is only reachable by direct URL.
+  const sameMessage =
+    shortCodeForIdentifier(a.messageIdentifier) ===
+    shortCodeForIdentifier(b.messageIdentifier)
 
   // A copy may only target a path that exists in the *target* MIG's message
   // version — otherwise it would create an orphan override. When the target's
@@ -206,7 +215,7 @@ export function MigCompare({
         onConfirm={() => navigate({ name: "home" })}
       />
 
-      {!diff.sameMessage && (
+      {!sameMessage && (
         <div
           role="alert"
           className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-500"
@@ -221,30 +230,34 @@ export function MigCompare({
         </div>
       )}
 
-      {diff.paths.length === 0 ? (
+      {paths.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           These two MIGs have identical overrides — nothing to compare.
         </p>
       ) : (
-        <ComparePanel diff={diff} copy={copy} canCopy={canCopy} />
+        <ComparePanel paths={paths} a={a} b={b} copy={copy} canCopy={canCopy} />
       )}
     </div>
   )
 }
 
 function ComparePanel({
-  diff,
+  paths,
+  a,
+  b,
   copy,
   canCopy,
 }: {
-  diff: ReturnType<typeof compareMigs>
+  paths: PathDiff[]
+  a: MessageImplementationGuide
+  b: MessageImplementationGuide
   copy: CopyFn
   canCopy: (dir: CopyDir, path: string) => boolean
 }) {
   const { containerRef, cardRefs, onKeyDown } = useDiffCardNav()
 
-  const aLabel = `${diff.a.name} ${diff.a.version}`
-  const bLabel = `${diff.b.name} ${diff.b.version}`
+  const aLabel = `${a.name} ${a.version}`
+  const bLabel = `${b.name} ${b.version}`
 
   return (
     <div
@@ -257,25 +270,25 @@ function ComparePanel({
           for each column — underlined only, not boxed into the table. */}
       <div className={`${COLS} -mb-1 text-sm font-semibold tracking-tight`}>
         <div className="truncate pb-1.5">
-          {diff.a.name}{" "}
+          {a.name}{" "}
           <span className="text-sm font-medium text-muted-foreground">
-            {diff.a.version}
+            {a.version}
           </span>
         </div>
         <div />
         <div className="truncate pb-1.5">
-          {diff.b.name}{" "}
+          {b.name}{" "}
           <span className="text-sm font-medium text-muted-foreground">
-            {diff.b.version}
+            {b.version}
           </span>
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span aria-live="polite">
-          {diff.paths.length === 1
+          {paths.length === 1
             ? "1 element differs"
-            : `${diff.paths.length} elements differ`}
+            : `${paths.length} elements differ`}
         </span>
         <span className="hidden sm:inline">
           <kbd className="rounded border px-1">j</kbd>/
@@ -285,7 +298,7 @@ function ComparePanel({
       </div>
 
       <div className="flex flex-col overflow-hidden rounded-md border">
-        {diff.paths.map((p, i) => (
+        {paths.map((p, i) => (
           <ElementCard
             key={p.path}
             diff={p}
@@ -372,7 +385,7 @@ function FieldRow({
 }) {
   return (
     <div className={`group ${COLS}`}>
-      <Cell label={field.label} value={field.a} side="a" kind={field.kind} />
+      <Cell change={field} side="a" />
       <div className="flex items-center justify-center gap-0.5 border-x bg-muted/10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible/card:opacity-100 focus-within:opacity-100">
         <CopyButton
           dir="right"
@@ -395,7 +408,7 @@ function FieldRow({
           onClick={() => onCopy("b-to-a")}
         />
       </div>
-      <Cell label={field.label} value={field.b} side="b" kind={field.kind} />
+      <Cell change={field} side="b" />
     </div>
   )
 }

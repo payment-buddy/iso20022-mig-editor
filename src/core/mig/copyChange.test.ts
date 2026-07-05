@@ -166,4 +166,74 @@ describe("applyFieldCopy — additional constraints", () => {
     const next = applyFieldCopy(src, tgt, P, { type: "constraint", name: "R1" })
     expect(P in next.elementOverrides).toBe(false)
   })
+
+  it("mirrors the source's off-switch in both directions", () => {
+    const off = mig({
+      [P]: {
+        additionalConstraints: { R1: { definition: "d", enabled: false } },
+      },
+    })
+    const on = mig({
+      [P]: { additionalConstraints: { R1: { definition: "d" } } },
+    })
+    const ref = { type: "constraint", name: "R1" } as const
+    expect(
+      applyFieldCopy(off, on, P, ref).elementOverrides[P].additionalConstraints!
+        .R1.enabled
+    ).toBe(false)
+    // Re-enabling drops the flag entirely — absent is the minimal form.
+    expect(
+      "enabled" in
+        applyFieldCopy(on, off, P, ref).elementOverrides[P]
+          .additionalConstraints!.R1
+    ).toBe(false)
+  })
+})
+
+describe("applyFieldCopy — constraint overlays", () => {
+  it("copies a whole overlay entry into the target", () => {
+    const src = mig({
+      [P]: { constraintOverrides: { StdRule: { disabled: true } } },
+    })
+    const tgt = mig({ [P]: { maxLength: 18 } })
+    const next = applyFieldCopy(src, tgt, P, {
+      type: "constraintOverride",
+      name: "StdRule",
+    })
+    expect(next.elementOverrides[P].constraintOverrides).toEqual({
+      StdRule: { disabled: true },
+    })
+    expect(next.elementOverrides[P].maxLength).toBe(18)
+  })
+
+  it("leaves the target's other overlays alone", () => {
+    const src = mig({
+      [P]: { constraintOverrides: { A: { expression: "x > 0" } } },
+    })
+    const tgt = mig({
+      [P]: {
+        constraintOverrides: { A: { disabled: true }, B: { disabled: true } },
+      },
+    })
+    const next = applyFieldCopy(src, tgt, P, {
+      type: "constraintOverride",
+      name: "A",
+    })
+    expect(next.elementOverrides[P].constraintOverrides).toEqual({
+      A: { expression: "x > 0" },
+      B: { disabled: true },
+    })
+  })
+
+  it("removes an overlay the source doesn't have, pruning the emptied path", () => {
+    const src = mig({ [P]: {} })
+    const tgt = mig({
+      [P]: { constraintOverrides: { StdRule: { disabled: true } } },
+    })
+    const next = applyFieldCopy(src, tgt, P, {
+      type: "constraintOverride",
+      name: "StdRule",
+    })
+    expect(P in next.elementOverrides).toBe(false)
+  })
 })

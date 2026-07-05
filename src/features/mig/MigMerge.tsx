@@ -11,11 +11,7 @@ import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
 import { buildPathOrder } from "@/core/mig/serializeMig"
-import {
-  compareMigs,
-  type FieldChange,
-  type PathDiff,
-} from "@/core/mig/compareMigs"
+import { diffOverrides, type FieldChange, type PathDiff } from "@/core/mig/diff"
 import { applyFieldCopy } from "@/core/mig/copyChange"
 import { appendRevision } from "@/core/mig/revisions"
 import { loadMig, saveMig } from "@/core/storage/migStore"
@@ -122,9 +118,12 @@ export function MigMerge({
     shortCodeForIdentifier(incoming.messageIdentifier) !==
       shortCodeForIdentifier(draft.messageIdentifier)
 
-  const diff =
+  const paths =
     incoming && !familyMismatch
-      ? compareMigs(draft, incoming, order, nameFor)
+      ? diffOverrides(draft.elementOverrides, incoming.elementOverrides, {
+          order,
+          nameFor,
+        })
       : null
   const dirty = draft !== saved
 
@@ -240,24 +239,24 @@ export function MigMerge({
           family than {draft.messageIdentifier}. Upload a MIG of the same family
           to merge.
         </Alert>
-      ) : !diff || diff.paths.length === 0 ? (
+      ) : !paths || paths.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           The uploaded MIG ({incoming.name} {incoming.version}) has no
           differences from this one — nothing to merge.
         </p>
       ) : (
-        <MergePanel diff={diff} canTake={canTake} onTake={take} />
+        <MergePanel paths={paths} canTake={canTake} onTake={take} />
       )}
     </div>
   )
 }
 
 function MergePanel({
-  diff,
+  paths,
   canTake,
   onTake,
 }: {
-  diff: ReturnType<typeof compareMigs>
+  paths: PathDiff[]
   canTake: (path: string) => boolean
   onTake: (path: string, field: FieldChange) => void
 }) {
@@ -280,9 +279,9 @@ function MergePanel({
 
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <span>
-          {diff.paths.length === 1
+          {paths.length === 1
             ? "1 element differs"
-            : `${diff.paths.length} elements differ`}
+            : `${paths.length} elements differ`}
         </span>
         <span className="hidden sm:inline">
           <kbd className="rounded border px-1">j</kbd>/
@@ -292,7 +291,7 @@ function MergePanel({
       </div>
 
       <div className="flex flex-col overflow-hidden rounded-md border">
-        {diff.paths.map((p, i) => (
+        {paths.map((p, i) => (
           <ElementCard
             key={p.path}
             diff={p}
@@ -343,7 +342,7 @@ function ElementCard({
       <div className="flex flex-col divide-y">
         {diff.fields.map((f) => (
           <div key={f.label} className={`group ${COLS}`}>
-            <Cell label={f.label} value={f.a} side="a" kind={f.kind} />
+            <Cell change={f} side="a" />
             <div className="flex items-center justify-center border-x bg-muted/10 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible/card:opacity-100 focus-within:opacity-100">
               <button
                 type="button"
@@ -364,7 +363,7 @@ function ElementCard({
                 <CaretDoubleLeftIcon className="size-3.5" aria-hidden />
               </button>
             </div>
-            <Cell label={f.label} value={f.b} side="b" kind={f.kind} />
+            <Cell change={f} side="b" />
           </div>
         ))}
       </div>
