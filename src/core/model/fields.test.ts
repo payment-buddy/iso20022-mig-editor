@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   arraysEqual,
   FIELD_KEYS,
+  FIELD_SPECS,
   FIELDS,
   fieldBaseline,
   fieldValue,
@@ -91,6 +92,26 @@ describe("field registry", () => {
       "pattern",
       "allowedValues",
     ])
+  })
+
+  it("marks the value-restricting fields as constraining", () => {
+    expect(FIELD_SPECS.filter((s) => s.constraining).map((s) => s.key)).toEqual(
+      [
+        "minOccurs",
+        "maxOccurs",
+        "minInclusive",
+        "maxInclusive",
+        "totalDigits",
+        "fractionDigits",
+        "minLength",
+        "maxLength",
+        "pattern",
+        "allowedValues",
+      ]
+    )
+    // Descriptive fields only document the element; dropping one loosens nothing.
+    expect(FIELDS.definition.constraining).toBeUndefined()
+    expect(FIELDS.examples.constraining).toBeUndefined()
   })
 
   it("applies fields by base type", () => {

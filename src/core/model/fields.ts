@@ -71,6 +71,12 @@ export interface FieldSpec {
    * empty-range consistency check.
    */
   range?: { minKey: NumericFieldKey; label: string }
+  /**
+   * The field restricts the value space, so *removing* it loosens the message
+   * (unlike `definition`/`examples`, which only describe it). For a restricting
+   * list field, "tightened" means the new list is a subset of the old one.
+   */
+  constraining?: boolean
   /** Describes the data type (drives the Excel export's synthetic "Type" row). */
   typeFacet?: boolean
   /** Whether the field applies to this element (base-type applicability). */
@@ -133,6 +139,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "minOccurs",
     label: "Min occurs",
     kind: "number",
+    constraining: true,
     tightenDir: "min",
     appliesTo: always,
     isoBaseline: (el) => el.minOccurs,
@@ -142,6 +149,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "maxOccurs",
     label: "Max occurs",
     kind: "number",
+    constraining: true,
     tightenDir: "max",
     range: { minKey: "minOccurs", label: "Occurs" },
     appliesTo: always,
@@ -152,6 +160,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "minInclusive",
     label: "Min inclusive",
     kind: "number",
+    constraining: true,
     tightenDir: "min",
     typeFacet: true,
     appliesTo: ofBaseType(INCLUSIVE_BASE_TYPES),
@@ -162,6 +171,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "maxInclusive",
     label: "Max inclusive",
     kind: "number",
+    constraining: true,
     tightenDir: "max",
     range: { minKey: "minInclusive", label: "Inclusive" },
     typeFacet: true,
@@ -173,6 +183,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "totalDigits",
     label: "Total digits",
     kind: "number",
+    constraining: true,
     tightenDir: "max",
     typeFacet: true,
     appliesTo: ofBaseType(DIGITS_BASE_TYPES),
@@ -183,6 +194,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "fractionDigits",
     label: "Fraction digits",
     kind: "number",
+    constraining: true,
     tightenDir: "max",
     typeFacet: true,
     appliesTo: ofBaseType(DIGITS_BASE_TYPES),
@@ -193,6 +205,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "minLength",
     label: "Min length",
     kind: "number",
+    constraining: true,
     tightenDir: "min",
     typeFacet: true,
     appliesTo: ofBaseType(LENGTH_BASE_TYPES),
@@ -204,6 +217,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "maxLength",
     label: "Max length",
     kind: "number",
+    constraining: true,
     tightenDir: "max",
     range: { minKey: "minLength", label: "Length" },
     typeFacet: true,
@@ -215,6 +229,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "pattern",
     label: "Pattern",
     kind: "string",
+    constraining: true,
     typeFacet: true,
     appliesTo: ofBaseType(PATTERN_BASE_TYPES),
     isoBaseline: (el) => el.pattern,
@@ -224,6 +239,7 @@ export const FIELD_SPECS: readonly FieldSpec[] = [
     key: "allowedValues",
     label: "Allowed values",
     kind: "stringList",
+    constraining: true,
     typeFacet: true,
     appliesTo: ofBaseType(ALLOWED_VALUES_BASE_TYPES),
     isoBaseline: (el) => el.codes.map((c) => c.codeName),
