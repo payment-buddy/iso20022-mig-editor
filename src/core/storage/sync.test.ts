@@ -15,8 +15,17 @@ const mig = (id: string, name = "EPC"): MessageImplementationGuide => ({
   elementOverrides: {},
 })
 
-/** Settle the channel's async delivery. */
 const tick = () => new Promise((r) => setTimeout(r, 0))
+
+/**
+ * Settle the channel's async delivery. `BroadcastChannel` schedules delivery on
+ * the event loop with no promise about *which* turn, so waiting a fixed single
+ * tick is a race (it lost roughly one run in four) — poll for the expected
+ * arrivals instead, and give up after `turns` so a genuine failure still fails.
+ */
+async function settle(until: () => boolean, turns = 50): Promise<void> {
+  for (let i = 0; i < turns && !until(); i++) await tick()
+}
 
 afterEach(async () => {
   closeSync()
@@ -32,7 +41,7 @@ describe("storage sync", () => {
     otherTab.onmessage = (e) => seen.push(e.data)
 
     publishChange({ store: STORE_TRASH })
-    await tick()
+    await settle(() => seen.length >= 1)
 
     expect(seen).toEqual([{ store: STORE_TRASH }])
     otherTab.close()
@@ -46,7 +55,7 @@ describe("storage sync", () => {
     await saveMig(mig("a"))
     await saveMig(mig("a"))
     await deleteMig("a")
-    await tick()
+    await settle(() => seen.length >= 3)
 
     expect(seen).toEqual([
       { store: STORE_MIG, id: "a", rev: 1 },
@@ -62,12 +71,13 @@ describe("storage sync", () => {
     const otherTab = new BroadcastChannel("iso20022-storage")
 
     otherTab.postMessage({ store: STORE_TRASH })
-    await tick()
+    await settle(() => seen.length >= 1)
     expect(seen).toHaveLength(1)
 
     off()
     otherTab.postMessage({ store: STORE_TRASH })
-    await tick()
+    // Proving *absence* can't poll for an arrival — give delivery ample turns.
+    await settle(() => false, 20)
     expect(seen).toHaveLength(1)
     otherTab.close()
   })
