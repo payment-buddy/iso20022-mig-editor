@@ -66,6 +66,23 @@ const SORT_DEFAULT_DIR: Record<SortCol, 1 | -1> = {
   modified: -1,
 }
 
+/**
+ * The MIG an import should open in the editor, if any: uploading a single MIG
+ * lands in it, whether it was new, overwrote a stored one, or came in
+ * version-bumped as a new identity. `toSave` is what the resolution actually
+ * persists, so a skipped duplicate (nothing saved) stays on the list.
+ */
+function openKeyForImport(
+  incoming: MigDocument[],
+  toSave: MigDocument[],
+  problems: string[]
+): string | undefined {
+  if (incoming.length !== 1 || toSave.length !== 1 || problems.length > 0) {
+    return undefined
+  }
+  return getMigKey(toSave[0])
+}
+
 function idsBetween(ids: string[], a: string, b: string): string[] {
   const i = ids.indexOf(a)
   const j = ids.indexOf(b)
@@ -184,7 +201,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
       Promise.all(normalized.map(saveMig))
         .then(() => {
           setImportErrors(problems)
-          // A single clean new import opens straight in its editor; otherwise stay
+          // A single clean import opens straight in its editor; otherwise stay
           // on the (refreshed) list.
           if (openKey) navigate({ name: "mig", key: openKey })
           else refresh()
@@ -210,12 +227,11 @@ export function MigHome({ repo }: { repo: ERepository }) {
         setPendingImport({ incoming, duplicateKeys, errors: problems })
         return
       }
-      // Exactly one new MIG and nothing rejected → open it in the editor.
-      const openKey =
-        incoming.length === 1 && problems.length === 0
-          ? getMigKey(incoming[0])
-          : undefined
-      commitImport(incoming, problems, openKey)
+      commitImport(
+        incoming,
+        problems,
+        openKeyForImport(incoming, incoming, problems)
+      )
     },
     [migs, commitImport]
   )
@@ -224,10 +240,13 @@ export function MigHome({ repo }: { repo: ERepository }) {
     if (!pendingImport) return
     const { incoming, duplicateKeys, errors } = pendingImport
     setPendingImport(null)
-    commitImport(
-      migsForResolution(incoming, duplicateKeys, resolution, Date.now()),
-      errors
+    const toSave = migsForResolution(
+      incoming,
+      duplicateKeys,
+      resolution,
+      Date.now()
     )
+    commitImport(toSave, errors, openKeyForImport(incoming, toSave, errors))
   }
 
   // Merge is offered only for a single colliding MIG whose message family matches

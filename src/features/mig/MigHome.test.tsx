@@ -221,6 +221,8 @@ describe("MigHome", () => {
     await waitFor(async () =>
       expect((await loadMigByKey("EPC:1.0"))?.description).toBe("updated")
     )
+    // A single uploaded MIG opens even when it replaced a stored one.
+    await waitFor(() => expect(window.location.hash).toBe("#mig/EPC%3A1.0"))
   })
 
   it("Skip keeps the stored duplicate and imports only the new ones", async () => {
@@ -244,6 +246,22 @@ describe("MigHome", () => {
     )
   })
 
+  it("Skip on a lone duplicate imports nothing and stays on the list", async () => {
+    await renderWith(migObj("EPC", "1.0"))
+    await userEvent.upload(
+      screen.getByLabelText("MIG YAML file"),
+      migFile("EPC", "1.0", "updated")
+    )
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^skip$/i })
+    )
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(window.location.hash).toBe("")
+    expect((await loadMigByKey("EPC:1.0"))?.description).toBeUndefined()
+  })
+
   it("Upload as new keeps the original and adds a version-bumped copy", async () => {
     await renderWith(migObj("EPC", "1.0"))
     await userEvent.upload(
@@ -255,15 +273,22 @@ describe("MigHome", () => {
       await screen.findByRole("button", { name: /upload as new/i })
     )
 
-    // Two EPC rows: the untouched original and the re-versioned import.
-    await waitFor(() =>
-      expect(screen.getAllByRole("link", { name: "EPC" })).toHaveLength(2)
-    )
+    // Both survive: the untouched original and the re-versioned import, which —
+    // a single uploaded MIG — opens in its editor under its new key.
+    const bumped = await waitFor(async () => {
+      const found = (await loadAllMigs()).find((m) =>
+        m.version.startsWith("1.0-")
+      )
+      expect(found).toBeDefined()
+      return found!
+    })
+    expect(bumped.description).toBe("updated")
     expect((await loadMigByKey("EPC:1.0"))?.description).toBeUndefined()
-    const bumped = (await loadAllMigs()).find((m) =>
-      m.version.startsWith("1.0-")
+    await waitFor(() =>
+      expect(window.location.hash).toBe(
+        `#mig/${encodeURIComponent(`EPC:${bumped.version}`)}`
+      )
     )
-    expect(bumped?.description).toBe("updated")
   })
 
   it("Cancel aborts the import, changing nothing", async () => {
