@@ -16,7 +16,7 @@ import {
   fieldBaseline,
   type FieldKey,
 } from "@/core/model/fields"
-import { effectiveOverrides } from "./effectiveMig"
+import { mergeOverrides, resolveParentChain } from "./effectiveMig"
 import { resolveParent } from "./parentMig"
 
 // Prune **no-op** overrides from a MIG, the same way the editor does on every
@@ -139,8 +139,19 @@ export function normalizeMig(
 
   // Inherited baseline = the parent chain's effective overrides (empty when this
   // MIG has no parent, or its parent isn't loaded) — same source the editor uses.
+  //
+  // `mig` is filtered out of that chain because a hand-imported cycle
+  // (spec §3.3: impossible to create, safely ignored if imported) puts it back:
+  // walking up from the *parent* re-enters `mig` before the cycle guard trips,
+  // which would make the MIG its own inherited baseline and prune away every
+  // override it doesn't share with its parent. Nothing can legitimately inherit
+  // from itself, so dropping it is right in every case, cyclic or not.
   const parent = resolveParent(mig, allMigs)
-  const inheritedOverrides = parent ? effectiveOverrides(parent, allMigs) : {}
+  const inheritedOverrides = parent
+    ? mergeOverrides(
+        resolveParentChain(parent, allMigs).chain.filter((m) => m.id !== mig.id)
+      )
+    : {}
 
   const nextOverrides: ElementOverrides = {}
   for (const [path, override] of Object.entries(mig.elementOverrides)) {

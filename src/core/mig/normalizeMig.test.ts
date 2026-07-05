@@ -247,3 +247,42 @@ describe("normalizeMig — constraint cleanup and round-trip", () => {
     expect(m.elementOverrides).toEqual({ "/Doc/Amt": { minOccurs: 1 } })
   })
 })
+
+describe("normalizeMig — a MIG is never its own baseline", () => {
+  // A hand-imported cycle (spec §3.3): parent ↔ child. Walking up from the
+  // *parent* re-enters the child before the cycle guard trips, so an unguarded
+  // normalize would take the child's own overrides as its inherited baseline
+  // and prune away everything the parent doesn't also set.
+  const child = mig({
+    id: "child",
+    name: "Child",
+    parent: { kind: "id", id: "parent" },
+    elementOverrides: { "/Doc/Amt": { maxLength: 20 } },
+  })
+  const parent = mig({
+    id: "parent",
+    name: "Parent",
+    parent: { kind: "id", id: "child" },
+    elementOverrides: {},
+  })
+
+  it("keeps the child's own overrides through a cycle", () => {
+    expect(normalize(child, [child, parent]).elementOverrides).toEqual({
+      "/Doc/Amt": { maxLength: 20 },
+    })
+  })
+
+  it("still prunes against a genuine ancestor's value", () => {
+    const realParent = mig({
+      id: "parent",
+      name: "Parent",
+      elementOverrides: { "/Doc/Amt": { maxLength: 20 } },
+    })
+    const leaf = mig({
+      id: "leaf",
+      parent: { kind: "id", id: "parent" },
+      elementOverrides: { "/Doc/Amt": { maxLength: 20 } },
+    })
+    expect(normalize(leaf, [leaf, realParent]).elementOverrides).toEqual({})
+  })
+})
