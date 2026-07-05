@@ -6,9 +6,10 @@ import { cn } from "@/lib/utils"
 /**
  * Advisory consistency banner: "<subject> has N issues",
  * expanding to a drawer that lists each diagnostic (element, field, message,
- * path). Clicking one selects its element via `onSelect` — except for an
- * orphan-path row, whose path has no node in the tree to select, so it renders
- * as static text rather than a button that would do nothing. Renders nothing
+ * path). Clicking one selects its element via `onSelect` — except for a row
+ * flagged `orphan`, which has no node in the tree to select (an orphan path, or
+ * a MIG-level finding with no path at all), so it renders as static text rather
+ * than a button that would do nothing. Renders nothing
  * when the MIG is clean. `subject` defaults to "This MIG" (the editor); Compare
  * passes a MIG name so its two banners are distinct.
  *
@@ -117,9 +118,11 @@ function DiagnosticBody({ diagnostic }: { diagnostic: Diagnostic }) {
       <span className="block text-amber-700/90 dark:text-amber-500/90">
         {diagnostic.message}
       </span>
-      <code className="text-[0.625rem] text-amber-700/60 dark:text-amber-500/60">
-        {diagnostic.path}
-      </code>
+      {diagnostic.path && (
+        <code className="text-[0.625rem] text-amber-700/60 dark:text-amber-500/60">
+          {diagnostic.path}
+        </code>
+      )}
     </>
   )
 }

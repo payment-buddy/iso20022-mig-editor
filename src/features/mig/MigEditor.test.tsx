@@ -1922,6 +1922,38 @@ describe("MigEditor", () => {
     expect(buttons[0]).toHaveAccessibleName(/remove the orphaned override/i)
   })
 
+  it("reports a parent targeting another message version", async () => {
+    const user = userEvent.setup()
+    // Only an import can produce this: the parent picker offers same-message
+    // MIGs only.
+    const parent: MessageImplementationGuide = {
+      id: "base",
+      name: "Base",
+      version: "1.0",
+      messageIdentifier: "pacs.008.001.08",
+      elementOverrides: {},
+    }
+    await saveMig(parent)
+    await saveMig({ ...MIG, parent: { kind: "id", id: parent.id } })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(
+      screen.getByRole("button", { name: /this mig has 1 issue/i })
+    )
+    const region = screen.getByRole("region", {
+      name: /consistency diagnostics/i,
+    })
+    expect(
+      within(region).getByText(
+        /Base:1\.0 targets pacs\.008\.001\.08, not pacs\.008\.001\.10/
+      )
+    ).toBeInTheDocument()
+    // MIG-level: no path, so nothing to jump to and nothing to remove.
+    const rows = within(region).getByRole("list", { name: "Diagnostics" })
+    expect(within(rows).queryAllByRole("button")).toHaveLength(0)
+  })
+
   it("removes an orphaned override path from the banner, undoably", async () => {
     const user = userEvent.setup()
     await saveMig({

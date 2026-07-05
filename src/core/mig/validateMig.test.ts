@@ -295,4 +295,53 @@ describe("validateMigConsistency", () => {
       )
     ).toEqual([])
   })
+
+  describe("parent message version", () => {
+    /** Project a clean leaf under a parent targeting `parentIdentifier`. */
+    function runUnderParent(parentIdentifier: string) {
+      const parent: MessageImplementationGuide = {
+        id: "parent",
+        name: "Parent",
+        version: "1.0",
+        messageIdentifier: parentIdentifier,
+        elementOverrides: {},
+      }
+      const mig: MessageImplementationGuide = {
+        id: "epc",
+        name: "EPC",
+        version: "1.0",
+        messageIdentifier: "pacs.008.001.08",
+        parent: { kind: "id", id: "parent" },
+        elementOverrides: {},
+      }
+      return validateMigConsistency(projectMig(MESSAGE, [parent, mig]))
+    }
+
+    it("flags a parent targeting another version of the same message", () => {
+      expect(runUnderParent("pacs.008.001.09")).toEqual([
+        {
+          path: "",
+          elementName: "Parent",
+          field: "Message version",
+          message: expect.stringMatching(
+            /Parent:1\.0 targets pacs\.008\.001\.09, not pacs\.008\.001\.08/
+          ),
+          kind: "chain",
+          orphan: true,
+        },
+      ])
+    })
+
+    it("flags a parent targeting a different message family", () => {
+      expect(runUnderParent("pain.001.001.09")).toHaveLength(1)
+    })
+
+    it("says nothing when parent and child target the same message", () => {
+      expect(runUnderParent("pacs.008.001.08")).toEqual([])
+    })
+
+    it("says nothing for a MIG with no parent", () => {
+      expect(run({})).toEqual([])
+    })
+  })
 })

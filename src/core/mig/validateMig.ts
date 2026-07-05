@@ -5,6 +5,7 @@
 // is a leaf-depth touch, the baseline is the value in force below the leaf.
 
 import { looseningWarning, patternWarning } from "./fieldValidation"
+import { getMigKey } from "./migKey"
 import {
   NUMERIC_FIELD_SPECS,
   type FieldValue,
@@ -26,10 +27,13 @@ import {
  * `orphan` — the override has nothing to apply to: a path this message version
  * doesn't have, or an overlay on a rule the element doesn't carry. Inert rather
  * than wrong, but silently so, which is why it earns a row.
+ * `chain` — a MIG-level finding about the parent link rather than any one
+ * override, e.g. a parent that targets another message version.
  */
-export type DiagnosticKind = "loosening" | "consistency" | "orphan"
+export type DiagnosticKind = "loosening" | "consistency" | "orphan" | "chain"
 
 export type Diagnostic = {
+  /** Empty for a MIG-level finding, which is about no path at all. */
   path: string
   elementName: string
   /** Field label, e.g. "Max length". */
@@ -37,10 +41,11 @@ export type Diagnostic = {
   message: string
   kind: DiagnosticKind
   /**
-   * The path isn't in this message version, so no tree node carries this
-   * diagnostic and there is nothing for the drawer to select. Same sense as
-   * `PathDiff.orphan`; note a *rule* orphan sits on an element that does exist,
-   * so it is `kind: "orphan"` with `orphan: false`.
+   * Nothing in the tree carries this diagnostic, so the drawer has nothing to
+   * select: an override path this message version doesn't have (same sense as
+   * `PathDiff.orphan`), or a MIG-level finding with no path. Note a *rule*
+   * orphan sits on an element that does exist, so it is `kind: "orphan"` with
+   * `orphan: false`.
    */
   orphan: boolean
   /**
@@ -164,6 +169,27 @@ export function validateMigConsistency(
   const { leafDepth } = projection
 
   const out: Diagnostic[] = []
+
+  // A parent written against another message version: what it declares is
+  // inherited as-is, so anything that version has and this one doesn't arrives
+  // inert, and the two drift further apart with every ISO release. The parent
+  // picker only offers same-message MIGs, so this comes in by import — which is
+  // why it has to be said here rather than prevented. Only the immediate parent
+  // is checked: a mismatch further up is that ancestor's own diagnostic.
+  const parent = projection.chain[projection.chain.length - 2]
+  if (parent && parent.messageIdentifier !== leaf.messageIdentifier) {
+    out.push({
+      path: "",
+      elementName: "Parent",
+      field: "Message version",
+      message:
+        `${getMigKey(parent)} targets ${parent.messageIdentifier}, ` +
+        `not ${leaf.messageIdentifier} — what it declares may not apply here.`,
+      kind: "chain",
+      orphan: true,
+    })
+  }
+
   for (const [path, own] of Object.entries(leaf.elementOverrides)) {
     const node = projection.byPath.get(path)
 
