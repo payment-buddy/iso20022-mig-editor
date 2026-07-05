@@ -17,7 +17,8 @@ import type { MessageImplementationGuide } from "@/core/types/types"
 import { MigTrash } from "./MigTrash"
 
 const mig = (name: string, version = "1.0"): MessageImplementationGuide => ({
-  id: `${name}:${version}`,
+  // Deliberately not the `name:version` key, so a lookup can't pass by accident.
+  id: `id-${name}-${version}`,
   name,
   version,
   messageIdentifier: "pacs.008.001.08",
@@ -29,7 +30,7 @@ async function seedTrashed(...names: string[]) {
   let t = 1000
   for (const n of names) {
     await saveMig(mig(n))
-    await trashMig(`${n}:1.0`, t++)
+    await trashMig(mig(n).id, t++)
   }
 }
 
@@ -64,7 +65,7 @@ describe("MigTrash", () => {
     )
 
     await waitFor(() => expect(screen.queryByText("A")).not.toBeInTheDocument())
-    expect((await loadMig("A:1.0"))?.name).toBe("A")
+    expect((await loadMig("id-A-1.0"))?.name).toBe("A")
     expect(await loadTrash()).toEqual([])
   })
 
