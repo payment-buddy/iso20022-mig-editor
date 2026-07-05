@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useTheme } from "@/components/theme-provider"
 import { hashFor } from "./routes"
+import { ShortcutOverlay } from "./ShortcutOverlay"
 
 /** Project source — opened from the header GitHub link. */
 const GITHUB_URL = "https://github.com/payment-buddy/iso20022-mig-editor"
@@ -63,6 +64,9 @@ export function AppShell({
       >
         {children}
       </main>
+
+      {/* `?` opens the shortcut reference anywhere in the app. */}
+      <ShortcutOverlay />
     </div>
   )
 }
