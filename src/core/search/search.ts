@@ -7,6 +7,7 @@
 // has no versions to fold (each MIG is its own result). Keep this file free of
 // React/DOM so the matchers stay unit-testable in isolation.
 
+import { constraintPath } from "@/core/model/path"
 import type { Constraint } from "@/core/types/types"
 import type { Snippet } from "./snippet"
 
@@ -85,15 +86,19 @@ export function constraintText(c: Constraint): string {
 }
 
 /**
- * The tree path a hit should select. Constraint hits target the constraint node
- * (`<element>/<constraintName>`); every other field targets its element.
+ * The tree node a hit should select. Constraint hits target the constraint node,
+ * which since Stage 5 lives in its own namespace (`<element>#<rule>`, via
+ * `constraintPath`) — spelling it with a `/` would name a sibling element that
+ * doesn't exist. Every other field targets its element.
  */
 export function hitTargetPath(
   xmlPath: string,
   field: HitField,
   detail?: string
 ): string {
-  return field === "constraint" && detail ? `${xmlPath}/${detail}` : xmlPath
+  return field === "constraint" && detail
+    ? constraintPath(xmlPath, detail)
+    : xmlPath
 }
 
 /** Minimum query length — below this the searches return nothing (too broad). */
