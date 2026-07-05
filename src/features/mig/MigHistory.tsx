@@ -9,8 +9,8 @@ import { appendRevision, type Revision } from "@/core/mig/revisions"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { buildPathOrder } from "@/core/mig/serializeMig"
-import { loadMig, saveMig } from "@/core/storage/migStore"
-import { loadRevisions, saveRevisions } from "@/core/storage/revisionStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import type {
   ERepository,
   MessageImplementationGuide,
@@ -42,8 +42,10 @@ export function MigHistory({
 
   useEffect(() => {
     let active = true
-    Promise.all([loadMig(migKey), loadRevisions(migKey)])
-      .then(([m, revs]) => {
+    // The route carries the human key; history is keyed by the MIG's stable id.
+    loadMigByKey(migKey)
+      .then(async (m) => {
+        const revs = m ? await loadRevisions(m.id) : []
         if (!active) return
         setMig(m)
         setRevisions(revs)
@@ -99,17 +101,18 @@ export function MigHistory({
       : null
 
   const revert = async (rev: Revision) => {
-    // Restore the revision's content but keep the current identity (no re-key).
+    // Restore the revision's content but keep the current identity — the stable
+    // id above all, so the record, its history and its children stay attached.
     const restored: MessageImplementationGuide = {
       ...rev.mig,
+      id: mig.id,
       name: mig.name,
       version: mig.version,
     }
     await saveMig(restored)
-    await saveRevisions(
-      migKey,
-      appendRevision(revisions, restored, Date.now(), "Reverted")
-    )
+    await appendRevisions(mig.id, [
+      appendRevision(revisions, restored, Date.now(), "Reverted").at(-1)!,
+    ])
     navigate({ name: "mig", key: migKey })
   }
 

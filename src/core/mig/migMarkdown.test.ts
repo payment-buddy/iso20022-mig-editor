@@ -4,6 +4,7 @@ import type {
   MessageDefinition,
   MessageElement,
   MessageImplementationGuide,
+  ParentRef,
 } from "@/core/types/types"
 import { projectMig } from "./projectMig"
 import { buildMigMarkdown, migMarkdown, migReport } from "./migMarkdown"
@@ -61,6 +62,7 @@ const mig = (
   elementOverrides: ElementOverrides,
   props: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide => ({
+  id: "epc",
   name: "EPC",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
@@ -71,16 +73,19 @@ const mig = (
 /** Render one MIG (optionally a whole chain, ancestor-first) as Markdown. */
 const render = (
   chain: MessageImplementationGuide[],
-  missingParent?: string
+  missingParent?: ParentRef
 ): string =>
   migMarkdown(migReport(projectMig(MESSAGE, chain, missingParent), MESSAGE))
 
 describe("migMarkdown", () => {
   it("renders a header, message line, inherits and description", () => {
-    const parent = mig({}, { name: "Base", version: "1" })
+    const parent = mig({}, { id: "base", name: "Base", version: "1" })
     const md = render([
       parent,
-      mig({}, { description: "Bank profile.", parentMIG: "Base:1" }),
+      mig(
+        {},
+        { description: "Bank profile.", parent: { kind: "id", id: "base" } }
+      ),
     ])
     expect(md).toContain("# EPC 1.0")
     expect(md).toContain("**Message:** CreditTransfer (`pacs.008.001.08`)")
@@ -142,10 +147,10 @@ describe("migMarkdown", () => {
       [
         mig(
           { "/Doc/GrpHdr": { maxLength: 50, minOccurs: 0 } },
-          { parentMIG: "EPC:2023" }
+          { parent: { kind: "key", key: "EPC:2023" } }
         ),
       ],
-      "EPC:2023"
+      { kind: "key", key: "EPC:2023" }
     )
     expect(md).toContain(
       "> ⚠️ 2 field(s) are **looser** than the ISO standard."
@@ -190,9 +195,12 @@ describe("migMarkdown provenance", () => {
         additionalConstraints: { Inherited: { definition: "from base" } },
       },
     },
-    { name: "Base", version: "1" }
+    { id: "base", name: "Base", version: "1" }
   )
-  const LEAF = mig({ "/Doc/GrpHdr": { minOccurs: 0 } }, { parentMIG: "Base:1" })
+  const LEAF = mig(
+    { "/Doc/GrpHdr": { minOccurs: 0 } },
+    { parent: { kind: "id", id: "base" } }
+  )
 
   it("adds a From column naming the layer behind each row", () => {
     const md = render([BASE, LEAF])

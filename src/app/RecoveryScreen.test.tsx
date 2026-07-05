@@ -25,6 +25,7 @@ vi.mock("@/features/mig/downloadMigs", () => ({
 vi.mock("@/lib/reload", () => ({ reloadPage: vi.fn() }))
 
 const mig = (name: string): MessageImplementationGuide => ({
+  id: name,
   name,
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",

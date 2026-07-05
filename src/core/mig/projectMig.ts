@@ -42,6 +42,7 @@ import type {
   MessageDefinition,
   MessageElement,
   MessageImplementationGuide,
+  ParentRef,
 } from "@/core/types/types"
 
 export type { Layer } from "./overrideFold"
@@ -113,8 +114,8 @@ export interface MigProjection {
   /** `layers.length` — the leaf MIG's depth (0 with no layers). */
   leafDepth: number
   chain: MessageImplementationGuide[]
-  /** A `parentMIG` reference that couldn't be resolved (chain stops below it). */
-  missingParent?: string
+  /** A parent link that couldn't be resolved (chain stops below it). */
+  missingParent?: ParentRef
   /** Union of the chain's declared annotation-name lists, ancestor-first. */
   elementAnnotationNames: string[]
   constraintAnnotationNames: string[]
@@ -301,7 +302,7 @@ const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 export function projectMig(
   message: MessageDefinition,
   chain: MessageImplementationGuide[],
-  missingParent?: string
+  missingParent?: ParentRef
 ): MigProjection {
   const layers = layersOf(chain)
   const fold = foldOverrides(chain, layers)

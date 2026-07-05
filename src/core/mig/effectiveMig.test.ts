@@ -11,6 +11,7 @@ function mig(
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1",
     messageIdentifier: "pacs.008.001.08",
@@ -22,8 +23,8 @@ function mig(
 describe("resolveParentChain", () => {
   it("orders the chain ancestor-first … leaf-last", () => {
     const gp = mig("GP")
-    const parent = mig("P", { parentMIG: "GP:1" })
-    const leaf = mig("L", { parentMIG: "P:1" })
+    const parent = mig("P", { parent: { kind: "id", id: "GP" } })
+    const leaf = mig("L", { parent: { kind: "id", id: "P" } })
     const { chain, missingParent } = resolveParentChain(leaf, [
       leaf,
       parent,
@@ -34,15 +35,15 @@ describe("resolveParentChain", () => {
   })
 
   it("flags an unresolved parent and stops below it", () => {
-    const leaf = mig("L", { parentMIG: "Missing:9" })
+    const leaf = mig("L", { parent: { kind: "key", key: "Missing:9" } })
     const { chain, missingParent } = resolveParentChain(leaf, [leaf])
     expect(chain.map((m) => m.name)).toEqual(["L"])
-    expect(missingParent).toBe("Missing:9")
+    expect(missingParent).toEqual({ kind: "key", key: "Missing:9" })
   })
 
   it("does not loop on a cycle", () => {
-    const a = mig("A", { parentMIG: "B:1" })
-    const b = mig("B", { parentMIG: "A:1" })
+    const a = mig("A", { parent: { kind: "id", id: "B" } })
+    const b = mig("B", { parent: { kind: "id", id: "A" } })
     const { chain } = resolveParentChain(a, [a, b])
     expect(chain.map((m) => m.name)).toEqual(["B", "A"])
   })
@@ -154,7 +155,7 @@ describe("effectiveOverrides", () => {
       elementOverrides: { "/Doc/Amt": { maxLength: 35, minOccurs: 1 } },
     })
     const leaf = mig("L", {
-      parentMIG: "P:1",
+      parent: { kind: "id", id: "P" },
       elementOverrides: { "/Doc/Amt": { maxLength: 10 } },
     })
     expect(effectiveOverrides(leaf, [leaf, parent])).toEqual({
@@ -173,7 +174,7 @@ describe("effectiveOverrides", () => {
 
   it("reflects the resolvable part when a parent is not loaded", () => {
     const leaf = mig("L", {
-      parentMIG: "EPC:2023",
+      parent: { kind: "key", key: "EPC:2023" },
       elementOverrides: { "/Doc/Amt": { minOccurs: 0 } },
     })
     expect(effectiveOverrides(leaf, [leaf])).toEqual({

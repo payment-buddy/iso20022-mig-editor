@@ -11,16 +11,17 @@
 //
 // Since Stage 2 those semantics live in one place — `overrideFold.ts`, shared
 // with the provenance projection (`projectMig.ts`). What is left here is the
-// chain itself: walking `parentMIG` links into a resolved chain, and flattening
+// chain itself: walking parent links into a resolved chain, and flattening
 // one into the classic effective override map. Consumers that need the *whole*
 // effective view build a projection (`projectMig`) from the resolved chain
 // instead — that carries provenance, which a flat merge cannot.
 
 import { flattenFold, foldOverrides, layersOf } from "./overrideFold"
-import { getMigKey } from "./migKey"
+import { migsById, migsByKey } from "./migKey"
 import type {
   ElementOverrides,
   MessageImplementationGuide,
+  ParentRef,
 } from "@/core/types/types"
 
 /**
@@ -33,36 +34,37 @@ export function mergeOverrides(
   return flattenFold(foldOverrides(chain, layersOf(chain)))
 }
 
-/** Resolved parent chain, ancestor-first … leaf-last, plus any unresolved parent key. */
+/** Resolved parent chain, ancestor-first … leaf-last, plus any unresolved link. */
 export type ResolvedChain = {
   chain: MessageImplementationGuide[]
-  /** A `parentMIG` reference that couldn't be resolved (not loaded) — chain stops below it. */
-  missingParent?: string
+  /** A parent link that couldn't be resolved (not loaded) — chain stops below it. */
+  missingParent?: ParentRef
 }
 
 /**
- * Walk `mig`'s `parentMIG` links into a chain, ancestor-first. Stops (without
- * looping) on a cycle, and reports the first parent key that isn't in `allMigs`.
+ * Walk `mig`'s parent links into a chain, ancestor-first. Stops (without
+ * looping) on a cycle, and reports the first link that isn't in `allMigs`.
  */
 export function resolveParentChain(
   mig: MessageImplementationGuide,
   allMigs: MessageImplementationGuide[]
 ): ResolvedChain {
-  const byKey = new Map(allMigs.map((m) => [getMigKey(m), m]))
+  const byId = migsById(allMigs)
+  const byKey = migsByKey(allMigs)
   const chain: MessageImplementationGuide[] = [mig]
-  const seen = new Set<string>([getMigKey(mig)])
+  const seen = new Set<string>([mig.id])
 
   let current = mig
-  let missingParent: string | undefined
-  while (current.parentMIG) {
-    const parentKey = current.parentMIG
-    if (seen.has(parentKey)) break // cycle guard
-    const parent = byKey.get(parentKey)
+  let missingParent: ParentRef | undefined
+  while (current.parent) {
+    const ref = current.parent
+    const parent = ref.kind === "id" ? byId.get(ref.id) : byKey.get(ref.key)
     if (!parent) {
-      missingParent = parentKey
+      missingParent = ref
       break
     }
-    seen.add(parentKey)
+    if (seen.has(parent.id)) break // cycle guard
+    seen.add(parent.id)
     chain.push(parent)
     current = parent
   }

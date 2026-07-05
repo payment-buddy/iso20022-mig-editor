@@ -4,7 +4,7 @@
 // `core/storage/revisionStore.ts`, snapshotting is the editor's debounced hook.
 
 import { diffOverrides } from "./diff"
-import type { MessageImplementationGuide } from "@/core/types/types"
+import type { MessageImplementationGuide, ParentRef } from "@/core/types/types"
 
 export type Revision = {
   /** Stable id within a MIG's history (timestamp + index). */
@@ -20,6 +20,10 @@ export type Revision = {
 const sameNames = (a: string[] = [], b: string[] = []) =>
   a.length === b.length && a.every((x, i) => x === b[i])
 
+/** Compare parent links by what they point at (id link vs unresolved key). */
+const parentToken = (ref: ParentRef | undefined) =>
+  ref === undefined ? "" : ref.kind === "id" ? `id:${ref.id}` : `key:${ref.key}`
+
 /**
  * A concise summary of how `next` differs from `prev`: metadata touches
  * (rename / description / parent / annotation names) plus override-path counts
@@ -34,7 +38,8 @@ export function summarizeChange(
     parts.push("renamed")
   if ((prev.description ?? "") !== (next.description ?? ""))
     parts.push("description")
-  if ((prev.parentMIG ?? "") !== (next.parentMIG ?? "")) parts.push("parent")
+  if (parentToken(prev.parent) !== parentToken(next.parent))
+    parts.push("parent")
   if (
     !sameNames(prev.elementAnnotationNames, next.elementAnnotationNames) ||
     !sameNames(prev.constraintAnnotationNames, next.constraintAnnotationNames)

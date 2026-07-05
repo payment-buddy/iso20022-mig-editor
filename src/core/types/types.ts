@@ -195,14 +195,45 @@ export interface ElementOverrides {
   [xmlPath: string]: ElementOverride
 }
 
-/** Identity key is `name:version`. */
-export interface MessageImplementationGuide {
+/**
+ * A MIG as a **file** carries it (see MIG_FORMAT.md). On disk there is no
+ * stable id — `name:version` is the identity — and the parent is named by that
+ * key. `toMigDocument` / `adoptMigDocuments` (`core/mig/migDocument.ts`) convert
+ * between this and the stored form below; nothing else should cross the two.
+ */
+export interface MigDocument {
   name: string
   messageIdentifier: string
+  /** The parent MIG's `name:version`. */
   parentMIG?: string
   version: string
   description?: string
   elementAnnotationNames?: string[]
   constraintAnnotationNames?: string[]
   elementOverrides: ElementOverrides
+}
+
+/**
+ * How a stored MIG names its parent. A resolved link is by the parent's stable
+ * `id`, so renaming the parent cannot break it (v1 rewrote every child instead).
+ * A file names the parent `name:version`; when no local MIG carries that key at
+ * import time the link is kept as `key`, so it survives export and heals as soon
+ * as the parent shows up.
+ */
+export type ParentRef =
+  | { kind: "id"; id: string }
+  | { kind: "key"; key: string }
+
+/**
+ * A MIG as the app **stores** it: `id` is the identity (the `mig` store's key,
+ * and what parent links point at), so a rename is one record update.
+ * `name:version` remains the *human* identity — unique, and what URLs, exports
+ * and the UI use (`getMigKey`).
+ */
+export interface MessageImplementationGuide extends Omit<
+  MigDocument,
+  "parentMIG"
+> {
+  id: string
+  parent?: ParentRef
 }

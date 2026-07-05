@@ -15,6 +15,7 @@ const MESSAGE = messageOf(
 )
 
 const PARENT: MessageImplementationGuide = {
+  id: "parent",
   name: "Parent",
   version: "1",
   messageIdentifier: "pacs.008.001.08",
@@ -22,10 +23,11 @@ const PARENT: MessageImplementationGuide = {
 }
 
 const LEAF: MessageImplementationGuide = {
+  id: "leaf",
   name: "Leaf",
   version: "1",
   messageIdentifier: "pacs.008.001.08",
-  parentMIG: "Parent:1",
+  parent: { kind: "id", id: "parent" },
   elementOverrides: { "/Doc/B": { maxOccurs: 0 } },
 }
 

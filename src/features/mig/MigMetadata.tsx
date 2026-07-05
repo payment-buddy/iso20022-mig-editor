@@ -6,8 +6,12 @@ import {
   removeAnnotation,
   removeConstraintAnnotation,
 } from "@/core/mig/annotations"
-import { getMigKey } from "@/core/mig/migKey"
-import { eligibleParents } from "@/core/mig/parentMig"
+import {
+  eligibleParents,
+  missingParentLabel,
+  parentKeyOf,
+  resolveParent,
+} from "@/core/mig/parentMig"
 import type { MessageImplementationGuide } from "@/core/types/types"
 import { hashFor } from "@/app/routes"
 import { EditableList } from "@/components/ui/editable-list"
@@ -22,6 +26,9 @@ import { InlineSelect } from "@/components/ui/inline-select"
  * committing it (or renaming via the editor header) re-keys the MIG via
  * `onRename` (which re-routes on success and returns an error message on failure).
  */
+/** Option value standing in for a parent link that can't be resolved to an id. */
+const MISSING_PARENT = "\0missing"
+
 export function MigMetadata({
   mig,
   allMigs,
@@ -39,25 +46,33 @@ export function MigMetadata({
     void onRename(name, version).then(setRenameError)
   }
   const eligible = eligibleParents(allMigs, mig)
-  const parentKey = mig.parentMIG ?? ""
-  const parentLoaded = allMigs.find((m) => getMigKey(m) === parentKey)
+  // The picker's option values are parent *ids*; an unresolved link (a file
+  // named a parent we don't have) has none, so it shows the key it named.
+  const parent = resolveParent(mig, allMigs)
+  const parentValue = parent?.id ?? ""
+  const parentKey = parentKeyOf(mig.parent, allMigs)
 
   const options = [
     { value: "", label: "(none)" },
     ...eligible.map((m) => ({
-      value: getMigKey(m),
+      value: m.id,
       label: `${m.name} ${m.version}`,
     })),
   ]
   // Keep the current parent selectable even if it's missing/not loaded.
-  if (parentKey && !options.some((o) => o.value === parentKey)) {
-    options.push({ value: parentKey, label: `${parentKey} (not loaded)` })
+  if (mig.parent && !parent) {
+    options.push({
+      value: MISSING_PARENT,
+      label: `${missingParentLabel(mig.parent)} (not loaded)`,
+    })
   }
 
-  const setParent = (key: string) => {
+  const setParent = (id: string) => {
+    // Selecting the placeholder for an unresolved link is a no-op.
+    if (id === MISSING_PARENT) return
     const next = { ...mig }
-    if (key) next.parentMIG = key
-    else delete next.parentMIG
+    if (id) next.parent = { kind: "id", id }
+    else delete next.parent
     onChange(next)
   }
 
@@ -115,24 +130,28 @@ export function MigMetadata({
       <Row label="Parent MIG">
         <div className="flex flex-col gap-1">
           <InlineSelect
-            value={parentKey}
+            value={mig.parent && !parent ? MISSING_PARENT : parentValue}
             options={options}
             onCommit={setParent}
             ariaLabel="Parent MIG"
             // The selected parent's name links to its own MIG page.
-            renderValue={(label) => (
-              <a
-                href={hashFor({ name: "mig", key: parentKey })}
-                className="text-primary underline-offset-4 hover:underline"
-              >
-                {label}
-              </a>
-            )}
+            renderValue={(label) =>
+              parentKey ? (
+                <a
+                  href={hashFor({ name: "mig", key: parentKey })}
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  {label}
+                </a>
+              ) : (
+                label
+              )
+            }
           />
-          {parentKey && !parentLoaded && (
+          {mig.parent && !parent && (
             <p className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">
               <WarningIcon className="size-3.5 shrink-0" aria-hidden />
-              References “{parentKey}”, which isn’t loaded.
+              References “{missingParentLabel(mig.parent)}”, which isn’t loaded.
             </p>
           )}
         </div>

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "vitest"
 import type { MessageImplementationGuide } from "@/core/types/types"
 import { deleteDatabase } from "./db"
 import { loadMig, saveMig } from "./migStore"
-import { loadRevisions, saveRevisions } from "./revisionStore"
+import { appendRevisions, loadRevisions } from "./revisionStore"
 import {
   emptyTrash,
   loadTrash,
@@ -13,7 +13,12 @@ import {
   trashMig,
 } from "./trashStore"
 
-const mig = (name: string, version = "1.0"): MessageImplementationGuide => ({
+const mig = (
+  id: string,
+  name: string,
+  version = "1.0"
+): MessageImplementationGuide => ({
+  id,
   name,
   version,
   messageIdentifier: "pacs.008.001.08",
@@ -26,15 +31,15 @@ afterEach(async () => {
 
 describe("trashStore", () => {
   it("moves a MIG and its history into the trash, out of the active stores", async () => {
-    await saveMig(mig("A"))
-    await saveRevisions("A:1.0", [
-      { id: "r0", at: 1, mig: mig("A"), summary: "Initial" },
+    await saveMig(mig("a", "A"))
+    await appendRevisions("a", [
+      { id: "r0", at: 1, mig: mig("a", "A"), summary: "Initial" },
     ])
 
-    await trashMig("A:1.0", 1700)
+    await trashMig("a", 1700)
 
-    expect(await loadMig("A:1.0")).toBeNull()
-    expect(await loadRevisions("A:1.0")).toEqual([])
+    expect(await loadMig("a")).toBeNull()
+    expect(await loadRevisions("a")).toEqual([])
     const trash = await loadTrash()
     expect(trash).toHaveLength(1)
     expect(trash[0]).toMatchObject({ deletedAt: 1700 })
@@ -44,26 +49,42 @@ describe("trashStore", () => {
   })
 
   it("restores a trashed MIG with its history, removing it from the trash", async () => {
-    await saveMig(mig("A"))
-    await saveRevisions("A:1.0", [
-      { id: "r0", at: 1, mig: mig("A"), summary: "Initial" },
+    await saveMig(mig("a", "A"))
+    await appendRevisions("a", [
+      { id: "r0", at: 1, mig: mig("a", "A"), summary: "Initial" },
     ])
-    await trashMig("A:1.0", 1700)
+    await trashMig("a", 1700)
 
-    await restoreFromTrash("A:1.0")
+    await restoreFromTrash("a")
 
-    expect((await loadMig("A:1.0"))?.name).toBe("A")
-    expect(await loadRevisions("A:1.0")).toHaveLength(1)
+    expect((await loadMig("a"))?.name).toBe("A")
+    expect(await loadRevisions("a")).toHaveLength(1)
     expect(await loadTrash()).toEqual([])
   })
 
-  it("purges one entry and empties all", async () => {
-    await saveMig(mig("A"))
-    await trashMig("A:1.0", 1)
-    await saveMig(mig("B"))
-    await trashMig("B:1.0", 2)
+  it("restoring over a MIG that took its name:version replaces that one", async () => {
+    await saveMig(mig("a", "A"))
+    await trashMig("a", 1)
+    // A new MIG claims the same human key while the first sits in the trash.
+    await saveMig(mig("later", "A"))
+    await appendRevisions("later", [
+      { id: "r0", at: 1, mig: mig("later", "A"), summary: "Initial" },
+    ])
 
-    await purgeFromTrash("A:1.0")
+    await restoreFromTrash("a")
+
+    expect(await loadMig("later")).toBeNull()
+    expect(await loadRevisions("later")).toEqual([])
+    expect((await loadMig("a"))?.name).toBe("A")
+  })
+
+  it("purges one entry and empties all", async () => {
+    await saveMig(mig("a", "A"))
+    await trashMig("a", 1)
+    await saveMig(mig("b", "B"))
+    await trashMig("b", 2)
+
+    await purgeFromTrash("a")
     expect((await loadTrash()).map((t) => t.mig.name)).toEqual(["B"])
 
     await emptyTrash()
@@ -71,10 +92,10 @@ describe("trashStore", () => {
   })
 
   it("lists the newest deletion first", async () => {
-    await saveMig(mig("A"))
-    await trashMig("A:1.0", 100)
-    await saveMig(mig("B"))
-    await trashMig("B:1.0", 200)
+    await saveMig(mig("a", "A"))
+    await trashMig("a", 100)
+    await saveMig(mig("b", "B"))
+    await trashMig("b", 200)
 
     expect((await loadTrash()).map((t) => t.mig.name)).toEqual(["B", "A"])
   })

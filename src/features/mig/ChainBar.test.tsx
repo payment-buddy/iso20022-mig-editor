@@ -13,6 +13,7 @@ afterEach(cleanup)
 const MESSAGE = messageOf(el("Doc"))
 
 const PARENT: MessageImplementationGuide = {
+  id: "parent",
   name: "EPC",
   version: "2023",
   messageIdentifier: "pacs.008.001.08",
@@ -20,10 +21,11 @@ const PARENT: MessageImplementationGuide = {
 }
 
 const LEAF: MessageImplementationGuide = {
+  id: "leaf",
   name: "Bank",
   version: "1",
   messageIdentifier: "pacs.008.001.08",
-  parentMIG: "EPC:2023",
+  parent: { kind: "id", id: "parent" },
   elementOverrides: {},
 }
 
@@ -64,7 +66,10 @@ describe("ChainBar", () => {
   it("renders an unresolvable parent as a warning chip", () => {
     render(
       <ChainBar
-        projection={projectMig(MESSAGE, [LEAF], "EPC:2023")}
+        projection={projectMig(MESSAGE, [LEAF], {
+          kind: "key",
+          key: "EPC:2023",
+        })}
         onHighlight={() => {}}
       />
     )

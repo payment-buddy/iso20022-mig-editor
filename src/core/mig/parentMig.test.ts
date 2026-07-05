@@ -8,6 +8,7 @@ function mig(
   props: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1.0",
     messageIdentifier: "pacs.008.001.10",
@@ -39,7 +40,7 @@ describe("eligibleParents", () => {
   it("excludes descendants to prevent cycles", () => {
     // B's parent is A → making B the parent of A would form a cycle.
     const a = mig("A")
-    const b = mig("B", { parentMIG: "A:1.0" })
+    const b = mig("B", { parent: { kind: "id", id: "A" } })
     expect(keys(eligibleParents([a, b], a))).toEqual([])
     // A is still a valid parent for B.
     expect(keys(eligibleParents([a, b], b))).toEqual(["A:1.0"])
@@ -48,8 +49,8 @@ describe("eligibleParents", () => {
   it("excludes transitive descendants", () => {
     // A ← B ← C ; none of B, C may parent A.
     const a = mig("A")
-    const b = mig("B", { parentMIG: "A:1.0" })
-    const c = mig("C", { parentMIG: "B:1.0" })
+    const b = mig("B", { parent: { kind: "id", id: "A" } })
+    const c = mig("C", { parent: { kind: "id", id: "B" } })
     expect(keys(eligibleParents([a, b, c], a))).toEqual([])
   })
 })

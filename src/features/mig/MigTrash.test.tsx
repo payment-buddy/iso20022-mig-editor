@@ -17,6 +17,7 @@ import type { MessageImplementationGuide } from "@/core/types/types"
 import { MigTrash } from "./MigTrash"
 
 const mig = (name: string, version = "1.0"): MessageImplementationGuide => ({
+  id: `${name}:${version}`,
   name,
   version,
   messageIdentifier: "pacs.008.001.08",

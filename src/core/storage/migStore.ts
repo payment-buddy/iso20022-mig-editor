@@ -1,31 +1,48 @@
-// Persistence for MIGs: keyed by `name:version` in the `mig` object store.
+// Persistence for MIGs: one `MigRecord` per MIG in the `mig` object store,
+// keyed by the MIG's stable `id`. `name:version` is indexed alongside
+// (`MIG_BY_KEY`) because routes and files still use it — but it is no longer
+// the key, so renaming is a plain record update.
 
-import { getMigKey } from "@/core/mig/migKey"
 import type { MessageImplementationGuide } from "@/core/types/types"
-import { STORE_MIG, withStore } from "./db"
+import { MIG_BY_KEY, request, STORE_MIG, withStore, withStores } from "./db"
+import { migRecord, type MigRecord } from "./schema"
 
-/** Save (insert or replace) a MIG under its `name:version` key. */
+/** Save (insert or replace) a MIG under its stable id. */
 export async function saveMig(mig: MessageImplementationGuide): Promise<void> {
-  await withStore(STORE_MIG, (s) => s.put(mig, getMigKey(mig)), "readwrite")
+  await withStore(STORE_MIG, (s) => s.put(migRecord(mig), mig.id), "readwrite")
 }
 
 /** Load every stored MIG. */
 export async function loadAllMigs(): Promise<MessageImplementationGuide[]> {
-  return withStore<MessageImplementationGuide[]>(STORE_MIG, (s) => s.getAll())
+  const records = await withStore<MigRecord[]>(STORE_MIG, (s) => s.getAll())
+  return records.map((r) => r.mig)
 }
 
-/** Load a single MIG by `name:version`, or `null` if absent. */
+/** Load a single MIG by stable id, or `null` if absent. */
 export async function loadMig(
+  id: string
+): Promise<MessageImplementationGuide | null> {
+  const record = await withStore<MigRecord | undefined>(STORE_MIG, (s) =>
+    s.get(id)
+  )
+  return record?.mig ?? null
+}
+
+/**
+ * Load the MIG with this *human* key (`name:version`) — what a route carries.
+ * The key is unique in practice (create, rename and import all check it); if a
+ * database ever holds two, the first by id wins.
+ */
+export async function loadMigByKey(
   key: string
 ): Promise<MessageImplementationGuide | null> {
-  const result = await withStore<MessageImplementationGuide | undefined>(
-    STORE_MIG,
-    (s) => s.get(key)
+  const record = await withStores([STORE_MIG], "readonly", (stores) =>
+    request<MigRecord | undefined>(stores[STORE_MIG].index(MIG_BY_KEY).get(key))
   )
-  return result ?? null
+  return record?.mig ?? null
 }
 
-/** Delete a MIG by `name:version`. */
-export async function deleteMig(key: string): Promise<void> {
-  await withStore(STORE_MIG, (s) => s.delete(key), "readwrite")
+/** Delete a MIG by stable id. */
+export async function deleteMig(id: string): Promise<void> {
+  await withStore(STORE_MIG, (s) => s.delete(id), "readwrite")
 }

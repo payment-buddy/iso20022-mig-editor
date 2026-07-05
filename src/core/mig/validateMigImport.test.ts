@@ -10,7 +10,7 @@ const base = {
 
 describe("validateMigImport", () => {
   it("accepts a minimal valid MIG", () => {
-    expect(validateMigImport(base)).toEqual({ ok: true, mig: base })
+    expect(validateMigImport(base)).toEqual({ ok: true, doc: base })
   })
 
   it("accepts tri-state null facets and additional constraints", () => {
@@ -23,7 +23,7 @@ describe("validateMigImport", () => {
         },
       },
     }
-    expect(validateMigImport(mig)).toEqual({ ok: true, mig })
+    expect(validateMigImport(mig)).toEqual({ ok: true, doc: mig })
   })
 
   it("accepts a disabled added constraint (`enabled: false`)", () => {
@@ -35,7 +35,7 @@ describe("validateMigImport", () => {
         },
       },
     }
-    expect(validateMigImport(mig)).toEqual({ ok: true, mig })
+    expect(validateMigImport(mig)).toEqual({ ok: true, doc: mig })
   })
 
   it("accepts constraintOverrides with a tri-state expression", () => {
@@ -50,17 +50,17 @@ describe("validateMigImport", () => {
         },
       },
     }
-    expect(validateMigImport(mig)).toEqual({ ok: true, mig })
+    expect(validateMigImport(mig)).toEqual({ ok: true, doc: mig })
   })
 
   it("accepts and strips formatVersion: 1", () => {
     const result = validateMigImport({ formatVersion: 1, ...base })
-    expect(result.ok && result.mig).toEqual(base)
+    expect(result.ok && result.doc).toEqual(base)
   })
 
   it("accepts an absent formatVersion (treated as the current format)", () => {
     const result = validateMigImport({ ...base })
-    expect(result.ok && result.mig).toEqual(base)
+    expect(result.ok && result.doc).toEqual(base)
   })
 
   it("rejects an unsupported formatVersion with a clear error", () => {

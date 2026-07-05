@@ -1,16 +1,28 @@
 // Raw IndexedDB wrapper (no dependency). One database, four object stores.
+//
+// Schema v3 (REFACTORING_PLAN.md Stage 5): MIGs are keyed by their stable `id`
+// rather than by `name:version`, revision histories are exploded into one
+// record per revision (`[migId, seq]`), and every record carries the
+// `schemaVersion` that wrote it. The v2 → v3 transform runs inside the
+// `versionchange` transaction (`migrateV2ToV3`): if any part of it fails the
+// transaction aborts and the database is left untouched at v2, so there is no
+// half-migrated state to recover from.
 
-const DB_NAME = "iso20022"
-const DB_VERSION = 2
-
-export const STORE_EREPOSITORY = "eRepository"
-export const STORE_MIG = "mig"
-export const STORE_REVISION = "revision"
-export const STORE_TRASH = "trash"
+import { migrateV2ToV3 } from "./migrateV3"
+import {
+  DB_NAME,
+  DB_VERSION,
+  MIG_BY_KEY,
+  REVISION_BY_MIG_AT,
+  STORE_EREPOSITORY,
+  STORE_MIG,
+  STORE_REVISION,
+  STORE_TRASH,
+} from "./schema"
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
-/** Open (and cache) the shared connection, creating the schema on first run. */
+/** Open (and cache) the shared connection, creating/upgrading the schema. */
 export function openDB(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
@@ -19,9 +31,13 @@ export function openDB(): Promise<IDBDatabase> {
       return
     }
     const request = indexedDB.open(DB_NAME, DB_VERSION)
-    request.onupgradeneeded = () => {
+    request.onupgradeneeded = (event) => {
       const db = request.result
-      // eRepository: single record (key RECORD_KEY). mig/revision: keyed records.
+      const tx = request.transaction!
+      // Stores are out-of-line keyed throughout, so v3 changes what the keys
+      // *are* without recreating a store — the data transform below can then
+      // run as plain puts, after the schema work is already done.
+      // eRepository: single record (key RECORD_KEY). mig/revision/trash: keyed.
       if (!db.objectStoreNames.contains(STORE_EREPOSITORY)) {
         db.createObjectStore(STORE_EREPOSITORY)
       }
@@ -35,6 +51,19 @@ export function openDB(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE_TRASH)) {
         db.createObjectStore(STORE_TRASH)
       }
+
+      // v3 indexes. Legacy records don't carry these key paths, so they simply
+      // aren't indexed until the transform below rewrites them.
+      const migStore = tx.objectStore(STORE_MIG)
+      if (!migStore.indexNames.contains(MIG_BY_KEY)) {
+        migStore.createIndex(MIG_BY_KEY, "key")
+      }
+      const revisionStore = tx.objectStore(STORE_REVISION)
+      if (!revisionStore.indexNames.contains(REVISION_BY_MIG_AT)) {
+        revisionStore.createIndex(REVISION_BY_MIG_AT, ["migId", "revision.at"])
+      }
+
+      if (event.oldVersion > 0 && event.oldVersion < 3) migrateV2ToV3(tx)
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -58,6 +87,16 @@ export async function closeDB(): Promise<void> {
     // open failed; nothing to close
   }
 }
+
+// The store names travel with the connection for every existing consumer.
+export {
+  MIG_BY_KEY,
+  REVISION_BY_MIG_AT,
+  STORE_EREPOSITORY,
+  STORE_MIG,
+  STORE_REVISION,
+  STORE_TRASH,
+} from "./schema"
 
 /** The stores a `withStores` body was opened over, by name. */
 export type StoreMap = Record<string, IDBObjectStore>

@@ -2,10 +2,21 @@ import "fake-indexeddb/auto"
 import { afterEach, describe, expect, it } from "vitest"
 import type { MessageImplementationGuide } from "@/core/types/types"
 import { deleteDatabase } from "./db"
-import { deleteMig, loadAllMigs, loadMig, saveMig } from "./migStore"
+import {
+  deleteMig,
+  loadAllMigs,
+  loadMig,
+  loadMigByKey,
+  saveMig,
+} from "./migStore"
 
-function makeMig(name: string, version: string): MessageImplementationGuide {
+function makeMig(
+  id: string,
+  name: string,
+  version: string
+): MessageImplementationGuide {
   return {
+    id,
     name,
     messageIdentifier: "pacs.008.001.08",
     version,
@@ -20,40 +31,58 @@ afterEach(async () => {
 describe("MIG persistence", () => {
   it("returns an empty list / null before anything is stored", async () => {
     expect(await loadAllMigs()).toEqual([])
-    expect(await loadMig("Nope:1")).toBeNull()
+    expect(await loadMig("nope")).toBeNull()
+    expect(await loadMigByKey("Nope:1")).toBeNull()
   })
 
-  it("saves and loads MIGs keyed by name:version", async () => {
-    await saveMig(makeMig("EPC", "1.0"))
-    await saveMig(makeMig("CSM", "2.0"))
+  it("saves and loads MIGs keyed by their stable id", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    await saveMig(makeMig("id-csm", "CSM", "2.0"))
 
     const all = await loadAllMigs()
     expect(all).toHaveLength(2)
-    expect(await loadMig("EPC:1.0")).toMatchObject({
+    expect(await loadMig("id-epc")).toMatchObject({
       name: "EPC",
       version: "1.0",
     })
   })
 
-  it("replaces a MIG on re-save under the same key", async () => {
-    await saveMig(makeMig("EPC", "1.0"))
-    await saveMig({ ...makeMig("EPC", "1.0"), description: "updated" })
+  it("finds a MIG by its human key, which routes still carry", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    expect(await loadMigByKey("EPC:1.0")).toMatchObject({ id: "id-epc" })
+  })
+
+  it("replaces a MIG on re-save under the same id", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    await saveMig({
+      ...makeMig("id-epc", "EPC", "1.0"),
+      description: "updated",
+    })
 
     expect(await loadAllMigs()).toHaveLength(1)
-    expect(await loadMig("EPC:1.0")).toHaveProperty("description", "updated")
+    expect(await loadMig("id-epc")).toHaveProperty("description", "updated")
+  })
+
+  it("renaming is one record update — same id, new key, nothing else moves", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    await saveMig(makeMig("id-epc", "EPC", "2.0"))
+
+    expect(await loadAllMigs()).toHaveLength(1)
+    expect(await loadMigByKey("EPC:1.0")).toBeNull()
+    expect(await loadMigByKey("EPC:2.0")).toMatchObject({ id: "id-epc" })
   })
 
   it("treats different versions of the same name as distinct records", async () => {
-    await saveMig(makeMig("EPC", "1.0"))
-    await saveMig(makeMig("EPC", "2.0"))
+    await saveMig(makeMig("id-1", "EPC", "1.0"))
+    await saveMig(makeMig("id-2", "EPC", "2.0"))
     expect(await loadAllMigs()).toHaveLength(2)
   })
 
-  it("deletes a MIG by key", async () => {
-    await saveMig(makeMig("EPC", "1.0"))
-    await deleteMig("EPC:1.0")
+  it("deletes a MIG by id", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    await deleteMig("id-epc")
 
     expect(await loadAllMigs()).toEqual([])
-    expect(await loadMig("EPC:1.0")).toBeNull()
+    expect(await loadMig("id-epc")).toBeNull()
   })
 })

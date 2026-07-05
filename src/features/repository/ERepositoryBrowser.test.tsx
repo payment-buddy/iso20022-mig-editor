@@ -142,6 +142,7 @@ describe("ERepositoryBrowser", () => {
 
   it("loads MIG'd identifiers from storage and flags them when no prop is given", async () => {
     await saveMig({
+      id: "epc",
       name: "EPC",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",

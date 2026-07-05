@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMig, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
 import { loadRevisions } from "@/core/storage/revisionStore"
 import { getMigKey } from "@/core/mig/migKey"
 import { serializeMigStream } from "@/core/mig/serializeMig"
@@ -30,6 +30,7 @@ function mig(
   messageIdentifier = "pacs.008.001.08"
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1.0",
     messageIdentifier,
@@ -134,12 +135,14 @@ describe("MigMerge", () => {
 
     await waitFor(async () =>
       expect(
-        (await loadMig("Target:1.0"))?.elementOverrides["/Doc/Amt"].maxLength
+        (await loadMigByKey("Target:1.0"))?.elementOverrides["/Doc/Amt"]
+          .maxLength
       ).toBe(12)
     )
-    expect(window.location.hash).toBe("#mig/Target%3A1.0")
+    // Saving writes the MIG, then its history, then re-routes.
+    await waitFor(() => expect(window.location.hash).toBe("#mig/Target%3A1.0"))
     // The merge is recorded in history: the pre-merge baseline + a "Merged" rev.
-    const revs = await loadRevisions("Target:1.0")
+    const revs = await loadRevisions("Target")
     expect(revs.map((r) => r.summary)).toEqual(["Initial", "Merged"])
     expect(revs[1].mig.elementOverrides["/Doc/Amt"].maxLength).toBe(12)
   })

@@ -65,6 +65,7 @@ function run(overrides: ElementOverrides, inherited: ElementOverrides = {}) {
   const parent: MessageImplementationGuide | null =
     Object.keys(inherited).length > 0
       ? {
+          id: "parent",
           name: "Parent",
           version: "1.0",
           messageIdentifier: "pacs.008.001.08",
@@ -72,10 +73,11 @@ function run(overrides: ElementOverrides, inherited: ElementOverrides = {}) {
         }
       : null
   const mig: MessageImplementationGuide = {
+    id: "epc",
     name: "EPC",
     version: "1.0",
     messageIdentifier: "pacs.008.001.08",
-    ...(parent ? { parentMIG: "Parent:1.0" } : {}),
+    ...(parent ? { parent: { kind: "id" as const, id: "parent" } } : {}),
     elementOverrides: overrides,
   }
   return validateMigConsistency(

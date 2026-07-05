@@ -10,6 +10,7 @@ function mig(
   name = "M"
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1.0",
     messageIdentifier: "pacs.008.001.08",

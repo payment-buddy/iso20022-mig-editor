@@ -33,7 +33,7 @@ import type {
   ConstraintOverride,
   ElementOverride,
   MessageElement,
-  MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 
 // The lib's defaults already render multi-line strings as block literals (`|`)
@@ -172,7 +172,7 @@ function canonicalOverride(override: ElementOverride): Record<string, unknown> {
 
 /** Element overrides, schema-ordered by `pathOrder` (unknown paths last), empties dropped. */
 function canonicalOverrides(
-  mig: MessageImplementationGuide,
+  mig: MigDocument,
   pathOrder: Map<string, number> | undefined
 ): Record<string, unknown> {
   const ordinal = (p: string) => pathOrder?.get(p) ?? UNKNOWN
@@ -188,7 +188,7 @@ function canonicalOverrides(
 
 /** Build the canonical, ordered plain object for one MIG (`formatVersion` first). */
 function canonicalMig(
-  mig: MessageImplementationGuide,
+  mig: MigDocument,
   pathOrder: Map<string, number> | undefined
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { formatVersion: 1 }
@@ -215,7 +215,7 @@ const withTrailingNewline = (s: string) => s.replace(/\n*$/, "\n")
  * path order.
  */
 export function serializeMig(
-  mig: MessageImplementationGuide,
+  mig: MigDocument,
   pathOrder?: Map<string, number>
 ): string {
   return withTrailingNewline(
@@ -233,10 +233,8 @@ export function serializeMig(
  * falls back to alphabetical path order.
  */
 export function serializeMigStream(
-  migs: readonly MessageImplementationGuide[],
-  pathOrderFor?: (
-    mig: MessageImplementationGuide
-  ) => Map<string, number> | undefined
+  migs: readonly MigDocument[],
+  pathOrderFor?: (mig: MigDocument) => Map<string, number> | undefined
 ): string {
   return [...migs]
     .sort((a, b) => byString(getMigKey(a), getMigKey(b)))

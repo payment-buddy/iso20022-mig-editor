@@ -11,6 +11,7 @@ function mig(
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id: "guide",
     name: "Guide",
     version: "1.0",
     messageIdentifier: "pacs.008.001.10",

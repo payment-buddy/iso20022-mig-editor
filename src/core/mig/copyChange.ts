@@ -16,7 +16,8 @@ import type { ChangeRef } from "./diff"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 export function applyFieldCopy(
-  source: MessageImplementationGuide,
+  // Only the overlay is read, so an un-adopted import document is a valid source.
+  source: Pick<MessageImplementationGuide, "elementOverrides">,
   target: MessageImplementationGuide,
   path: string,
   ref: ChangeRef

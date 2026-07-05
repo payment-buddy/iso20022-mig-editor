@@ -5,26 +5,22 @@ export type RenameResult =
   | { ok: false; error: string }
   | {
       ok: true
-      oldKey: string
-      newKey: string
       /** `false` when the name and version are unchanged (a no-op). */
       changed: boolean
       renamed: MessageImplementationGuide
-      /** Child MIGs whose `parentMIG` pointed at the old key, repointed to the new one. */
-      reparented: MessageImplementationGuide[]
     }
 
 /**
- * Compute a MIG rename (a new name and/or version → a new identity key). The
- * identity key is `name:version`, so any change re-keys the MIG. Validates the
- * inputs and rejects a collision with a *different* MIG. Returns the renamed MIG
- * plus any child MIGs whose `parentMIG` must follow it to the new key. Pure — the
- * caller persists (save the renamed + reparented, delete the old key) and
- * re-routes.
+ * Compute a MIG rename (a new name and/or version). Since Stage 5 the MIG's
+ * identity is its stable `id`, so a rename is *only* a change of the human
+ * `name:version` key: the storage record keeps its key, children keep pointing
+ * at the same id, and the revision history stays where it is. All that remains
+ * is validating the input and rejecting a collision with a *different* MIG —
+ * `name:version` is still unique. Pure; the caller persists and re-routes.
  */
 export function renameMig(
   allMigs: MessageImplementationGuide[],
-  oldKey: string,
+  id: string,
   name: string,
   version: string
 ): RenameResult {
@@ -34,32 +30,20 @@ export function renameMig(
     return { ok: false, error: "Name and version are both required." }
   }
 
-  const mig = allMigs.find((m) => getMigKey(m) === oldKey)
+  const mig = allMigs.find((m) => m.id === id)
   if (!mig) return { ok: false, error: "This MIG could not be found." }
 
   const newKey = getMigKey({ name: trimmedName, version: trimmedVersion })
-  if (newKey === oldKey) {
-    return {
-      ok: true,
-      oldKey,
-      newKey,
-      changed: false,
-      renamed: mig,
-      reparented: [],
-    }
+  if (newKey === getMigKey(mig)) {
+    return { ok: true, changed: false, renamed: mig }
   }
-  if (allMigs.some((m) => getMigKey(m) === newKey)) {
+  if (allMigs.some((m) => m.id !== id && getMigKey(m) === newKey)) {
     return { ok: false, error: `A MIG "${newKey}" already exists.` }
   }
 
-  const renamed: MessageImplementationGuide = {
-    ...mig,
-    name: trimmedName,
-    version: trimmedVersion,
+  return {
+    ok: true,
+    changed: true,
+    renamed: { ...mig, name: trimmedName, version: trimmedVersion },
   }
-  const reparented = allMigs
-    .filter((m) => m.parentMIG === oldKey && getMigKey(m) !== oldKey)
-    .map((m) => ({ ...m, parentMIG: newKey }))
-
-  return { ok: true, oldKey, newKey, changed: true, renamed, reparented }
 }

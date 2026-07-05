@@ -56,6 +56,7 @@ const P = {
 
 // Three layers: EPC (root ancestor) → CSM → Bank (leaf).
 const EPC: MessageImplementationGuide = {
+  id: "epc",
   name: "EPC",
   version: "2023",
   messageIdentifier: "pacs.008.001.08",
@@ -80,10 +81,11 @@ const EPC: MessageImplementationGuide = {
 }
 
 const CSM: MessageImplementationGuide = {
+  id: "csm",
   name: "CSM",
   version: "1.2",
   messageIdentifier: "pacs.008.001.08",
-  parentMIG: "EPC:2023",
+  parent: { kind: "id", id: "epc" },
   elementOverrides: {
     [P.ustrd]: {
       maxLength: 140,
@@ -97,10 +99,11 @@ const CSM: MessageImplementationGuide = {
 }
 
 const BANK: MessageImplementationGuide = {
+  id: "bank",
   name: "Bank",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
-  parentMIG: "CSM:1.2",
+  parent: { kind: "id", id: "csm" },
   elementOverrides: {
     [P.msgId]: { pattern: "[A-Z]+", definition: null },
     [P.rmtInf]: { maxOccurs: 0 },
@@ -205,7 +208,9 @@ describe("projectMig — provenance", () => {
 
   it("pins the whole-entry union quirk with attribution", () => {
     const proj = projection()
-    const r1 = proj.byPath.get(P.ustrd)!.constraints.find((c) => c.name === "R1")!
+    const r1 = proj.byPath
+      .get(P.ustrd)!
+      .constraints.find((c) => c.name === "R1")!
     expect(r1.origin).toBe("additional")
     // CSM's redeclaration is in force — EPC's enabled:false is gone with it.
     expect(r1.declaredBy?.name).toBe("CSM")
@@ -218,7 +223,9 @@ describe("projectMig — provenance", () => {
 
   it("records added-constraint declarations as layer touches", () => {
     const proj = projection()
-    const r1 = proj.byPath.get(P.ustrd)!.constraints.find((c) => c.name === "R1")!
+    const r1 = proj.byPath
+      .get(P.ustrd)!
+      .constraints.find((c) => c.name === "R1")!
     // An added rule has no ISO baseline; the declaration history is the stack.
     expect(r1.definition.iso).toBeNull()
     expect(r1.definition.stack.map((t) => [t.layer.name, t.value])).toEqual([
@@ -247,6 +254,7 @@ describe("projectMig — provenance", () => {
     // disabled:false — the source must stay the declaring layer, not the
     // layer that tried to re-enable.
     const declarer: MessageImplementationGuide = {
+      id: "declarer",
       name: "Declarer",
       version: "1",
       messageIdentifier: "pacs.008.001.08",
@@ -257,16 +265,19 @@ describe("projectMig — provenance", () => {
       },
     }
     const enabler: MessageImplementationGuide = {
+      id: "enabler",
       name: "Enabler",
       version: "1",
       messageIdentifier: "pacs.008.001.08",
-      parentMIG: "Declarer:1",
+      parent: { kind: "id", id: "declarer" },
       elementOverrides: {
         [P.msgId]: { constraintOverrides: { Off: { disabled: false } } },
       },
     }
     const proj = projectMig(MESSAGE, [declarer, enabler])
-    const off = proj.byPath.get(P.msgId)!.constraints.find((c) => c.name === "Off")!
+    const off = proj.byPath
+      .get(P.msgId)!
+      .constraints.find((c) => c.name === "Off")!
     expect(off.disabled.effective).toBe(true)
     expect(off.disabled.source?.name).toBe("Declarer")
     expect(off.disabled.state).toBe("set")
@@ -301,10 +312,7 @@ describe("projectMig — provenance", () => {
 
   it("gives DAG-shared elements a distinct node per path", () => {
     const shared = el("Amt", { baseType: "Amount", totalDigits: 18 })
-    const root = el("Doc", {}, [
-      el("A", {}, [shared]),
-      el("B", {}, [shared]),
-    ])
+    const root = el("Doc", {}, [el("A", {}, [shared]), el("B", {}, [shared])])
     const proj = projectMig(messageOf(root), [])
     const a = proj.byPath.get("/Doc/A/Amt")!
     const b = proj.byPath.get("/Doc/B/Amt")!
@@ -318,7 +326,10 @@ describe("projectMig — provenance", () => {
     expect(proj.leafDepth).toBe(0)
     expect(proj.layers).toEqual([])
     const ustrd = proj.byPath.get(P.ustrd)!
-    expect(ustrd.fields.maxLength).toMatchObject({ state: "iso", effective: 140 })
+    expect(ustrd.fields.maxLength).toMatchObject({
+      state: "iso",
+      effective: 140,
+    })
     expect(ustrd.constraints).toHaveLength(1)
     expect(ustrd.constraints[0].disabled.effective).toBe(false)
   })

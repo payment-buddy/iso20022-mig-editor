@@ -10,10 +10,7 @@
 
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { buildPathOrder } from "@/core/mig/serializeMig"
-import type {
-  ERepository,
-  MessageImplementationGuide,
-} from "@/core/types/types"
+import type { ERepository, MigDocument } from "@/core/types/types"
 
 /**
  * Build a `mig → pathOrder` resolver over `repo`, cached per
@@ -21,7 +18,7 @@ import type {
  */
 export function makePathOrderResolver(
   repo: ERepository
-): (mig: MessageImplementationGuide) => Map<string, number> | undefined {
+): (mig: MigDocument) => Map<string, number> | undefined {
   const cache = new Map<string, Map<string, number> | undefined>()
   return (mig) => {
     if (!cache.has(mig.messageIdentifier)) {

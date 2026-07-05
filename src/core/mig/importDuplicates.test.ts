@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest"
-import type { MessageImplementationGuide } from "@/core/types/types"
+import type { MigDocument } from "@/core/types/types"
 import { duplicateKeysOf, migsForResolution } from "./importDuplicates"
 
-function mig(
-  name: string,
-  version: string,
-  description?: string
-): MessageImplementationGuide {
+function mig(name: string, version: string, description?: string): MigDocument {
   return {
     name,
     version,

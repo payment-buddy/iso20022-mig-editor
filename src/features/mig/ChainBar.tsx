@@ -1,5 +1,6 @@
 import { WarningIcon } from "@phosphor-icons/react"
 import type { MigProjection } from "@/core/mig/projectMig"
+import { missingParentLabel } from "@/core/mig/parentMig"
 import { hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
 import {
@@ -34,11 +35,11 @@ export function ChainBar({
       {projection.missingParent && (
         <>
           <span
-            title={`Parent MIG “${projection.missingParent}” was not found — its layer is not applied.`}
+            title={`Parent MIG “${missingParentLabel(projection.missingParent)}” was not found — its layer is not applied.`}
             className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-500"
           >
             <WarningIcon className="size-3.5" aria-hidden />
-            {projection.missingParent} (missing)
+            {missingParentLabel(projection.missingParent)} (missing)
           </span>
           <Arrow />
         </>

@@ -11,8 +11,8 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadAllMigs, loadMig, saveMig } from "@/core/storage/migStore"
-import { saveRevisions } from "@/core/storage/revisionStore"
+import { loadAllMigs, loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { appendRevisions } from "@/core/storage/revisionStore"
 import { loadTrash } from "@/core/storage/trashStore"
 import { formatLocalDateTime } from "@/lib/datetime"
 import type {
@@ -73,7 +73,13 @@ function migObj(
   version: string,
   messageIdentifier = "pacs.008.001.08"
 ): MessageImplementationGuide {
-  return { name, version, messageIdentifier, elementOverrides: {} }
+  return {
+    id: `${name}:${version}`,
+    name,
+    version,
+    messageIdentifier,
+    elementOverrides: {},
+  }
 }
 
 /** Seed storage, then mount and wait for the rows to load. */
@@ -108,11 +114,11 @@ describe("MigHome", () => {
 
     // A single clean import lands straight in the editor.
     await waitFor(() => expect(window.location.hash).toBe("#mig/EPC%3A1.0"))
-    expect(await loadMig("EPC:1.0")).not.toBeNull()
+    expect(await loadMigByKey("EPC:1.0")).not.toBeNull()
   })
 
   it("shows a Last modified time per MIG, dashing those with none", async () => {
-    await saveRevisions("EPC:1.0", [
+    await appendRevisions("EPC:1.0", [
       {
         id: "r0",
         at: 1_700_000_000_000,
@@ -213,7 +219,7 @@ describe("MigHome", () => {
       await screen.findByRole("button", { name: /overwrite/i })
     )
     await waitFor(async () =>
-      expect((await loadMig("EPC:1.0"))?.description).toBe("updated")
+      expect((await loadMigByKey("EPC:1.0"))?.description).toBe("updated")
     )
   })
 
@@ -234,7 +240,7 @@ describe("MigHome", () => {
     // The new one lands; the existing duplicate is untouched.
     expect(await screen.findByRole("link", { name: "NEW" })).toBeInTheDocument()
     await waitFor(async () =>
-      expect((await loadMig("EPC:1.0"))?.description).toBeUndefined()
+      expect((await loadMigByKey("EPC:1.0"))?.description).toBeUndefined()
     )
   })
 
@@ -253,7 +259,7 @@ describe("MigHome", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("link", { name: "EPC" })).toHaveLength(2)
     )
-    expect((await loadMig("EPC:1.0"))?.description).toBeUndefined()
+    expect((await loadMigByKey("EPC:1.0"))?.description).toBeUndefined()
     const bumped = (await loadAllMigs()).find((m) =>
       m.version.startsWith("1.0-")
     )
@@ -271,7 +277,7 @@ describe("MigHome", () => {
       await screen.findByRole("button", { name: /cancel/i })
     )
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
-    expect((await loadMig("EPC:1.0"))?.description).toBeUndefined()
+    expect((await loadMigByKey("EPC:1.0"))?.description).toBeUndefined()
     expect(await loadAllMigs()).toHaveLength(1)
   })
 

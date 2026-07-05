@@ -44,10 +44,13 @@ function buildChain(): MessageImplementationGuide[] {
   const migs: MessageImplementationGuide[] = []
   for (let depth = 0; depth < CHAIN_DEPTH; depth++) {
     migs.push({
+      id: `layer${depth}`,
       name: `Layer${depth}`,
       version: "1.0",
       messageIdentifier: "pacs.008.001.08",
-      ...(depth > 0 ? { parentMIG: `Layer${depth - 1}:1.0` } : {}),
+      ...(depth > 0
+        ? { parent: { kind: "id" as const, id: `layer${depth - 1}` } }
+        : {}),
       elementOverrides: overridesFor(depth),
     })
   }

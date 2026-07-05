@@ -82,6 +82,7 @@ function mig(
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id: "m",
     name: "M",
     version: "1",
     messageIdentifier: "pacs.008.001.08",
@@ -143,14 +144,16 @@ describe("normalizeMig — ISO baseline", () => {
 
 describe("normalizeMig — inherited baseline", () => {
   const parent = mig({
+    id: "parent",
     name: "Parent",
     elementOverrides: { "/Doc/Amt": { maxLength: 10 } },
   })
 
   it("prunes a field equal to the inherited value", () => {
     const child = mig({
+      id: "child",
       name: "Child",
-      parentMIG: "Parent:1",
+      parent: { kind: "id", id: "parent" },
       elementOverrides: { "/Doc/Amt": { maxLength: 10 } },
     })
     const out = normalizeMig(child, REPO, [child, parent])
@@ -159,8 +162,9 @@ describe("normalizeMig — inherited baseline", () => {
 
   it("keeps a field that differs from the inherited value", () => {
     const child = mig({
+      id: "child",
       name: "Child",
-      parentMIG: "Parent:1",
+      parent: { kind: "id", id: "parent" },
       elementOverrides: { "/Doc/Amt": { maxLength: 5 } },
     })
     const out = normalizeMig(child, REPO, [child, parent])

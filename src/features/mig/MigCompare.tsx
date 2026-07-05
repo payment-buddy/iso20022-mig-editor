@@ -19,7 +19,7 @@ import {
   type FieldChange,
   type PathDiff,
 } from "@/core/mig/diff"
-import { loadMig, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
 import type {
   ERepository,
   MessageImplementationGuide,
@@ -68,7 +68,7 @@ export function MigCompare({
 
   useEffect(() => {
     let active = true
-    Promise.all([loadMig(keyA), loadMig(keyB)])
+    Promise.all([loadMigByKey(keyA), loadMigByKey(keyB)])
       .then(([a, b]) => {
         if (!active) return
         setSaved({ a, b })

@@ -14,11 +14,12 @@ import { buildPathOrder } from "@/core/mig/serializeMig"
 import { diffOverrides, type FieldChange, type PathDiff } from "@/core/mig/diff"
 import { applyFieldCopy } from "@/core/mig/copyChange"
 import { appendRevision } from "@/core/mig/revisions"
-import { loadMig, saveMig } from "@/core/storage/migStore"
-import { loadRevisions, saveRevisions } from "@/core/storage/revisionStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import type {
   ERepository,
   MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { Button } from "@/components/ui/button"
@@ -49,8 +50,10 @@ export function MigMerge({
   // Pick up an incoming MIG handed off from the import-duplicate "Merge" action,
   // so it isn't re-uploaded. `peek` (not `take`) keeps the initializer pure under
   // StrictMode's double-invoke; the effect below clears the one-shot afterwards.
-  const [incoming, setIncoming] = useState<MessageImplementationGuide | null>(
-    () => peekPendingMerge(targetKey)
+  // The upload is a parsed document, never adopted: only the target side is
+  // written, so the incoming MIG never needs an identity of its own.
+  const [incoming, setIncoming] = useState<MigDocument | null>(() =>
+    peekPendingMerge(targetKey)
   )
   const [uploadError, setUploadError] = useState<string | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -63,7 +66,7 @@ export function MigMerge({
 
   useEffect(() => {
     let active = true
-    loadMig(targetKey)
+    loadMigByKey(targetKey)
       .then((mig) => {
         if (!active) return
         setSaved(mig)
@@ -100,10 +103,7 @@ export function MigMerge({
       )
     setUpload(migs[0], null)
   }
-  const setUpload = (
-    mig: MessageImplementationGuide | null,
-    error: string | null
-  ) => {
+  const setUpload = (mig: MigDocument | null, error: string | null) => {
     setIncoming(mig)
     setUploadError(error)
   }
@@ -147,15 +147,13 @@ export function MigMerge({
       // so the "Merged" revision diffs against it.
       if (draft !== saved) {
         const now = Date.now()
-        const existing = await loadRevisions(targetKey)
+        const existing = await loadRevisions(draft.id)
         const seeded =
           existing.length === 0
             ? appendRevision(existing, saved, now)
             : existing
-        await saveRevisions(
-          targetKey,
-          appendRevision(seeded, draft, now, "Merged")
-        )
+        const merged = appendRevision(seeded, draft, now, "Merged")
+        await appendRevisions(draft.id, merged.slice(existing.length))
       }
       navigate({ name: "mig", key: targetKey })
     } catch (err) {

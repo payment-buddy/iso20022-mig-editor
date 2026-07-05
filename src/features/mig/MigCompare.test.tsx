@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMig, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
 import { getMigKey } from "@/core/mig/migKey"
 import type {
   ERepository,
@@ -29,6 +29,7 @@ function mig(
   messageIdentifier = "pacs.008.001.08"
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1.0",
     messageIdentifier,
@@ -177,14 +178,15 @@ describe("MigCompare", () => {
     // Still in the draft only — storage is unchanged, and the UI flags it.
     expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument()
     expect(
-      (await loadMig(getMigKey(b)))?.elementOverrides["/Doc/Amt"].maxLength
+      (await loadMigByKey(getMigKey(b)))?.elementOverrides["/Doc/Amt"].maxLength
     ).toBe(12)
 
     await userEvent.click(screen.getByRole("button", { name: /^save$/i }))
 
     await waitFor(async () =>
       expect(
-        (await loadMig(getMigKey(b)))?.elementOverrides["/Doc/Amt"].maxLength
+        (await loadMigByKey(getMigKey(b)))?.elementOverrides["/Doc/Amt"]
+          .maxLength
       ).toBe(18)
     )
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument()
@@ -203,7 +205,8 @@ describe("MigCompare", () => {
 
     await waitFor(async () =>
       expect(
-        (await loadMig(getMigKey(a)))?.elementOverrides["/Doc/Amt"].maxLength
+        (await loadMigByKey(getMigKey(a)))?.elementOverrides["/Doc/Amt"]
+          .maxLength
       ).toBe(12)
     )
   })
@@ -231,7 +234,7 @@ describe("MigCompare", () => {
     ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /^save$/i })).toBeDisabled()
     expect(
-      (await loadMig(getMigKey(b)))?.elementOverrides["/Doc/Amt"].maxLength
+      (await loadMigByKey(getMigKey(b)))?.elementOverrides["/Doc/Amt"].maxLength
     ).toBe(12)
   })
 

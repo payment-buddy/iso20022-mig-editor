@@ -10,6 +10,7 @@
 import { renderSide, diffProjection, isLoosening, type PathDiff } from "./diff"
 import { resolveParentChain } from "./effectiveMig"
 import { getMigKey } from "./migKey"
+import { missingParentLabel } from "./parentMig"
 import { projectMig, type MigProjection } from "./projectMig"
 import type {
   MessageDefinition,
@@ -159,7 +160,7 @@ export function migReport(
       0
     ),
     ...(projection.missingParent
-      ? { missingParent: projection.missingParent }
+      ? { missingParent: missingParentLabel(projection.missingParent) }
       : {}),
   }
 }

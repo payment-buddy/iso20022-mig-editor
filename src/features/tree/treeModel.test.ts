@@ -34,6 +34,7 @@ const MESSAGE = messageOf(
 )
 
 const PARENT: MessageImplementationGuide = {
+  id: "parent",
   name: "Parent",
   version: "1",
   messageIdentifier: "pacs.008.001.08",
@@ -47,10 +48,11 @@ const PARENT: MessageImplementationGuide = {
 }
 
 const LEAF: MessageImplementationGuide = {
+  id: "leaf",
   name: "Leaf",
   version: "1",
   messageIdentifier: "pacs.008.001.08",
-  parentMIG: "Parent:1",
+  parent: { kind: "id", id: "parent" },
   elementOverrides: {
     "/Doc/A": { maxLength: 15 },
     "/Doc/D": { minOccurs: 0, allowedValues: null },
@@ -70,6 +72,7 @@ describe("elementLayerDepths", () => {
   it("ignores constraint-only writes on the element (v1 tint rule)", () => {
     const p = projectMig(MESSAGE, [
       {
+        id: "m",
         name: "M",
         version: "1",
         messageIdentifier: "pacs.008.001.08",

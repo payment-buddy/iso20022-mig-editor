@@ -5,6 +5,7 @@ import { downloadMigs } from "./downloadMigs"
 
 function mig(name: string, version: string): MessageImplementationGuide {
   return {
+    id: `${name}:${version}`,
     name,
     version,
     messageIdentifier: "pacs.008.001.08",

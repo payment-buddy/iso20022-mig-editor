@@ -18,10 +18,7 @@ import {
   serializeMigStream,
 } from "./serializeMig"
 import { validateMigImport } from "./validateMigImport"
-import type {
-  MessageElement,
-  MessageImplementationGuide,
-} from "@/core/types/types"
+import type { MessageElement, MigDocument } from "@/core/types/types"
 
 function el(xmlTag: string, children: MessageElement[] = []): MessageElement {
   return {
@@ -66,7 +63,7 @@ const ROOT = el("Document", [
 
 // Overrides deliberately listed in non-schema order; the serializer must
 // emit them in document order with the orphan path last.
-const RICH: MessageImplementationGuide = {
+const RICH: MigDocument = {
   name: "BankX-SCTInst",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
@@ -117,7 +114,7 @@ const RICH: MessageImplementationGuide = {
   },
 }
 
-const MINIMAL: MessageImplementationGuide = {
+const MINIMAL: MigDocument = {
   name: "Minimal",
   version: "2.0-DRAFT",
   messageIdentifier: "pacs.008.001.08",
@@ -153,7 +150,7 @@ describe("golden corpus — canonical YAML is byte-stable", () => {
       const imported = validateMigImport(doc.toJS())
       expect(imported.ok).toBe(true)
       if (!imported.ok) throw new Error(imported.errors.join("\n"))
-      return imported.mig
+      return imported.doc
     })
     expect(serializeMigStream(migs, resolver)).toBe(first)
   })
@@ -161,8 +158,7 @@ describe("golden corpus — canonical YAML is byte-stable", () => {
   it("parse → re-serialize round-trips byte-identically", () => {
     const first = serializeMigStream([MINIMAL, RICH], resolver)
     const reparsed = parseAllDocuments(first).map(
-      (doc) =>
-        doc.toJS() as MessageImplementationGuide & { formatVersion?: number }
+      (doc) => doc.toJS() as MigDocument & { formatVersion?: number }
     )
     for (const m of reparsed) delete m.formatVersion
     expect(serializeMigStream(reparsed, resolver)).toBe(first)

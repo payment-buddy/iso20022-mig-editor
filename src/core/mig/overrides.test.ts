@@ -15,6 +15,7 @@ function mig(
   elementOverrides: MessageImplementationGuide["elementOverrides"] = {}
 ): MessageImplementationGuide {
   return {
+    id: "guide",
     name: "Guide",
     version: "1.0",
     messageIdentifier: "pacs.008.001.10",

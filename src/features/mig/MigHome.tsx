@@ -27,6 +27,7 @@ import {
   type DuplicateResolution,
   migsForResolution,
 } from "@/core/mig/importDuplicates"
+import { adoptMigDocuments } from "@/core/mig/migDocument"
 import { normalizeMig } from "@/core/mig/normalizeMig"
 import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
@@ -36,6 +37,7 @@ import { resolveMessage } from "@/core/erepository/resolveMessage"
 import type {
   ERepository,
   MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
@@ -46,7 +48,7 @@ import { setPendingMerge } from "./pendingMerge"
 import { downloadMigs, downloadMigsExcel } from "./downloadMigs"
 
 type PendingImport = {
-  incoming: MessageImplementationGuide[]
+  incoming: MigDocument[]
   duplicateKeys: Set<string>
   errors: string[]
 }
@@ -63,11 +65,11 @@ const SORT_DEFAULT_DIR: Record<SortCol, 1 | -1> = {
   modified: -1,
 }
 
-function keysBetween(keys: string[], a: string, b: string): string[] {
-  const i = keys.indexOf(a)
-  const j = keys.indexOf(b)
+function idsBetween(ids: string[], a: string, b: string): string[] {
+  const i = ids.indexOf(a)
+  const j = ids.indexOf(b)
   if (i < 0 || j < 0) return []
-  return i <= j ? keys.slice(i, j + 1) : keys.slice(j, i + 1)
+  return i <= j ? ids.slice(i, j + 1) : ids.slice(j, i + 1)
 }
 
 export function MigHome({ repo }: { repo: ERepository }) {
@@ -77,9 +79,11 @@ export function MigHome({ repo }: { repo: ERepository }) {
     col: "name",
     dir: 1,
   })
+  // Selection and focus track MIG **ids** — a rename in another tab must not
+  // drop the row out of the selection.
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
-  const [anchorKey, setAnchorKey] = useState<string | null>(null)
+  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const [anchorId, setAnchorId] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [trashCount, setTrashCount] = useState(0)
   const [importErrors, setImportErrors] = useState<string[]>([])
@@ -111,10 +115,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
             { numeric: true }
           )
         case "modified":
-          return (
-            (lastModified[getMigKey(a)] ?? 0) -
-            (lastModified[getMigKey(b)] ?? 0)
-          )
+          return (lastModified[a.id] ?? 0) - (lastModified[b.id] ?? 0)
       }
     }
     return [...migs].sort((a, b) => {
@@ -123,10 +124,11 @@ export function MigHome({ repo }: { repo: ERepository }) {
     })
   }, [migs, sort, lastModified])
 
-  const keys = sortedMigs.map(getMigKey)
-  const activeKey =
-    focusedKey && keys.includes(focusedKey) ? focusedKey : (keys[0] ?? null)
-  const selectedMigs = migs.filter((m) => selected.has(getMigKey(m)))
+  const ids = sortedMigs.map((m) => m.id)
+  const activeId =
+    focusedId && ids.includes(focusedId) ? focusedId : (ids[0] ?? null)
+  const activeMig = sortedMigs.find((m) => m.id === activeId) ?? null
+  const selectedMigs = migs.filter((m) => selected.has(m.id))
 
   // Export the selection as one Excel workbook (a sheet per MIG), resolving each
   // MIG's ISO message from the repository.
@@ -138,9 +140,13 @@ export function MigHome({ repo }: { repo: ERepository }) {
     )
 
   const refresh = useCallback(() => {
-    Promise.all([loadAllMigs(), loadLatestRevisionTimes(), loadTrashCount()])
-      .then(([loaded, times, trashed]) => {
+    loadAllMigs()
+      .then(async (loaded) => {
         loaded.sort((a, b) => getMigKey(a).localeCompare(getMigKey(b)))
+        const [times, trashed] = await Promise.all([
+          loadLatestRevisionTimes(loaded.map((m) => m.id)),
+          loadTrashCount(),
+        ])
         setMigs(loaded)
         setLastModified(times)
         setTrashCount(trashed)
@@ -159,17 +165,17 @@ export function MigHome({ repo }: { repo: ERepository }) {
   }, [selected, migs.length])
 
   const commitImport = useCallback(
-    (
-      toSave: MessageImplementationGuide[],
-      problems: string[],
-      openKey?: string
-    ) => {
-      // Slim imported MIGs the same way the editor slims edits: drop overrides
-      // equal to their inherited/ISO baseline. Resolve baselines against the
-      // stored MIGs plus this batch, so a parent uploaded alongside its child is
-      // found. `repo` provides the ISO standard.
-      const pool = [...migs, ...toSave]
-      const normalized = toSave.map((m) => normalizeMig(m, repo, pool))
+    (toSave: MigDocument[], problems: string[], openKey?: string) => {
+      // Adopt the documents first: each takes over the id of the MIG it
+      // replaces (so history and children survive an overwrite) or gets a fresh
+      // one, and every `parentMIG` key becomes a link.
+      const adopted = adoptMigDocuments(toSave, migs)
+      // Then slim them the way the editor slims edits: drop overrides equal to
+      // their inherited/ISO baseline. Resolve baselines against the stored MIGs
+      // plus this batch, so a parent uploaded alongside its child is found.
+      // `repo` provides the ISO standard.
+      const pool = [...migs, ...adopted]
+      const normalized = adopted.map((m) => normalizeMig(m, repo, pool))
       Promise.all(normalized.map(saveMig))
         .then(() => {
           setImportErrors(problems)
@@ -185,7 +191,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
 
   const handleFiles = useCallback(
     async (files: FileList) => {
-      const incoming: MessageImplementationGuide[] = []
+      const incoming: MigDocument[] = []
       const problems: string[] = []
       for (const file of Array.from(files)) {
         const { migs: parsed, errors } = parseMigYaml(await file.text())
@@ -249,35 +255,35 @@ export function MigHome({ repo }: { repo: ERepository }) {
     navigate({ name: "merge", key })
   }
 
-  const focusRow = (key: string) => {
-    setFocusedKey(key)
-    rowRefs.current.get(key)?.focus()
+  const focusRow = (id: string) => {
+    setFocusedId(id)
+    rowRefs.current.get(id)?.focus()
   }
 
   const moveFocus = (toIdx: number, extend: boolean) => {
-    if (keys.length === 0) return
-    const newKey = keys[clamp(toIdx, 0, keys.length - 1)]
+    if (ids.length === 0) return
+    const newId = ids[clamp(toIdx, 0, ids.length - 1)]
     if (extend) {
-      const anchor = anchorKey ?? activeKey ?? newKey
-      setAnchorKey(anchor) // persist so successive Shift+Arrow extend from the same origin
-      setSelected(new Set(keysBetween(keys, anchor, newKey)))
+      const anchor = anchorId ?? activeId ?? newId
+      setAnchorId(anchor) // persist so successive Shift+Arrow extend from the same origin
+      setSelected(new Set(idsBetween(ids, anchor, newId)))
     } else {
-      setAnchorKey(newKey)
+      setAnchorId(newId)
     }
-    focusRow(newKey)
+    focusRow(newId)
   }
 
-  const toggleOne = (key: string) =>
+  const toggleOne = (id: string) =>
     setSelected((prev) => {
       const next = new Set(prev)
-      if (next.has(key)) next.delete(key)
-      else next.add(key)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
       return next
     })
 
   const toggleAll = () =>
     setSelected((prev) =>
-      prev.size === migs.length ? new Set() : new Set(keys)
+      prev.size === migs.length ? new Set() : new Set(ids)
     )
 
   // Click a header to sort by it; click the active one again to flip direction.
@@ -320,12 +326,12 @@ export function MigHome({ repo }: { repo: ERepository }) {
   }
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTableSectionElement>) => {
-    if (keys.length === 0) return
-    const idx = activeKey ? keys.indexOf(activeKey) : -1
+    if (ids.length === 0) return
+    const idx = activeId ? ids.indexOf(activeId) : -1
 
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
       e.preventDefault()
-      setSelected(new Set(keys))
+      setSelected(new Set(ids))
       return
     }
 
@@ -344,25 +350,25 @@ export function MigHome({ repo }: { repo: ERepository }) {
         break
       case "End":
         e.preventDefault()
-        moveFocus(keys.length - 1, e.shiftKey)
+        moveFocus(ids.length - 1, e.shiftKey)
         break
       case " ":
         e.preventDefault()
-        if (activeKey) {
-          toggleOne(activeKey)
-          setAnchorKey(activeKey)
+        if (activeId) {
+          toggleOne(activeId)
+          setAnchorId(activeId)
         }
         break
       case "Enter":
-        if (activeKey) {
+        if (activeMig) {
           e.preventDefault()
-          navigate({ name: "mig", key: activeKey })
+          navigate({ name: "mig", key: getMigKey(activeMig) })
         }
         break
       case "Delete":
       case "Backspace":
         e.preventDefault()
-        if (selected.size > 0 || activeKey) setDeleteOpen(true)
+        if (selected.size > 0 || activeId) setDeleteOpen(true)
         break
       case "Escape":
         setSelected(new Set())
@@ -372,14 +378,14 @@ export function MigHome({ repo }: { repo: ERepository }) {
 
   // Targets for delete: the selection, or the focused row if nothing is selected.
   const deleteTargets =
-    selected.size > 0 ? [...selected] : activeKey ? [activeKey] : []
+    selected.size > 0 ? [...selected] : activeId ? [activeId] : []
 
   const confirmDelete = async () => {
     setDeleteOpen(false)
     // Soft delete: move the targets (with their history) to the Trash, where they
     // can be restored or permanently deleted.
     const now = Date.now()
-    await Promise.all(deleteTargets.map((key) => trashMig(key, now)))
+    await Promise.all(deleteTargets.map((id) => trashMig(id, now)))
     setSelected(new Set())
     refresh()
   }
@@ -499,7 +505,9 @@ export function MigHome({ repo }: { repo: ERepository }) {
               variant="outline"
               size="sm"
               disabled={selected.size === 0}
-              onClick={() => downloadMigs(selectedMigs, makePathOrderResolver(repo))}
+              onClick={() =>
+                downloadMigs(selectedMigs, makePathOrderResolver(repo), migs)
+              }
             >
               <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
               Download
@@ -565,18 +573,18 @@ export function MigHome({ repo }: { repo: ERepository }) {
             <tbody onKeyDown={onKeyDown}>
               {sortedMigs.map((mig) => {
                 const key = getMigKey(mig)
-                const isSelected = selected.has(key)
+                const isSelected = selected.has(mig.id)
                 return (
                   <tr
-                    key={key}
+                    key={mig.id}
                     role="row"
                     aria-selected={isSelected}
-                    tabIndex={activeKey === key ? 0 : -1}
+                    tabIndex={activeId === mig.id ? 0 : -1}
                     ref={(el) => {
-                      if (el) rowRefs.current.set(key, el)
-                      else rowRefs.current.delete(key)
+                      if (el) rowRefs.current.set(mig.id, el)
+                      else rowRefs.current.delete(mig.id)
                     }}
-                    onFocus={() => setFocusedKey(key)}
+                    onFocus={() => setFocusedId(mig.id)}
                     className="outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:ring-inset data-[selected=true]:bg-muted/60"
                     data-selected={isSelected}
                   >
@@ -586,7 +594,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
                         tabIndex={-1}
                         aria-label={`Select ${mig.name} ${mig.version}`}
                         checked={isSelected}
-                        onChange={() => toggleOne(key)}
+                        onChange={() => toggleOne(mig.id)}
                       />
                     </td>
                     <td className="border-b border-border px-2 py-1.5">
@@ -605,8 +613,8 @@ export function MigHome({ repo }: { repo: ERepository }) {
                       {mig.messageIdentifier}
                     </td>
                     <td className="border-b border-border px-2 py-1.5 whitespace-nowrap text-muted-foreground">
-                      {lastModified[key] !== undefined
-                        ? formatLocalDateTime(lastModified[key])
+                      {lastModified[mig.id] !== undefined
+                        ? formatLocalDateTime(lastModified[mig.id])
                         : "—"}
                     </td>
                   </tr>
@@ -620,7 +628,9 @@ export function MigHome({ repo }: { repo: ERepository }) {
             MIGs are stored only in this browser.
             <button
               type="button"
-              onClick={() => void downloadMigs(migs, makePathOrderResolver(repo))}
+              onClick={() =>
+                void downloadMigs(migs, makePathOrderResolver(repo))
+              }
               className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               Back up all

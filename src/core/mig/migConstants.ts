@@ -8,20 +8,19 @@ import type {
   AdditionalConstraint,
   ConstraintOverride,
   ElementOverride,
-  MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 
-export const MIG_PROPERTY_ORDER: readonly (keyof MessageImplementationGuide)[] =
-  [
-    "name",
-    "version",
-    "messageIdentifier",
-    "parentMIG",
-    "description",
-    "elementAnnotationNames",
-    "constraintAnnotationNames",
-    "elementOverrides",
-  ]
+export const MIG_PROPERTY_ORDER: readonly (keyof MigDocument)[] = [
+  "name",
+  "version",
+  "messageIdentifier",
+  "parentMIG",
+  "description",
+  "elementAnnotationNames",
+  "constraintAnnotationNames",
+  "elementOverrides",
+]
 
 export const ELEMENT_OVERRIDE_PROPERTY_ORDER: readonly (keyof ElementOverride)[] =
   [...FIELD_KEYS, "annotations", "additionalConstraints", "constraintOverrides"]

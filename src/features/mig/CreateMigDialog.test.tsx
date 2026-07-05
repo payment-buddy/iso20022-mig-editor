@@ -62,6 +62,7 @@ describe("CreateMigDialog", () => {
 
   it("rejects a duplicate name:version", async () => {
     await saveMig({
+      id: "existing",
       name: "MIG-pacs.008",
       version: "1.0-DRAFT",
       messageIdentifier: "pacs.008.001.08",

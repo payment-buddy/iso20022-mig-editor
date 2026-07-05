@@ -17,7 +17,7 @@ import {
   type FieldKey,
 } from "@/core/model/fields"
 import { effectiveOverrides } from "./effectiveMig"
-import { getMigKey } from "./migKey"
+import { resolveParent } from "./parentMig"
 
 // Prune **no-op** overrides from a MIG, the same way the editor does on every
 // save: a field whose value equals its baseline (inherited-or-ISO) is dropped,
@@ -139,9 +139,7 @@ export function normalizeMig(
 
   // Inherited baseline = the parent chain's effective overrides (empty when this
   // MIG has no parent, or its parent isn't loaded) — same source the editor uses.
-  const parent = mig.parentMIG
-    ? allMigs.find((m) => getMigKey(m) === mig.parentMIG)
-    : undefined
+  const parent = resolveParent(mig, allMigs)
   const inheritedOverrides = parent ? effectiveOverrides(parent, allMigs) : {}
 
   const nextOverrides: ElementOverrides = {}

@@ -3,11 +3,13 @@ import type { MessageImplementationGuide } from "@/core/types/types"
 import { renameMig } from "./renameMig"
 
 function mig(
+  id: string,
   name: string,
   version: string,
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id,
     name,
     version,
     messageIdentifier: "pacs.008.001.08",
@@ -17,44 +19,37 @@ function mig(
 }
 
 describe("renameMig", () => {
-  it("re-keys the MIG and repoints child parentMIG references", () => {
-    const parent = mig("EPC", "1.0")
-    const child = mig("Bank", "1", { parentMIG: "EPC:1.0" })
-    const other = mig("Other", "1", { parentMIG: "Else:1" })
+  it("changes only the human key — the id, and every link to it, stay put", () => {
+    const parent = mig("p", "EPC", "1.0")
+    const child = mig("c", "Bank", "1", { parent: { kind: "id", id: "p" } })
 
-    const r = renameMig([parent, child, other], "EPC:1.0", "EPC", "2.0")
-    expect(r).toMatchObject({
-      ok: true,
-      changed: true,
-      oldKey: "EPC:1.0",
-      newKey: "EPC:2.0",
-    })
+    const r = renameMig([parent, child], "p", "EPC", "2.0")
+    expect(r).toMatchObject({ ok: true, changed: true })
     if (!r.ok) return
-    expect(r.renamed).toMatchObject({ name: "EPC", version: "2.0" })
-    // Only the child pointing at the old key is repointed.
-    expect(r.reparented).toEqual([{ ...child, parentMIG: "EPC:2.0" }])
+    expect(r.renamed).toMatchObject({ id: "p", name: "EPC", version: "2.0" })
+    // Nothing to reparent: the child points at the id, which didn't move.
+    expect(child.parent).toEqual({ kind: "id", id: "p" })
   })
 
   it("trims, and reports no change when name+version are unchanged", () => {
-    const r = renameMig([mig("EPC", "1.0")], "EPC:1.0", "  EPC  ", " 1.0 ")
-    expect(r).toMatchObject({
-      ok: true,
-      changed: false,
-      newKey: "EPC:1.0",
-      reparented: [],
-    })
+    const r = renameMig([mig("p", "EPC", "1.0")], "p", "  EPC  ", " 1.0 ")
+    expect(r).toMatchObject({ ok: true, changed: false })
   })
 
   it("rejects a blank name or version", () => {
-    const m = mig("EPC", "1.0")
-    expect(renameMig([m], "EPC:1.0", "", "1.0")).toMatchObject({ ok: false })
-    expect(renameMig([m], "EPC:1.0", "EPC", "   ")).toMatchObject({ ok: false })
+    const m = mig("p", "EPC", "1.0")
+    expect(renameMig([m], "p", "", "1.0")).toMatchObject({ ok: false })
+    expect(renameMig([m], "p", "EPC", "   ")).toMatchObject({ ok: false })
+  })
+
+  it("rejects an unknown MIG", () => {
+    expect(renameMig([], "gone", "EPC", "1.0")).toMatchObject({ ok: false })
   })
 
   it("rejects a collision with a different MIG", () => {
     const r = renameMig(
-      [mig("EPC", "1.0"), mig("Taken", "1.0")],
-      "EPC:1.0",
+      [mig("p", "EPC", "1.0"), mig("t", "Taken", "1.0")],
+      "p",
       "Taken",
       "1.0"
     )

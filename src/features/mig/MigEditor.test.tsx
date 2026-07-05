@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMig, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
 import { loadRevisions } from "@/core/storage/revisionStore"
 import { getMigKey } from "@/core/mig/migKey"
 import type {
@@ -109,6 +109,7 @@ const REPO: ERepository = {
 }
 
 const MIG: MessageImplementationGuide = {
+  id: "EPC Guide",
   name: "EPC Guide",
   version: "1.0",
   messageIdentifier: "pacs.008.001.10",
@@ -175,10 +176,12 @@ describe("MigEditor", () => {
 
     await user.click(screen.getByRole("button", { name: /download/i }))
     expect(downloadMigs).toHaveBeenCalledTimes(1)
-    // Called with the MIG and a schema-order resolver for its overrides.
+    // Called with the MIG, a schema-order resolver for its overrides, and the
+    // loaded pool the export names its parent link from.
     expect(downloadMigs).toHaveBeenCalledWith(
       [expect.objectContaining({ name: "EPC Guide", version: "1.0" })],
-      expect.any(Function)
+      expect.any(Function),
+      expect.any(Array)
     )
     const resolver = vi.mocked(downloadMigs).mock.calls[0][1]!
     expect(resolver(MIG)).toBeInstanceOf(Map)
@@ -251,7 +254,7 @@ describe("MigEditor", () => {
 
     // Persisted as a tri-state override keyed by xmlPath, and flagged overridden.
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.definition
     ).toBe("House rule")
     // Overridden state is conveyed by a dot whose tooltip names the baseline.
@@ -262,7 +265,7 @@ describe("MigEditor", () => {
       within(panel).getByRole("button", { name: /reset to inherited/i })
     )
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
     expect(within(panel).queryByTitle(/overridden/i)).not.toBeInTheDocument()
   })
@@ -289,7 +292,7 @@ describe("MigEditor", () => {
 
     // Reflected in the UI and persisted to storage.
     expect(screen.getByText("Domestic credit transfers")).toBeInTheDocument()
-    const saved = await loadMig(getMigKey(MIG))
+    const saved = await loadMigByKey(getMigKey(MIG))
     expect(saved?.description).toBe("Domestic credit transfers")
   })
 
@@ -309,7 +312,9 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("treeitem", { name: "Document" }))
     expect(screen.getByText("Draft note")).toBeInTheDocument()
     await waitFor(async () =>
-      expect((await loadMig(getMigKey(MIG)))?.description).toBe("Draft note")
+      expect((await loadMigByKey(getMigKey(MIG)))?.description).toBe(
+        "Draft note"
+      )
     )
 
     // Undo reverts the edit.
@@ -318,14 +323,16 @@ describe("MigEditor", () => {
       expect(screen.queryByText("Draft note")).not.toBeInTheDocument()
     )
     await waitFor(async () =>
-      expect((await loadMig(getMigKey(MIG)))?.description).toBeUndefined()
+      expect((await loadMigByKey(getMigKey(MIG)))?.description).toBeUndefined()
     )
 
     // Redo restores it.
     await user.keyboard("{Control>}{Shift>}z{/Shift}{/Control}")
     await screen.findByText("Draft note")
     await waitFor(async () =>
-      expect((await loadMig(getMigKey(MIG)))?.description).toBe("Draft note")
+      expect((await loadMigByKey(getMigKey(MIG)))?.description).toBe(
+        "Draft note"
+      )
     )
   })
 
@@ -398,14 +405,14 @@ describe("MigEditor", () => {
     )
     await user.click(screen.getByRole("treeitem", { name: "Document" }))
     await waitFor(async () =>
-      expect((await loadMig(getMigKey(MIG)))?.description).toBe("Keep me")
+      expect((await loadMigByKey(getMigKey(MIG)))?.description).toBe("Keep me")
     )
 
     // Re-enter edit mode (textarea focused) and press Ctrl-Z: the MIG-level undo
     // must not fire — it stays the browser's native text-undo.
     await user.click(screen.getByRole("button", { name: "Edit Description" }))
     await user.keyboard("{Control>}z{/Control}")
-    expect((await loadMig(getMigKey(MIG)))?.description).toBe("Keep me")
+    expect((await loadMigByKey(getMigKey(MIG)))?.description).toBe("Keep me")
   })
 
   it("warns (but does not block) when max occurs is below min occurs", async () => {
@@ -429,7 +436,7 @@ describe("MigEditor", () => {
     )
     // The value is still accepted (advisory, non-blocking).
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.minOccurs
     ).toBe(2)
   })
@@ -475,7 +482,7 @@ describe("MigEditor", () => {
     await user.type(minInput, "0")
     await user.tab()
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.minOccurs
     ).toBe(0)
 
@@ -488,7 +495,7 @@ describe("MigEditor", () => {
     })
     await user.clear(maxInput)
     await user.tab()
-    const saved = await loadMig(getMigKey(MIG))
+    const saved = await loadMigByKey(getMigKey(MIG))
     const override = saved?.elementOverrides["/DocumentTag"]
     expect(override && "maxOccurs" in override).toBe(true)
     expect(override?.maxOccurs).toBeNull()
@@ -499,7 +506,7 @@ describe("MigEditor", () => {
     })
     await user.click(resets[0])
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.minOccurs
     ).toBeUndefined()
   })
@@ -518,16 +525,18 @@ describe("MigEditor", () => {
 
   it("shows inherited cardinality from the parent MIG in the tree", async () => {
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
       elementOverrides: { "/DocumentTag/GrpHdrTag": { maxOccurs: 3 } },
     }
     const child: MessageImplementationGuide = {
+      id: "Child",
       name: "Child",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
-      parentMIG: "Base:1",
+      parent: { kind: "id", id: "Base" },
       elementOverrides: {},
     }
     await saveMig(parent)
@@ -611,7 +620,7 @@ describe("MigEditor", () => {
 
     // Persisted as a MIG-specific (additional) constraint on the root path.
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({ "New constraint": { definition: "" } })
   })
@@ -635,7 +644,7 @@ describe("MigEditor", () => {
     await add()
 
     const names = Object.keys(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints ?? {}
     )
     expect(names).toEqual(["New constraint", "New constraint 2"])
@@ -668,7 +677,7 @@ describe("MigEditor", () => {
     await user.tab() // blur commits
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({
       "New constraint": {
@@ -704,7 +713,7 @@ describe("MigEditor", () => {
 
     // Expression is stored as an optional field alongside name/definition.
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({
       "New constraint": { definition: "", expression: "Amt > 0" },
@@ -732,7 +741,7 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("menuitem", { name: /disable/i }))
 
     // The off switch lands on the added constraint, not in constraintOverrides.
-    const saved = (await loadMig(getMigKey(MIG)))?.elementOverrides[
+    const saved = (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
       "/DocumentTag"
     ]
     expect(saved?.additionalConstraints).toEqual({
@@ -767,7 +776,7 @@ describe("MigEditor", () => {
 
     // Re-enabling prunes the flag back to the minimal form.
     expect(
-      (await loadMig(getMigKey(guide)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(guide)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({ Mine: { definition: "" } })
   })
@@ -800,7 +809,7 @@ describe("MigEditor", () => {
 
     // Renamed in storage and re-selected in the tree under its new path.
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({ "Settlement rule": { definition: "" } })
     const node = await screen.findByRole("treeitem", {
@@ -839,7 +848,7 @@ describe("MigEditor", () => {
     await user.tab()
 
     const names = Object.keys(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints ?? {}
     )
     expect(names).toEqual(["New constraint", "New constraint 2"])
@@ -897,7 +906,7 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides
     ).toEqual({ StdRule: { expression: "Amt > 0" } })
   })
@@ -924,6 +933,7 @@ describe("MigEditor", () => {
       ],
     }
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -935,7 +945,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)
@@ -1003,7 +1013,7 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("menuitem", { name: /disable/i }))
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides
     ).toEqual({ StdRule: { disabled: true } })
   })
@@ -1011,6 +1021,7 @@ describe("MigEditor", () => {
   it("badges an inherited-disabled standard rule and re-enables it from the menu", async () => {
     const user = userEvent.setup()
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -1022,7 +1033,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)
@@ -1050,7 +1061,7 @@ describe("MigEditor", () => {
 
     // Re-enabling the inherited-off rule records an explicit `disabled: false`.
     expect(
-      (await loadMig(getMigKey(child)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(child)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides
     ).toEqual({ StdRule: { disabled: false } })
 
@@ -1092,7 +1103,7 @@ describe("MigEditor", () => {
 
     // Enabling returns to the ISO baseline, so the override is dropped entirely.
     expect(
-      (await loadMig(getMigKey(guide)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(guide)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
   })
 
@@ -1147,6 +1158,7 @@ describe("MigEditor", () => {
 
   it("colours a node overridden only by a parent MIG in the inherited colour", async () => {
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -1154,7 +1166,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)
@@ -1252,6 +1264,7 @@ describe("MigEditor", () => {
   it("shows an inherited (parent-MIG) constraint and overlays an expression on it", async () => {
     const user = userEvent.setup()
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -1263,7 +1276,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)
@@ -1294,7 +1307,7 @@ describe("MigEditor", () => {
 
     // The overlay lands on the child MIG, keyed by the inherited rule's name.
     expect(
-      (await loadMig(getMigKey(child)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(child)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides
     ).toEqual({ InhRule: { expression: "Amt > 0" } })
   })
@@ -1345,7 +1358,7 @@ describe("MigEditor", () => {
       screen.queryByRole("treeitem", { name: /constraint new constraint$/i })
     ).not.toBeInTheDocument()
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
     expect(screen.getByRole("treeitem", { name: "Document" })).toHaveAttribute(
       "aria-selected",
@@ -1356,16 +1369,18 @@ describe("MigEditor", () => {
   it("shows the parent MIG's value as the inherited baseline and resets to it", async () => {
     const user = userEvent.setup()
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
       elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 20 } },
     }
     const child: MessageImplementationGuide = {
+      id: "Child",
       name: "Child",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
-      parentMIG: "Base:1",
+      parent: { kind: "id", id: "Base" },
       elementOverrides: {},
     }
     await saveMig(parent)
@@ -1393,7 +1408,7 @@ describe("MigEditor", () => {
     await user.type(input, "15")
     await user.tab()
     expect(
-      (await loadMig(getMigKey(child)))?.elementOverrides[
+      (await loadMigByKey(getMigKey(child)))?.elementOverrides[
         "/DocumentTag/GrpHdrTag"
       ]?.maxLength
     ).toBe(15)
@@ -1406,7 +1421,7 @@ describe("MigEditor", () => {
       within(panel).getByRole("button", { name: /reset to inherited/i })
     )
     expect(
-      (await loadMig(getMigKey(child)))?.elementOverrides[
+      (await loadMigByKey(getMigKey(child)))?.elementOverrides[
         "/DocumentTag/GrpHdrTag"
       ]
     ).toBeUndefined()
@@ -1447,8 +1462,9 @@ describe("MigEditor", () => {
     await user.type(input, "2")
     await user.tab()
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag/RateTag"]
-        ?.fractionDigits
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
+        "/DocumentTag/RateTag"
+      ]?.fractionDigits
     ).toBe(2)
   })
 
@@ -1569,7 +1585,7 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides[
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
         "/DocumentTag/GrpHdrTag"
       ]?.maxLength
     ).toBe(20)
@@ -1601,8 +1617,9 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag/RateTag"]
-        ?.maxInclusive
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
+        "/DocumentTag/RateTag"
+      ]?.maxInclusive
     ).toBe(99.99)
   })
 
@@ -1632,7 +1649,7 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides[
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
         "/DocumentTag/GrpHdrTag"
       ]?.pattern
     ).toBe("\\d\\d\\d")
@@ -1660,8 +1677,9 @@ describe("MigEditor", () => {
     )
     await user.click(within(panel).getByRole("button", { name: "Remove INAC" }))
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag/StsTag"]
-        ?.allowedValues
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
+        "/DocumentTag/StsTag"
+      ]?.allowedValues
     ).toEqual(["ACTV"])
 
     // Add a custom value (Enter adds, avoiding the per-list Add buttons).
@@ -1670,8 +1688,9 @@ describe("MigEditor", () => {
       "PEND{Enter}"
     )
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag/StsTag"]
-        ?.allowedValues
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
+        "/DocumentTag/StsTag"
+      ]?.allowedValues
     ).toEqual(["ACTV", "PEND"])
   })
 
@@ -1695,8 +1714,9 @@ describe("MigEditor", () => {
     )
     await user.click(within(panel).getByRole("button", { name: "Remove 2.0" }))
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag/RateTag"]
-        ?.examples
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
+        "/DocumentTag/RateTag"
+      ]?.examples
     ).toEqual(["1.5"])
   })
 
@@ -1880,9 +1900,9 @@ describe("MigEditor", () => {
       "Usage"
     )
     await user.keyboard("{Enter}")
-    expect((await loadMig(getMigKey(MIG)))?.elementAnnotationNames).toEqual([
-      "Usage",
-    ])
+    expect(
+      (await loadMigByKey(getMigKey(MIG)))?.elementAnnotationNames
+    ).toEqual(["Usage"])
 
     // Its value field now appears in the detail panel; set this element's value.
     await user.click(
@@ -1894,7 +1914,7 @@ describe("MigEditor", () => {
     )
     await user.tab()
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.annotations
     ).toEqual({ Usage: "debit only" })
 
@@ -1903,7 +1923,7 @@ describe("MigEditor", () => {
       within(meta).getByRole("button", { name: "Edit Element annotations" })
     )
     await user.click(within(meta).getByRole("button", { name: "Remove Usage" }))
-    const saved = await loadMig(getMigKey(MIG))
+    const saved = await loadMigByKey(getMigKey(MIG))
     expect(saved?.elementAnnotationNames).toBeUndefined()
     expect(saved?.elementOverrides["/DocumentTag"]).toBeUndefined()
   })
@@ -1913,6 +1933,7 @@ describe("MigEditor", () => {
     // The parent declares three names and sets values; the child declares only
     // two of them and overrides one. Only the child's own names are shown.
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -1925,7 +1946,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
       elementAnnotationNames: ["Owner", "Usage"],
       elementOverrides: {
         "/DocumentTag/GrpHdrTag": { annotations: { Owner: "mine" } },
@@ -1960,6 +1981,7 @@ describe("MigEditor", () => {
     // The parent adds a constraint carrying a Severity annotation; the child
     // inherits the constraint and declares Severity in its own names.
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -1977,7 +1999,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
       constraintAnnotationNames: ["Severity"],
       elementOverrides: {},
     }
@@ -2009,7 +2031,7 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(
-      (await loadMig(getMigKey(child)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(child)))?.elementOverrides["/DocumentTag"]
         ?.constraintOverrides?.R1?.annotations
     ).toEqual({ Severity: "low" })
     // Now overridden here → the ★ chip, with the inherited value as baseline.
@@ -2050,7 +2072,7 @@ describe("MigEditor", () => {
       "Severity"
     )
     await user.keyboard("{Enter}")
-    const declared = await loadMig(getMigKey(MIG))
+    const declared = await loadMigByKey(getMigKey(MIG))
     expect(declared?.constraintAnnotationNames).toEqual(["Severity"])
     expect(declared?.elementAnnotationNames).toBeUndefined()
 
@@ -2064,7 +2086,7 @@ describe("MigEditor", () => {
     )
     await user.tab()
     expect(
-      (await loadMig(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({
       "New constraint": {
@@ -2083,20 +2105,21 @@ describe("MigEditor", () => {
     await user.click(
       within(meta).getByRole("button", { name: "Remove Severity" })
     )
-    const saved = await loadMig(getMigKey(MIG))
+    const saved = await loadMigByKey(getMigKey(MIG))
     expect(saved?.constraintAnnotationNames).toBeUndefined()
     expect(
       saved?.elementOverrides["/DocumentTag"]?.additionalConstraints
     ).toEqual({ "New constraint": { definition: "" } })
   })
 
-  it("re-versions the MIG (metadata), re-keys storage, repoints children and re-routes", async () => {
+  it("re-versions the MIG (metadata) as one record update, and re-routes", async () => {
     const user = userEvent.setup()
     const child: MessageImplementationGuide = {
+      id: "Child",
       name: "Child",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
-      parentMIG: "EPC Guide:1.0",
+      parent: { kind: "id", id: "EPC Guide" },
       elementOverrides: {},
     }
     await saveMig(MIG)
@@ -2113,21 +2136,27 @@ describe("MigEditor", () => {
 
     await waitFor(async () => {
       // Stored under the new key; the old key is gone.
-      expect(await loadMig("EPC Guide:2.0")).toMatchObject({ version: "2.0" })
+      expect(await loadMigByKey("EPC Guide:2.0")).toMatchObject({
+        version: "2.0",
+      })
     })
-    expect(await loadMig("EPC Guide:1.0")).toBeNull()
-    // The child's parentMIG followed the re-key, and the route points at it.
-    expect((await loadMig("Child:1"))?.parentMIG).toBe("EPC Guide:2.0")
+    expect(await loadMigByKey("EPC Guide:1.0")).toBeNull()
+    // The record kept its id, so the child's link needed no rewrite at all.
+    expect((await loadMigByKey("Child:1"))?.parent).toEqual({
+      kind: "id",
+      id: "EPC Guide",
+    })
     expect(window.location.hash).toBe("#mig/EPC%20Guide%3A2.0")
   })
 
   it("renames the MIG from the header title, repointing children and re-routing", async () => {
     const user = userEvent.setup()
     const child: MessageImplementationGuide = {
+      id: "Child",
       name: "Child",
       version: "1",
       messageIdentifier: "pacs.008.001.10",
-      parentMIG: "EPC Guide:1.0",
+      parent: { kind: "id", id: "EPC Guide" },
       elementOverrides: {},
     }
     await saveMig(MIG)
@@ -2142,16 +2171,19 @@ describe("MigEditor", () => {
     await user.tab()
 
     await waitFor(async () => {
-      expect(await loadMig("Header Renamed:1.0")).toMatchObject({
+      expect(await loadMigByKey("Header Renamed:1.0")).toMatchObject({
         name: "Header Renamed",
       })
     })
-    expect(await loadMig("EPC Guide:1.0")).toBeNull()
-    expect((await loadMig("Child:1"))?.parentMIG).toBe("Header Renamed:1.0")
+    expect(await loadMigByKey("EPC Guide:1.0")).toBeNull()
+    expect((await loadMigByKey("Child:1"))?.parent).toEqual({
+      kind: "id",
+      id: "EPC Guide",
+    })
     expect(window.location.hash).toBe("#mig/Header%20Renamed%3A1.0")
   })
 
-  it("snapshots an edit into history and moves it on rename", async () => {
+  it("snapshots an edit into history, which a rename leaves in place", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
@@ -2165,7 +2197,7 @@ describe("MigEditor", () => {
     )
     await user.tab()
 
-    // Rename via the header → flushes the burst, then moves the history.
+    // Rename via the header → flushes the burst before the route moves.
     await user.click(screen.getByRole("button", { name: "Edit MIG name" }))
     const input = screen.getByRole("textbox", { name: "MIG name" })
     await user.clear(input)
@@ -2173,16 +2205,17 @@ describe("MigEditor", () => {
     await user.tab()
 
     await waitFor(async () => {
-      const revs = await loadRevisions("Renamed:1.0")
-      // Baseline (as opened) + the description edit, now under the new key.
+      // History hangs off the stable id, so the rename didn't move it.
+      const revs = await loadRevisions(MIG.id)
+      // Baseline (as opened) + the description edit.
       expect(revs.map((r) => r.summary)).toEqual(["Initial", "description"])
     })
-    expect(await loadRevisions("EPC Guide:1.0")).toEqual([])
   })
 
   it("surfaces a header rename collision inline", async () => {
     const user = userEvent.setup()
     const taken: MessageImplementationGuide = {
+      id: "Taken",
       name: "Taken",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -2200,13 +2233,16 @@ describe("MigEditor", () => {
     await user.tab()
 
     expect(await screen.findByText(/already exists/i)).toBeInTheDocument()
-    expect(await loadMig("EPC Guide:1.0")).toMatchObject({ name: "EPC Guide" })
+    expect(await loadMigByKey("EPC Guide:1.0")).toMatchObject({
+      name: "EPC Guide",
+    })
   })
 
   it("offers same-message MIGs as parents and autosaves the choice", async () => {
     const user = userEvent.setup()
     const base: MessageImplementationGuide = {
       ...MIG,
+      id: "base",
       name: "Base",
       description: undefined,
     }
@@ -2219,15 +2255,16 @@ describe("MigEditor", () => {
     await user.click(screen.getByRole("button", { name: /edit parent mig/i }))
     await user.selectOptions(
       screen.getByRole("combobox", { name: "Parent MIG" }),
-      "Base:1.0"
+      "base"
     )
 
-    const saved = await loadMig(getMigKey(MIG))
-    expect(saved?.parentMIG).toBe("Base:1.0")
+    const saved = await loadMigByKey(getMigKey(MIG))
+    expect(saved?.parent).toEqual({ kind: "id", id: "base" })
   })
 
   it("links the parent MIG name to its page", async () => {
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -2235,7 +2272,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)
@@ -2250,8 +2287,9 @@ describe("MigEditor", () => {
   it("warns when the parent MIG isn't loaded", async () => {
     const child: MessageImplementationGuide = {
       ...MIG,
+      id: "child",
       name: "Child",
-      parentMIG: "Ghost:1.0",
+      parent: { kind: "key", key: "Ghost:1.0" },
     }
     await saveMig(child)
     render(<MigEditor migKey={getMigKey(child)} repo={REPO} />)
@@ -2263,6 +2301,7 @@ describe("MigEditor", () => {
   it("warns when the MIG's message isn't in the repository", async () => {
     const orphan: MessageImplementationGuide = {
       ...MIG,
+      id: "orphan",
       name: "Orphan",
       messageIdentifier: "camt.999.001.01",
     }
@@ -2299,12 +2338,13 @@ describe("MigEditor", () => {
     expect(undoBtn).toBeEnabled()
     await user.click(undoBtn)
     await waitFor(async () =>
-      expect((await loadMig(getMigKey(MIG)))?.description).toBeUndefined()
+      expect((await loadMigByKey(getMigKey(MIG)))?.description).toBeUndefined()
     )
   })
 
   it("shows the chain bar with ISO, ancestors and this MIG", async () => {
     const parent: MessageImplementationGuide = {
+      id: "Base",
       name: "Base",
       version: "1.0",
       messageIdentifier: "pacs.008.001.10",
@@ -2312,7 +2352,7 @@ describe("MigEditor", () => {
     }
     const child: MessageImplementationGuide = {
       ...MIG,
-      parentMIG: getMigKey(parent),
+      parent: { kind: "id", id: parent.id },
     }
     await saveMig(parent)
     await saveMig(child)

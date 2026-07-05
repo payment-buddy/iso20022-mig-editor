@@ -26,8 +26,7 @@ import {
   setOverrideField,
   updateConstraint,
 } from "@/core/mig/overrides"
-import { deleteMig, loadAllMigs, saveMig } from "@/core/storage/migStore"
-import { renameRevisions } from "@/core/storage/revisionStore"
+import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import type {
   ERepository,
   MessageImplementationGuide,
@@ -135,8 +134,9 @@ export function MigEditor({
   }, [migKey])
 
   // Auto-snapshot edits into the MIG's revision history (debounced; flushes on
-  // unmount). `flushRevisions` lets the rename flow commit before it re-keys.
-  const flushRevisions = useRevisionSnapshots(migKey, mig)
+  // unmount). History follows the MIG's stable id, so a rename doesn't move it;
+  // `flushRevisions` still lets the rename flow commit before the route changes.
+  const flushRevisions = useRevisionSnapshots(mig?.id ?? null, mig)
 
   // One memoized projection per edit — the single source every read-side
   // consumer folds over (tree, detail panels, diagnostics, instance
@@ -185,7 +185,7 @@ export function MigEditor({
   // Apply a MIG state: reflect it locally and autosave (no history side effects).
   const applyMig = (next: MessageImplementationGuide) => {
     setMig(next)
-    setAllMigs((prev) => prev.map((m) => (getMigKey(m) === migKey ? next : m)))
+    setAllMigs((prev) => prev.map((m) => (m.id === next.id ? next : m)))
     saveMig(next).catch((err) => console.error("Failed to save MIG:", err))
   }
 
@@ -306,24 +306,24 @@ export function MigEditor({
     }
   }, [])
 
-  // Rename (name and/or version) → a new identity key: write under the new key,
-  // repoint child MIGs' parentMIG, drop the old key, move the revision history,
-  // and route to the new one. Returns an error message, or `null` on success/no-op.
+  // Rename (name and/or version) → a new human key. The MIG's identity is its
+  // stable id, so this is one record update: children keep pointing at the same
+  // id and the revision history stays put. Only the route (and the session's
+  // undo stacks, which are keyed by route) follow. Returns an error message, or
+  // `null` on success/no-op.
   const rename = async (
     name: string,
     version: string
   ): Promise<string | null> => {
-    const result = renameMig(allMigs, migKey, name, version)
+    if (!mig) return null
+    const result = renameMig(allMigs, mig.id, name, version)
     if (!result.ok) return result.error
     if (!result.changed) return null
-    await flushRevisions() // commit any pending burst under the old key first
+    await flushRevisions() // commit any pending burst before the route moves
     await saveMig(result.renamed)
-    await Promise.all(result.reparented.map(saveMig))
-    await deleteMig(result.oldKey)
-    await renameRevisions(result.oldKey, result.newKey)
-    // The undo/redo stacks follow the MIG to its new key (session store).
-    moveEditorHistory(result.oldKey, result.newKey)
-    navigate({ name: "mig", key: result.newKey })
+    const newKey = getMigKey(result.renamed)
+    moveEditorHistory(migKey, newKey)
+    navigate({ name: "mig", key: newKey })
     return null
   }
 
@@ -438,7 +438,9 @@ export function MigEditor({
           />
           <Button
             size="sm"
-            onClick={() => downloadMigs([mig], () => buildPathOrder(root))}
+            onClick={() =>
+              downloadMigs([mig], () => buildPathOrder(root), allMigs)
+            }
           >
             <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
             Download

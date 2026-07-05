@@ -11,8 +11,8 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMig, saveMig } from "@/core/storage/migStore"
-import { loadRevisions, saveRevisions } from "@/core/storage/revisionStore"
+import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import { appendRevision } from "@/core/mig/revisions"
 import type {
   ERepository,
@@ -73,6 +73,7 @@ const repoWith = (root: MessageElement): ERepository => ({
 const mig = (
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide => ({
+  id: "epc",
   name: "EPC",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
@@ -86,7 +87,7 @@ const seedHistory = async () => {
   let revs = appendRevision([], base, 1000)
   revs = appendRevision(revs, edited, 2000)
   await saveMig(edited)
-  await saveRevisions("EPC:1.0", revs)
+  await appendRevisions("epc", revs)
 }
 
 afterEach(async () => {
@@ -122,7 +123,7 @@ describe("MigHistory", () => {
     let revs = appendRevision([], base, 1000)
     revs = appendRevision(revs, merged, 2000, "Merged")
     await saveMig(merged)
-    await saveRevisions("EPC:1.0", revs)
+    await appendRevisions("epc", revs)
     render(<MigHistory migKey="EPC:1.0" repo={emptyRepo} />)
 
     // The newest ("Merged") revision is selected by default and shows its diff,
@@ -148,9 +149,9 @@ describe("MigHistory", () => {
 
     await waitFor(async () => {
       // Restored to the baseline (no overrides).
-      expect((await loadMig("EPC:1.0"))?.elementOverrides).toEqual({})
+      expect((await loadMigByKey("EPC:1.0"))?.elementOverrides).toEqual({})
     })
-    const revs = await loadRevisions("EPC:1.0")
+    const revs = await loadRevisions("epc")
     expect(revs[revs.length - 1].summary).toBe("Reverted")
     expect(window.location.hash).toBe("#mig/EPC%3A1.0")
   })
@@ -165,8 +166,8 @@ describe("MigHistory", () => {
       },
     })
     await saveMig(current)
-    await saveRevisions(
-      "EPC:1.0",
+    await appendRevisions(
+      "epc",
       appendRevision(appendRevision([], mig(), 1000), current, 2000)
     )
     render(<MigHistory migKey="EPC:1.0" repo={repo} />)

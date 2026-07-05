@@ -1,3 +1,4 @@
+import { toMigDocuments } from "@/core/mig/migDocument"
 import { buildMigMarkdown } from "@/core/mig/migMarkdown"
 import { buildMigsXlsx, buildMigXlsx } from "@/core/mig/migXlsx"
 import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
@@ -7,6 +8,7 @@ import { MARKDOWN, saveTextFile, XLSX, YAML } from "@/lib/saveFile"
 import type {
   MessageDefinition,
   MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 
 /**
@@ -16,11 +18,13 @@ import type {
  * `MessageImplementationGuides.yaml`. Returns `null` for an empty selection.
  * `pathOrderFor` (e.g. from `makePathOrderResolver`) schema-orders each MIG's
  * overrides; without it, paths fall back to alphabetical order (emergency
- * backups only).
+ * backups only). `pool` is the MIG set parent links are named from — pass every
+ * loaded MIG so exporting a child alone still records its parent.
  */
 export function buildMigDownload(
   migs: MessageImplementationGuide[],
-  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
+  pathOrderFor?: (mig: MigDocument) => Map<string, number> | undefined,
+  pool?: MessageImplementationGuide[]
 ): { filename: string; content: string } | null {
   if (migs.length === 0) return null
   return {
@@ -28,7 +32,10 @@ export function buildMigDownload(
       migs.length === 1
         ? `${migs[0].name}-${migs[0].version}.yaml`
         : "MessageImplementationGuides.yaml",
-    content: serializeMigStream(migs, pathOrderFor),
+    content: serializeMigStream(
+      toMigDocuments(migs, pool ?? migs),
+      pathOrderFor
+    ),
   }
 }
 
@@ -39,7 +46,7 @@ export function buildMigDownload(
  * order (the documented emergency form).
  */
 export async function loadBackupPathOrderResolver(): Promise<
-  ((mig: MessageImplementationGuide) => Map<string, number> | undefined) | undefined
+  ((mig: MigDocument) => Map<string, number> | undefined) | undefined
 > {
   try {
     const repo = await loadERepository()
@@ -52,9 +59,10 @@ export async function loadBackupPathOrderResolver(): Promise<
 /** Trigger a browser download of the selected MIGs as canonical YAML. */
 export async function downloadMigs(
   migs: MessageImplementationGuide[],
-  pathOrderFor?: (mig: MessageImplementationGuide) => Map<string, number> | undefined
+  pathOrderFor?: (mig: MigDocument) => Map<string, number> | undefined,
+  pool?: MessageImplementationGuide[]
 ): Promise<void> {
-  const file = buildMigDownload(migs, pathOrderFor)
+  const file = buildMigDownload(migs, pathOrderFor, pool)
   if (file) await saveTextFile(file, YAML)
 }
 

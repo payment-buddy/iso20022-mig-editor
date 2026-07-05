@@ -5,6 +5,7 @@ import { appendRevision, summarizeChange } from "./revisions"
 const mig = (
   over: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide => ({
+  id: "epc",
   name: "EPC",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
@@ -38,9 +39,9 @@ describe("summarizeChange", () => {
     expect(summarizeChange(mig(), mig({ description: "x" }))).toBe(
       "description"
     )
-    expect(summarizeChange(mig(), mig({ parentMIG: "Base:1.0" }))).toBe(
-      "parent"
-    )
+    expect(
+      summarizeChange(mig(), mig({ parent: { kind: "id", id: "base" } }))
+    ).toBe("parent")
     expect(summarizeChange(mig(), mig({ version: "2.0" }))).toBe("renamed")
     expect(
       summarizeChange(mig(), mig({ elementAnnotationNames: ["Owner"] }))

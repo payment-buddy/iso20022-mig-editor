@@ -1,16 +1,18 @@
-// Duplicate handling for MIG import. Incoming MIGs are keyed
+// Duplicate handling for MIG import. Incoming MIG *documents* are keyed
 // by `name:version`; when a key already exists the user resolves how to bring it
 // in — skip the duplicates, upload them as a new (version-bumped) identity, or
-// overwrite the existing ones. Pure; the dialog/list wiring lives in the UI.
+// overwrite the existing ones. Overwriting keeps the stored MIG's stable id
+// (`adoptMigDocuments` reuses it), so its history and children survive.
+// Pure; the dialog/list wiring lives in the UI.
 
 import { getMigKey } from "./migKey"
-import type { MessageImplementationGuide } from "@/core/types/types"
+import type { MigDocument } from "@/core/types/types"
 
 export type DuplicateResolution = "skip" | "overwrite" | "new"
 
 /** Keys among `incoming` that already exist in `existing`. */
 export function duplicateKeysOf(
-  incoming: MessageImplementationGuide[],
+  incoming: MigDocument[],
   existing: Iterable<string>
 ): Set<string> {
   const have = new Set(existing)
@@ -27,11 +29,11 @@ export function duplicateKeysOf(
  * `timestamp` is passed in (not read from the clock) so the result is pure.
  */
 export function migsForResolution(
-  incoming: MessageImplementationGuide[],
+  incoming: MigDocument[],
   duplicateKeys: Set<string>,
   resolution: DuplicateResolution,
   timestamp: number
-): MessageImplementationGuide[] {
+): MigDocument[] {
   switch (resolution) {
     case "overwrite":
       return incoming

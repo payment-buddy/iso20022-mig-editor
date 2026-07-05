@@ -3,7 +3,7 @@ import { makePathOrderResolver } from "./pathOrderResolver"
 import type {
   ERepository,
   MessageElement,
-  MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 
 function el(xmlTag: string, children: MessageElement[] = []): MessageElement {
@@ -57,7 +57,7 @@ const REPO: ERepository = {
   ],
 }
 
-const mig = (messageIdentifier: string): MessageImplementationGuide => ({
+const mig = (messageIdentifier: string): MigDocument => ({
   name: "M",
   version: "1",
   messageIdentifier,

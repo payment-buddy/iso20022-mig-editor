@@ -92,6 +92,7 @@ function mig(
   extra: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide {
   return {
+    id: name,
     name,
     version: "1.0",
     messageIdentifier: "pacs.008.001.08",
@@ -341,7 +342,7 @@ describe("buildMigExportRows — provenance and annotations", () => {
     },
     {
       version: "2.0",
-      parentMIG: "Base:1.0",
+      parent: { kind: "id", id: "Base" },
       constraintAnnotationNames: ["Usage"],
     }
   )

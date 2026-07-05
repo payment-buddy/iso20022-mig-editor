@@ -60,6 +60,7 @@ const repo: ERepository = {
 }
 
 const mig: MessageImplementationGuide = {
+  id: "my-ct",
   name: "My CT",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react"
 import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { getMigKey } from "@/core/mig/migKey"
 import {
   emptyTrash,
   loadTrash,
@@ -14,7 +13,7 @@ import { hashFor } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
 
 /** A pending permanent-deletion confirmation: one MIG, or the whole trash. */
-type Confirm = { kind: "purge"; key: string; label: string } | { kind: "empty" }
+type Confirm = { kind: "purge"; id: string; label: string } | { kind: "empty" }
 
 /**
  * The Trash (`#trash`): MIGs deleted from the home list land here (with their
@@ -40,14 +39,14 @@ export function MigTrash() {
 
   useEffect(refresh, [refresh])
 
-  const restore = async (key: string) => {
-    await restoreFromTrash(key)
+  const restore = async (id: string) => {
+    await restoreFromTrash(id)
     refresh()
   }
 
   const runConfirm = async () => {
     if (!confirm) return
-    if (confirm.kind === "purge") await purgeFromTrash(confirm.key)
+    if (confirm.kind === "purge") await purgeFromTrash(confirm.id)
     else await emptyTrash()
     setConfirm(null)
     refresh()
@@ -123,9 +122,8 @@ export function MigTrash() {
           </thead>
           <tbody>
             {items.map(({ mig, deletedAt }) => {
-              const key = getMigKey(mig)
               return (
-                <tr key={key} className="hover:bg-muted">
+                <tr key={mig.id} className="hover:bg-muted">
                   <td className="border-b border-border px-2 py-1.5 font-medium">
                     {mig.name}
                   </td>
@@ -143,7 +141,7 @@ export function MigTrash() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void restore(key)}
+                        onClick={() => void restore(mig.id)}
                       >
                         <ArrowCounterClockwiseIcon
                           data-icon="inline-start"
@@ -158,7 +156,7 @@ export function MigTrash() {
                         onClick={() =>
                           setConfirm({
                             kind: "purge",
-                            key,
+                            id: mig.id,
                             label: `${mig.name} ${mig.version}`,
                           })
                         }

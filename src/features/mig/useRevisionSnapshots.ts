@@ -1,20 +1,21 @@
 import { useCallback, useEffect, useRef } from "react"
 import { appendRevision, summarizeChange } from "@/core/mig/revisions"
-import { loadRevisions, saveRevisions } from "@/core/storage/revisionStore"
+import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 const DEBOUNCE_MS = 1500
 
 /**
  * Auto-snapshot a MIG's edits into its revision history. Watches the live `mig`; after a burst of edits settles (~1.5 s idle)
- * it appends a revision, and it **flushes on unmount** so navigating away / re-
- * keying commits a pending burst. The state as first loaded is the baseline:
+ * it appends a revision, and it **flushes on unmount** so navigating away
+ * commits a pending burst. The state as first loaded is the baseline:
  * it's stored (as the first revision) only once a real edit lands, so a view-only
  * open creates nothing. Returns `flush` so the rename flow can commit before it
- * re-keys (then move the history with `renameRevisions`).
+ * re-routes. History is keyed by the MIG's stable `id`, so a rename leaves it
+ * exactly where it is; `null` (no MIG loaded) disables snapshotting.
  */
 export function useRevisionSnapshots(
-  migKey: string,
+  migId: string | null,
   mig: MessageImplementationGuide | null
 ): () => Promise<void> {
   const revisionsRef = useRef<Awaited<ReturnType<typeof loadRevisions>>>([])
@@ -27,10 +28,11 @@ export function useRevisionSnapshots(
   const latestRef = useRef<MessageImplementationGuide | null>(null)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  // Load any existing history once (the editor remounts per migKey).
+  // Load any existing history once (the editor remounts per MIG).
   useEffect(() => {
+    if (!migId) return
     let active = true
-    loadRevisions(migKey).then((revs) => {
+    loadRevisions(migId).then((revs) => {
       if (!active) return
       revisionsRef.current = revs
       loadedRef.current = true
@@ -43,7 +45,7 @@ export function useRevisionSnapshots(
     return () => {
       active = false
     }
-  }, [migKey])
+  }, [migId])
 
   const flush = useCallback(async (): Promise<void> => {
     if (timerRef.current) {
@@ -52,7 +54,8 @@ export function useRevisionSnapshots(
     }
     const next = latestRef.current
     // Nothing loaded yet, nothing edited, or unchanged since the last snapshot.
-    if (!loadedRef.current || !next || next === lastRef.current) return
+    if (!migId || !loadedRef.current || !next || next === lastRef.current)
+      return
     // A new object reference isn't a real change: an edit reverted within the
     // burst, or a value set back to its inherited baseline (which auto-clears the
     // override), lands here semantically identical to the last snapshot. Skip it
@@ -64,7 +67,8 @@ export function useRevisionSnapshots(
       lastRef.current = next
       return
     }
-    let revs = revisionsRef.current
+    const stored = revisionsRef.current
+    let revs = stored
     if (revs.length === 0 && baselineRef.current) {
       revs = appendRevision(
         revs,
@@ -75,8 +79,9 @@ export function useRevisionSnapshots(
     revs = appendRevision(revs, next, Date.now())
     revisionsRef.current = revs
     lastRef.current = next
-    await saveRevisions(migKey, revs)
-  }, [migKey])
+    // Only the new revisions are written — history is append-only per record.
+    await appendRevisions(migId, revs.slice(stored.length))
+  }, [migId])
 
   // Track the latest mig; capture the baseline on first sight, debounce after.
   useEffect(() => {
@@ -92,7 +97,7 @@ export function useRevisionSnapshots(
     timerRef.current = setTimeout(() => void flush(), DEBOUNCE_MS)
   }, [mig, flush])
 
-  // Commit a pending burst when the editor unmounts (navigate away / re-key).
+  // Commit a pending burst when the editor unmounts (navigate away).
   useEffect(() => () => void flush(), [flush])
 
   return flush

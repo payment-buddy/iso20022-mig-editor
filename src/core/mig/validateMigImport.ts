@@ -1,12 +1,14 @@
-// Zod validation for imported MIG YAML. The
-// schema mirrors the `MessageImplementationGuide` interface in `types.ts` and is
-// pinned to it with `satisfies z.ZodType<…>`, so a drift between the two is a
-// compile error. `formatVersion` is enforced (absent or 1 accepted, anything
-// else is a clear error); accepted it is stripped like any other unknown key.
+// Zod validation for imported MIG YAML. The schema mirrors the `MigDocument`
+// interface in `types.ts` — the *file* shape, with no stable id and the parent
+// named `name:version` — and is pinned to it with `satisfies z.ZodType<…>`, so
+// a drift between the two is a compile error. `adoptMigDocuments` turns the
+// validated documents into stored MIGs. `formatVersion` is enforced (absent or
+// 1 accepted, anything else is a clear error); accepted it is stripped like any
+// other unknown key.
 
 import { z } from "zod"
 import type { CompositeKey, FieldKey } from "@/core/model/fields"
-import type { MessageImplementationGuide } from "@/core/types/types"
+import type { MigDocument } from "@/core/types/types"
 
 const additionalConstraint = z.object({
   definition: z.string(),
@@ -63,10 +65,10 @@ export const migSchema = z.object({
   elementAnnotationNames: z.array(z.string()).optional(),
   constraintAnnotationNames: z.array(z.string()).optional(),
   elementOverrides: z.record(z.string(), elementOverride),
-}) satisfies z.ZodType<MessageImplementationGuide>
+}) satisfies z.ZodType<MigDocument>
 
 export type ImportResult =
-  | { ok: true; mig: MessageImplementationGuide }
+  | { ok: true; doc: MigDocument }
   | { ok: false; errors: string[] }
 
 /** Readable `field.path: message` lines from a Zod error. */
@@ -81,8 +83,9 @@ function formatIssues(error: z.ZodError): string[] {
 const FORMAT_VERSION = 1
 
 /**
- * Validate one parsed YAML object as a MIG. On success returns the (extra-key-
- * stripped) MIG; on failure, readable error lines for the upload UI to surface.
+ * Validate one parsed YAML object as a MIG document. On success returns the
+ * (extra-key-stripped) document; on failure, readable error lines for the
+ * upload UI to surface.
  * `formatVersion` is enforced first: absent or the supported version proceeds
  * (and is stripped like any unknown key); anything else is a clear error
  * instead of a silently mis-read newer file.
@@ -103,6 +106,6 @@ export function validateMigImport(value: unknown): ImportResult {
   }
   const result = migSchema.safeParse(value)
   return result.success
-    ? { ok: true, mig: result.data }
+    ? { ok: true, doc: result.data }
     : { ok: false, errors: formatIssues(result.error) }
 }

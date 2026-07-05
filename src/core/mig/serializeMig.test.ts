@@ -3,7 +3,7 @@ import { parse, parseAllDocuments } from "yaml"
 import type {
   ElementOverrides,
   MessageElement,
-  MessageImplementationGuide,
+  MigDocument,
 } from "@/core/types/types"
 import {
   buildPathOrder,
@@ -11,9 +11,7 @@ import {
   serializeMigStream,
 } from "./serializeMig"
 
-function mig(
-  over: Partial<MessageImplementationGuide> = {}
-): MessageImplementationGuide {
+function mig(over: Partial<MigDocument> = {}): MigDocument {
   return {
     name: "Guide",
     version: "1.0",
@@ -270,7 +268,7 @@ describe("serializeMigStream", () => {
       mig({ name: "A", version: "1.0" }),
     ])
     const names = parseAllDocuments(out).map((d) => {
-      const m = d.toJS() as MessageImplementationGuide
+      const m = d.toJS() as MigDocument
       return `${m.name}:${m.version}`
     })
     expect(names).toEqual(["A:1.0", "A:2.0", "B:1.0"])

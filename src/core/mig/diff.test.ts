@@ -73,6 +73,7 @@ const mig = (
   elementOverrides: ElementOverrides,
   props: Partial<MessageImplementationGuide> = {}
 ): MessageImplementationGuide => ({
+  id: "epc",
   name: "EPC",
   version: "1.0",
   messageIdentifier: "pacs.008.001.08",
@@ -191,11 +192,11 @@ describe("diffProjection — field classification against ISO", () => {
   it("names the layer that caused each change", () => {
     const parent = mig(
       { "/Doc/GrpHdr": { maxLength: 30 } },
-      { name: "Base", version: "1" }
+      { id: "base", name: "Base", version: "1" }
     )
     const leaf = mig(
       { "/Doc/GrpHdr": { minOccurs: 0 } },
-      { parentMIG: "Base:1" }
+      { parent: { kind: "id", id: "base" } }
     )
     const fields = diffProjection(projectMig(MESSAGE, [parent, leaf]))[0].fields
     expect(fields.map((c) => [c.label, c.layer?.key, c.layer?.depth])).toEqual([
@@ -262,11 +263,11 @@ describe("diffProjection — constraints", () => {
           additionalConstraints: { R: { definition: "from base" } },
         },
       },
-      { name: "Base", version: "1" }
+      { id: "base", name: "Base", version: "1" }
     )
     const leaf = mig(
       { "/Doc/GrpHdr": { constraintOverrides: { R: { disabled: true } } } },
-      { parentMIG: "Base:1" }
+      { parent: { kind: "id", id: "base" } }
     )
     const [report] = diffProjection(projectMig(MESSAGE, [parent, leaf]))[0]
       .constraints
@@ -359,11 +360,11 @@ describe("diffProjection — structure", () => {
   it("merges the chain before diffing, the leaf winning", () => {
     const parent = mig(
       { "/Doc/GrpHdr": { maxLength: 30 } },
-      { name: "Base", version: "1" }
+      { id: "base", name: "Base", version: "1" }
     )
     const leaf = mig(
       { "/Doc/GrpHdr": { maxLength: 20 } },
-      { parentMIG: "Base:1" }
+      { parent: { kind: "id", id: "base" } }
     )
     const fields = diffProjection(projectMig(MESSAGE, [parent, leaf]))[0].fields
     expect(row(fields[0])).toEqual({
