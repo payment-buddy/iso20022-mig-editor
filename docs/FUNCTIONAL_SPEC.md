@@ -62,11 +62,11 @@ Design values, in priority order:
 - **Override** — per-element deltas, keyed by the element's path from the
   message root. Every overridable field is **tri-state**:
 
-  | State | Meaning |
-  |---|---|
-  | absent | inherit from the parent chain, or ISO if no layer sets it |
+  | State  | Meaning                                                                    |
+  |--------|----------------------------------------------------------------------------|
+  | absent | inherit from the parent chain, or ISO if no layer sets it                  |
   | `null` | remove the constraint entirely (may be looser than ISO — flagged, allowed) |
-  | value | set this value |
+  | value  | set this value                                                             |
 
 - **Exclusion** — `maxOccurs: 0` excludes an element (ISO convention; no
   separate flag). Descendants of an excluded element are implicitly excluded.
