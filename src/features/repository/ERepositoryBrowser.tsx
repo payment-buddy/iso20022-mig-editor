@@ -20,6 +20,7 @@ import {
 import { loadAllMigs } from "@/core/storage/migStore"
 import type { BusinessArea, ERepository } from "@/core/types/types"
 import { hashFor } from "@/app/routes"
+import { useKeymap } from "@/app/keymap"
 import { cn } from "@/lib/utils"
 
 type Tab = "areas" | "sets"
@@ -306,18 +307,14 @@ function BusinessAreasView({
   }
 
   // Focus the filter on "/" (Ctrl/Cmd+F is intentionally left to native find).
-  useEffect(() => {
-    const handler = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (target && target.closest("input, textarea, [contenteditable='true']"))
-        return
-      e.preventDefault()
-      filterRef.current?.focus()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [])
+  useKeymap([
+    {
+      combo: "/",
+      description: "Focus the browser filter",
+      group: "Browser",
+      onTrigger: () => filterRef.current?.focus(),
+    },
+  ])
 
   const setRef = (id: string) => (el: HTMLElement | null) => {
     if (el) nodeRefs.current.set(id, el)
@@ -474,18 +471,14 @@ function MessageSetsView({
       return next
     })
 
-  useEffect(() => {
-    const handler = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (target && target.closest("input, textarea, [contenteditable='true']"))
-        return
-      e.preventDefault()
-      filterRef.current?.focus()
-    }
-    window.addEventListener("keydown", handler)
-    return () => window.removeEventListener("keydown", handler)
-  }, [])
+  useKeymap([
+    {
+      combo: "/",
+      description: "Focus the message-set filter",
+      group: "Browser",
+      onTrigger: () => filterRef.current?.focus(),
+    },
+  ])
 
   if (sets.length === 0) {
     return (

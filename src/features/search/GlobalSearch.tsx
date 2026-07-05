@@ -11,6 +11,7 @@ import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { navigate } from "@/app/routes"
+import { useKeymap } from "@/app/keymap"
 import { loadAllMigs } from "@/core/storage/migStore"
 import {
   isMessageIndexReady,
@@ -68,17 +69,16 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const rowRefs = useRef<(HTMLDivElement | null)[]>([])
 
-  // ⌘/Ctrl-K toggles the palette from anywhere.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault()
-        setOpen((o) => !o)
-      }
-    }
-    window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
-  }, [])
+  // ⌘/Ctrl-K toggles the palette from anywhere (even while typing).
+  useKeymap([
+    {
+      combo: "mod+k",
+      description: "Search MIGs and messages",
+      group: "Global",
+      allowInInput: true,
+      onTrigger: () => setOpen((o) => !o),
+    },
+  ])
 
   // MIGs change as the user edits them, so (re)load each time the palette opens.
   useEffect(() => {
