@@ -412,6 +412,19 @@ export function MigEditor({
             >
               {mig.messageIdentifier}
             </a>
+            {/* Moving to another version of the same message is a guided flow
+                of its own (spec §3.2) — the link sits by the version it moves. */}
+            {resolved.versions.length > 1 && (
+              <>
+                {" · "}
+                <a
+                  href={hashFor({ name: "rebase", key: migKey })}
+                  className="text-primary underline-offset-4 hover:underline"
+                >
+                  Re-base…
+                </a>
+              </>
+            )}
           </p>
           {renameError && (
             <p className="px-2 text-xs text-destructive">{renameError}</p>

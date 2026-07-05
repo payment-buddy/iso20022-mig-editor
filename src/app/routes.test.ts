@@ -42,6 +42,13 @@ describe("parseHash", () => {
     })
   })
 
+  it("parses a re-base target key", () => {
+    expect(parseHash("#rebase/EPC%3A1.0")).toEqual({
+      name: "rebase",
+      key: "EPC:1.0",
+    })
+  })
+
   it("parses a history target key", () => {
     expect(parseHash("#history/EPC%3A1.0")).toEqual({
       name: "history",
@@ -54,6 +61,7 @@ describe("parseHash", () => {
     expect(parseHash("#compare/only-one")).toEqual({ name: "home" })
     expect(parseHash("#compare/a/b/c")).toEqual({ name: "home" })
     expect(parseHash("#merge/")).toEqual({ name: "home" })
+    expect(parseHash("#rebase/")).toEqual({ name: "home" })
     expect(parseHash("#history/")).toEqual({ name: "home" })
   })
 
@@ -102,6 +110,9 @@ describe("hashFor", () => {
       "#compare/A%3A1/B%3A2"
     )
     expect(hashFor({ name: "merge", key: "EPC:1.0" })).toBe("#merge/EPC%3A1.0")
+    expect(hashFor({ name: "rebase", key: "EPC:1.0" })).toBe(
+      "#rebase/EPC%3A1.0"
+    )
     expect(hashFor({ name: "history", key: "EPC:1.0" })).toBe(
       "#history/EPC%3A1.0"
     )
@@ -131,6 +142,7 @@ describe("round-trip", () => {
     { name: "mig", key: "EPC-SCTInst:2023" },
     { name: "compare", a: "EPC:1.0", b: "CSM:2.0" },
     { name: "merge", key: "EPC:1.0" },
+    { name: "rebase", key: "EPC:1.0" },
     {
       name: "message",
       code: "pacs.008.001.08",
