@@ -1,0 +1,74 @@
+// @vitest-environment jsdom
+import "@testing-library/jest-dom/vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { cleanup, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { projectMig } from "@/core/mig/projectMig"
+import { el, messageOf } from "@/core/mig/__fixtures__/messageFixture"
+import type { MessageImplementationGuide } from "@/core/types/types"
+import { ChainBar } from "./ChainBar"
+
+afterEach(cleanup)
+
+const MESSAGE = messageOf(el("Doc"))
+
+const PARENT: MessageImplementationGuide = {
+  name: "EPC",
+  version: "2023",
+  messageIdentifier: "pacs.008.001.08",
+  elementOverrides: {},
+}
+
+const LEAF: MessageImplementationGuide = {
+  name: "Bank",
+  version: "1",
+  messageIdentifier: "pacs.008.001.08",
+  parentMIG: "EPC:2023",
+  elementOverrides: {},
+}
+
+describe("ChainBar", () => {
+  it("renders ISO → ancestors → this MIG; ancestors link, hover highlights", async () => {
+    const user = userEvent.setup()
+    const onHighlight = vi.fn()
+    render(
+      <ChainBar
+        projection={projectMig(MESSAGE, [PARENT, LEAF])}
+        onHighlight={onHighlight}
+      />
+    )
+    const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
+    expect(bar).toHaveTextContent("ISO")
+    expect(bar).toHaveTextContent("Bank 1")
+    expect(bar).toHaveTextContent("(this MIG)")
+
+    // The ancestor segment is a link to that MIG's editor.
+    const link = within(bar).getByRole("link", { name: /EPC 2023/ })
+    expect(link).toHaveAttribute("href", "#mig/EPC%3A2023")
+
+    // Hovering a segment highlights that layer's contributions in the tree.
+    await user.hover(link)
+    expect(onHighlight).toHaveBeenLastCalledWith(1)
+    await user.unhover(link)
+    expect(onHighlight).toHaveBeenLastCalledWith(null)
+
+    // Keyboard focus highlights too — including the non-link leaf segment.
+    await user.tab()
+    expect(onHighlight).toHaveBeenLastCalledWith(1)
+    await user.tab()
+    expect(onHighlight).toHaveBeenLastCalledWith(2)
+    await user.tab()
+    expect(onHighlight).toHaveBeenLastCalledWith(null)
+  })
+
+  it("renders an unresolvable parent as a warning chip", () => {
+    render(
+      <ChainBar
+        projection={projectMig(MESSAGE, [LEAF], "EPC:2023")}
+        onHighlight={() => {}}
+      />
+    )
+    const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
+    expect(bar).toHaveTextContent("EPC:2023 (missing)")
+  })
+})
