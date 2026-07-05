@@ -420,17 +420,11 @@ export function touchedAt<T>(p: Projected<T>, depth: number): boolean {
   return p.stack.some((t) => t.layer.depth === depth)
 }
 
-/** Flatten the whole chain's overrides — the classic effective map. */
-export function flattenEffectiveOverrides(
-  projection: MigProjection
-): ElementOverrides {
-  return flattenFold(projection.fold)
-}
-
 /**
- * Flatten only the layers *below* `depth` (exclusive) — with
- * `projection.leafDepth` this is the classic "inherited" map (the chain
- * without the leaf MIG).
+ * Flatten the layers *below* `depth` (exclusive) into the classic effective
+ * override map. `projection.leafDepth` gives the "inherited" view (the chain
+ * without the leaf MIG); anything above it gives the whole chain — which is
+ * what per-layer instance validation asks for, one layer at a time.
  */
 export function flattenOverridesBelow(
   projection: MigProjection,

@@ -1156,6 +1156,53 @@ describe("MigEditor", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("validates an instance against a chosen chain layer (spec §3.6)", async () => {
+    const user = userEvent.setup()
+    // The parent caps GrpHdr at 5; the leaf tightens it to 2.
+    const parent: MessageImplementationGuide = {
+      id: "Base",
+      name: "Base",
+      version: "1.0",
+      messageIdentifier: "pacs.008.001.10",
+      elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 5 } },
+    }
+    const child: MessageImplementationGuide = {
+      ...MIG,
+      parent: { kind: "id", id: parent.id },
+      elementOverrides: { "/DocumentTag/GrpHdrTag": { maxLength: 2 } },
+    }
+    await saveMig(parent)
+    await saveMig(child)
+    render(<MigEditor migKey={getMigKey(child)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(screen.getByRole("button", { name: /^validate$/i }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText("Message XML"),
+      "<DocumentTag><GrpHdrTag>abcd</GrpHdrTag></DocumentTag>"
+    )
+    const run = () =>
+      user.click(within(dialog).getByRole("button", { name: /^validate$/i }))
+
+    // The sparse instance breaks other rules too, so assert on the one row
+    // this MIG's own max length produces.
+    const grpHdrViolation = () =>
+      within(dialog).queryByText("/DocumentTag/GrpHdrTag")
+
+    // Against the leaf (the default) "abcd" busts its 2-char cap…
+    await run()
+    await waitFor(() => expect(grpHdrViolation()).toBeInTheDocument())
+
+    // …but against the parent layer alone it is within 5.
+    await user.selectOptions(
+      within(dialog).getByRole("combobox", { name: /validate against layer/i }),
+      "1"
+    )
+    await run()
+    await waitFor(() => expect(grpHdrViolation()).not.toBeInTheDocument())
+  })
+
   it("narrows 'Only changes' to one overridden field (spec §3.9)", async () => {
     const user = userEvent.setup()
     const guide: MessageImplementationGuide = {

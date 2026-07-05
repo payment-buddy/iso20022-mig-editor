@@ -4,7 +4,6 @@ import { resolveConstraints } from "./constraints"
 import { mergeOverrides } from "./effectiveMig"
 import { buildPathOrder } from "./serializeMig"
 import {
-  flattenEffectiveOverrides,
   flattenOverridesBelow,
   projectMig,
   projectedBelow,
@@ -342,8 +341,9 @@ describe("projectMig — provenance", () => {
 })
 
 describe("projectMig — parity with the classic reads", () => {
-  it("flattenEffectiveOverrides ≡ mergeOverrides(chain)", () => {
-    expect(flattenEffectiveOverrides(projection())).toEqual(
+  it("flattenOverridesBelow above the leaf ≡ mergeOverrides(chain)", () => {
+    const proj = projection()
+    expect(flattenOverridesBelow(proj, proj.leafDepth + 1)).toEqual(
       mergeOverrides(CHAIN)
     )
   })

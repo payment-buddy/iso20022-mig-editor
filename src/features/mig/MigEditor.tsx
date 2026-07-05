@@ -18,7 +18,7 @@ import {
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { resolveParentChain } from "@/core/mig/effectiveMig"
-import { flattenEffectiveOverrides, projectMig } from "@/core/mig/projectMig"
+import { projectMig } from "@/core/mig/projectMig"
 import { getMigKey } from "@/core/mig/migKey"
 import { constraintPath } from "@/core/model/path"
 import { renameMig } from "@/core/mig/renameMig"
@@ -204,13 +204,6 @@ export function MigEditor({
         : [],
     [projection]
   )
-  // Flattened view for the one consumer that still reads an override map:
-  // instance validation (moves onto the projection in Stage 4).
-  const effectiveOverrides = useMemo(
-    () => (projection ? flattenEffectiveOverrides(projection) : {}),
-    [projection]
-  )
-
   // Select the deep-linked element/constraint once the tree exists (status
   // becomes "ready"), and whenever the target changes for the same MIG.
   useEffect(() => {
@@ -520,7 +513,7 @@ export function MigEditor({
         open={validateOpen}
         onOpenChange={setValidateOpen}
         message={resolved.current}
-        effectiveOverrides={effectiveOverrides}
+        projection={projection!}
         onNavigate={(path) => treeRef.current?.select(path)}
       />
 

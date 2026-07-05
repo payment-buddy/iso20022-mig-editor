@@ -1,11 +1,16 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { Dialog } from "radix-ui"
 import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react"
 import {
   validateMessageInstance,
   type InstanceDiagnostic,
 } from "@/core/mig/validateInstance"
-import type { ElementOverrides, MessageDefinition } from "@/core/types/types"
+import {
+  flattenOverridesBelow,
+  type MigProjection,
+} from "@/core/mig/projectMig"
+import { layerIdentities } from "@/features/tree/layers"
+import type { MessageDefinition } from "@/core/types/types"
 import { Button } from "@/components/ui/button"
 import { parseMessageXml } from "./parseMessageXml"
 
@@ -14,22 +19,29 @@ type Result =
   | { kind: "ok"; diagnostics: InstanceDiagnostic[] }
 
 /**
- * Validate a message-instance XML against the resolved message + the effective
- * MIG: paste or upload an XML, see the violations
+ * Validate a message-instance XML against the resolved message + any layer of
+ * the chain: paste or upload an XML, see the violations
  * (cardinality / exclusion / codes / lengths / patterns / ranges), and click one
  * to jump to its element in the tree via `onNavigate`.
+ *
+ * The layer picker (spec §3.6) answers "would this message pass the CSM rules
+ * alone?": validating *at* a layer means the chain up to and including it, which
+ * is what that layer's rulebook actually says (a rulebook inherits the ones
+ * above it). ⓪ ISO is the chain with no layers at all — plain standard
+ * conformance.
  */
 export function ValidateInstanceDialog({
   open,
   onOpenChange,
   message,
-  effectiveOverrides,
+  projection,
   onNavigate,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   message: MessageDefinition
-  effectiveOverrides: ElementOverrides
+  /** The editor's projection — its chain supplies the selectable layers. */
+  projection: MigProjection
   onNavigate: (path: string) => void
 }) {
   return (
@@ -47,7 +59,7 @@ export function ValidateInstanceDialog({
           {/* Content unmounts on close, so each open starts fresh. */}
           <ValidateForm
             message={message}
-            effectiveOverrides={effectiveOverrides}
+            projection={projection}
             onNavigate={(path) => {
               onOpenChange(false)
               onNavigate(path)
@@ -61,15 +73,28 @@ export function ValidateInstanceDialog({
 
 function ValidateForm({
   message,
-  effectiveOverrides,
+  projection,
   onNavigate,
 }: {
   message: MessageDefinition
-  effectiveOverrides: ElementOverrides
+  projection: MigProjection
   onNavigate: (path: string) => void
 }) {
   const [xml, setXml] = useState("")
   const [result, setResult] = useState<Result | null>(null)
+  // Which layer to validate against; defaults to the leaf (the whole chain).
+  const [depth, setDepth] = useState(projection.leafDepth)
+
+  const identities = useMemo(
+    () => layerIdentities(projection.layers),
+    [projection.layers]
+  )
+  // "At depth d" = every layer up to and including d, so the exclusive bound is
+  // d + 1. Depth 0 excludes every layer, leaving the bare ISO standard.
+  const overrides = useMemo(
+    () => flattenOverridesBelow(projection, depth + 1),
+    [projection, depth]
+  )
 
   const validate = () => {
     const parsed = parseMessageXml(xml)
@@ -81,7 +106,7 @@ function ValidateForm({
             diagnostics: validateMessageInstance(
               parsed.root,
               message,
-              effectiveOverrides
+              overrides
             ),
           }
     )
@@ -108,7 +133,7 @@ function ValidateForm({
         rows={8}
         className="resize-y rounded-md border border-border bg-transparent p-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
       />
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <input
           type="file"
           accept=".xml,text/xml,application/xml"
@@ -116,6 +141,28 @@ function ValidateForm({
           aria-label="Upload message XML"
           className="text-xs text-muted-foreground file:mr-2 file:rounded-md file:border file:border-border file:bg-transparent file:px-2 file:py-1 file:text-foreground hover:file:bg-muted"
         />
+        {/* Only a chain has layers to choose between. */}
+        {identities.length > 2 && (
+          <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            Against
+            <select
+              aria-label="Validate against layer"
+              value={depth}
+              onChange={(e) => {
+                setDepth(Number(e.target.value))
+                setResult(null)
+              }}
+              className="h-6 rounded-md border border-border bg-transparent px-1 text-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+            >
+              {identities.map((i) => (
+                <option key={i.depth} value={i.depth}>
+                  {i.glyph}{" "}
+                  {i.role === "leaf" ? `${i.label} (this MIG)` : i.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <Button
           type="button"
           size="sm"
