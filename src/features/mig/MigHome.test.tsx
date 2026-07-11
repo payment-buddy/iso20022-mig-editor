@@ -10,10 +10,11 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { Toaster } from "@/components/ui/toast"
 import { deleteDatabase } from "@/core/storage/db"
 import { loadAllMigs, loadMigByKey, saveMig } from "@/core/storage/migStore"
 import { appendRevisions } from "@/core/storage/revisionStore"
-import { loadTrash } from "@/core/storage/trashStore"
+import { loadTrash, trashMig } from "@/core/storage/trashStore"
 import { formatLocalDateTime } from "@/lib/datetime"
 import type {
   ERepository,
@@ -82,15 +83,35 @@ function migObj(
   }
 }
 
+/**
+ * Mount the way the app does — under the shell's `Toaster` — so the toast a
+ * delete raises actually renders. Without a provider `toast.add` is a silent
+ * no-op, which would hide the undo affordance from every assertion here.
+ */
+function renderHome() {
+  render(
+    <Toaster>
+      <MigHome repo={REPO} />
+    </Toaster>
+  )
+}
+
 /** Seed storage, then mount and wait for the rows to load. */
 async function renderWith(...migs: MessageImplementationGuide[]) {
   await Promise.all(migs.map(saveMig))
-  render(<MigHome repo={REPO} />)
+  renderHome()
   await screen.findByRole("grid")
 }
 
 function rowFor(name: string): HTMLTableRowElement {
   return screen.getByRole("link", { name }).closest("tr") as HTMLTableRowElement
+}
+
+/** Press Delete on the toolbar and confirm in the dialog. */
+async function deleteSelection(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Delete" }))
+  const dialog = screen.getByRole("alertdialog")
+  await user.click(within(dialog).getByRole("button", { name: "Delete" }))
 }
 
 afterEach(async () => {
@@ -101,12 +122,12 @@ afterEach(async () => {
 
 describe("MigHome", () => {
   it("shows an empty state before any MIG is uploaded", async () => {
-    render(<MigHome repo={REPO} />)
+    renderHome()
     expect(await screen.findByText(/no migs yet/i)).toBeInTheDocument()
   })
 
   it("uploads a single new MIG, persists it, and opens its editor", async () => {
-    render(<MigHome repo={REPO} />)
+    renderHome()
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
       migFile("EPC", "1.0")
@@ -158,7 +179,7 @@ describe("MigHome", () => {
   })
 
   it("uploads several MIGs from one multi-document file", async () => {
-    render(<MigHome repo={REPO} />)
+    renderHome()
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
       migStreamFile([
@@ -173,7 +194,7 @@ describe("MigHome", () => {
 
   it("rejects a malformed upload and surfaces a readable error", async () => {
     const user = userEvent.setup()
-    render(<MigHome repo={REPO} />)
+    renderHome()
     // Missing messageIdentifier → the schema rejects it.
     const bad = new File(
       ["name: Oops\nversion: '1'\nelementOverrides: {}\n"],
@@ -459,14 +480,10 @@ describe("MigHome", () => {
   })
 
   it("moves the selection to the trash after confirming (and bumps the Trash count)", async () => {
+    const user = userEvent.setup()
     await renderWith(migObj("A", "1"), migObj("B", "1"))
-    await userEvent.click(within(rowFor("A")).getByRole("checkbox"))
-    await userEvent.click(screen.getByRole("button", { name: "Delete" }))
-
-    const dialog = screen.getByRole("alertdialog")
-    await userEvent.click(
-      within(dialog).getByRole("button", { name: "Delete" })
-    )
+    await user.click(within(rowFor("A")).getByRole("checkbox"))
+    await deleteSelection(user)
 
     // A leaves the list (B stays), and lands in the trash.
     await waitFor(() =>
@@ -478,5 +495,118 @@ describe("MigHome", () => {
     expect(
       await screen.findByRole("link", { name: /trash \(1\)/i })
     ).toBeInTheDocument()
+  })
+
+  it("toasts the deleted MIG by name, and Undo restores it", async () => {
+    const user = userEvent.setup()
+    await renderWith(migObj("A", "1"), migObj("B", "1"))
+    await user.click(within(rowFor("A")).getByRole("checkbox"))
+    await deleteSelection(user)
+
+    // The toast names what went to the Trash, rather than just saying "deleted".
+    expect(
+      await screen.findByText("Moved A 1 to the Trash")
+    ).toBeInTheDocument()
+    // Gone from the list first, so the assertions after Undo can't pass on a
+    // row that simply never went away.
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "A" })).toBeNull()
+    )
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    // A is back on the list and out of the trash; B was never touched.
+    expect(await screen.findByRole("link", { name: "A" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "B" })).toBeInTheDocument()
+    await waitFor(async () => expect(await loadTrash()).toHaveLength(0))
+    // Undo dismisses its own toast, so it can't be replayed.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+  })
+
+  it("Undo restores every MIG of a multiple deletion", async () => {
+    const user = userEvent.setup()
+    await renderWith(migObj("A", "1"), migObj("B", "1"), migObj("C", "1"))
+    await user.click(within(rowFor("A")).getByRole("checkbox"))
+    await user.click(within(rowFor("B")).getByRole("checkbox"))
+    await deleteSelection(user)
+
+    // Counted in the title, named in full in the description.
+    expect(
+      await screen.findByText("Moved 2 MIGs to the Trash")
+    ).toBeInTheDocument()
+    expect(screen.getByText("A 1, B 1")).toBeInTheDocument()
+    await waitFor(async () => expect(await loadTrash()).toHaveLength(2))
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "A" })).toBeNull()
+    )
+    expect(screen.queryByRole("link", { name: "B" })).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    await waitFor(async () => expect(await loadTrash()).toHaveLength(0))
+    expect(await screen.findByRole("link", { name: "A" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "B" })).toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "C" })).toBeInTheDocument()
+  })
+
+  it("reports only the MIGs it actually trashed, not stale selected ones", async () => {
+    const user = userEvent.setup()
+    await renderWith(migObj("A", "1"), migObj("B", "1"))
+    await user.click(within(rowFor("A")).getByRole("checkbox"))
+    await user.click(within(rowFor("B")).getByRole("checkbox"))
+
+    // Another tab trashes A out from under the selection. Do the write, then
+    // announce it the way another tab would — a BroadcastChannel never echoes to
+    // the object that posted, so a second channel stands in (as in sync.test.ts).
+    await trashMig("A:1", 1_700_000_000_000)
+    const otherTab = new BroadcastChannel("iso20022-storage")
+    otherTab.postMessage({ store: "mig", id: "A:1", deleted: true })
+
+    // The row goes, but the selection keeps A's id, so the delete must resolve
+    // to B alone.
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "A" })).toBeNull()
+    )
+    expect(screen.getByText("2 selected")).toBeInTheDocument()
+
+    // The confirmation counts what will really be deleted, not the selection.
+    await user.click(screen.getByRole("button", { name: "Delete" }))
+    const dialog = await screen.findByRole("alertdialog")
+    expect(within(dialog).getByText("Delete 1 MIG?")).toBeInTheDocument()
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+    otherTab.close()
+
+    expect(
+      await screen.findByText("Moved B 1 to the Trash")
+    ).toBeInTheDocument()
+    // And Undo puts back only B — not A, whose deletion this tab never made.
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+    expect(await screen.findByRole("link", { name: "B" })).toBeInTheDocument()
+    await waitFor(async () =>
+      expect((await loadTrash()).map((t) => t.mig.name)).toEqual(["A"])
+    )
+  })
+
+  it("restores a MIG deleted from the focused row, with nothing selected", async () => {
+    const user = userEvent.setup()
+    await renderWith(migObj("A", "1"), migObj("B", "1"))
+
+    // Delete/Backspace acts on the focused row when the selection is empty.
+    rowFor("B").focus()
+    await user.keyboard("{Delete}")
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }))
+
+    expect(
+      await screen.findByText("Moved B 1 to the Trash")
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole("link", { name: "B" })).toBeNull()
+    )
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    expect(await screen.findByRole("link", { name: "B" })).toBeInTheDocument()
+    await waitFor(async () => expect(await loadTrash()).toHaveLength(0))
   })
 })

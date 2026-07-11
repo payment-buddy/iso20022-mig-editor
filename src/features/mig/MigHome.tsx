@@ -20,6 +20,7 @@ import {
 } from "@phosphor-icons/react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { toast } from "@/components/ui/toast"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
 import {
@@ -33,7 +34,11 @@ import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import { loadLatestRevisionTimes } from "@/core/storage/revisionStore"
 import { subscribeStorage } from "@/core/storage/sync"
-import { loadTrashCount, trashMig } from "@/core/storage/trashStore"
+import {
+  loadTrashCount,
+  restoreFromTrash,
+  trashMig,
+} from "@/core/storage/trashStore"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import type {
   ERepository,
@@ -56,6 +61,13 @@ type PendingImport = {
 
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, n))
+
+/**
+ * How long the "moved to the Trash" toast stays up. Longer than the 5s default:
+ * it carries the Undo, so it has to outlast reading it. Nothing is lost when it
+ * expires — the MIGs are in the Trash either way.
+ */
+const UNDO_TIMEOUT_MS = 10_000
 
 /** Sortable columns and the direction each one starts in on first click. */
 type SortCol = "name" | "version" | "message" | "modified"
@@ -400,18 +412,61 @@ export function MigHome({ repo }: { repo: ERepository }) {
     }
   }
 
-  // Targets for delete: the selection, or the focused row if nothing is selected.
-  const deleteTargets =
+  // Targets for delete: the selection, or the focused row if nothing is selected —
+  // resolved against the list, so only MIGs that are actually still there count.
+  // A selection survives the refresh a cross-tab change triggers, so it can hold
+  // a MIG another tab already deleted; `trashMig` no-ops on it, and counting it
+  // would promise a deletion that won't happen (and, once undo exists, offer to
+  // reverse a deletion this tab never made).
+  const deleteTargets = (
     selected.size > 0 ? [...selected] : activeId ? [activeId] : []
+  )
+    .map((id) => migs.find((m) => m.id === id))
+    .filter((m) => m !== undefined)
+
+  // Undo: put every MIG the delete trashed back, then reload the list. Each
+  // restore is its own atomic transaction, so one failing still leaves the rest
+  // restored — and a restore of something already back is a no-op.
+  const undoDelete = async (ids: string[]) => {
+    try {
+      await Promise.all(ids.map((id) => restoreFromTrash(id)))
+    } catch (err) {
+      console.error("Failed to restore MIGs from the Trash:", err)
+    }
+    refresh()
+  }
 
   const confirmDelete = async () => {
     setDeleteOpen(false)
+    if (deleteTargets.length === 0) return
+
     // Soft delete: move the targets (with their history) to the Trash, where they
-    // can be restored or permanently deleted.
+    // can be restored or permanently deleted. Snapshot the ids and names now —
+    // the refresh below reloads the list without them.
+    const ids = deleteTargets.map((m) => m.id)
+    const names = deleteTargets.map((m) => `${m.name} ${m.version}`)
     const now = Date.now()
-    await Promise.all(deleteTargets.map((id) => trashMig(id, now)))
+    await Promise.all(ids.map((id) => trashMig(id, now)))
     setSelected(new Set())
     refresh()
+
+    // The Trash link in the header is easy to miss, so say what went there and
+    // offer the way back. Clicking the action doesn't dismiss the toast itself,
+    // so undo closes it — a lingering Undo would invite a second, silent no-op.
+    const label = names.length === 1 ? names[0] : `${names.length} MIGs`
+    const toastId = toast.add({
+      type: "info",
+      title: `Moved ${label} to the Trash`,
+      description: names.length > 1 ? names.join(", ") : undefined,
+      timeout: UNDO_TIMEOUT_MS,
+      actionProps: {
+        children: "Undo",
+        onClick: () => {
+          toast.close(toastId)
+          void undoDelete(ids)
+        },
+      },
+    })
   }
 
   // Compare needs exactly two MIGs of the same message family (same short code) —
