@@ -20,7 +20,6 @@ import {
 } from "@phosphor-icons/react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
-import { toast } from "@/components/ui/toast"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
 import {
@@ -52,6 +51,7 @@ import { parseMigYaml } from "./parseMigYaml"
 import { ImportDuplicateDialog } from "./ImportDuplicateDialog"
 import { setPendingMerge } from "./pendingMerge"
 import { downloadMigs, downloadMigsExcel } from "./downloadMigs"
+import { undoToast } from "./undoToast"
 
 type PendingImport = {
   incoming: MigDocument[]
@@ -61,13 +61,6 @@ type PendingImport = {
 
 const clamp = (n: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(hi, n))
-
-/**
- * How long the "moved to the Trash" toast stays up. Longer than the 5s default:
- * it carries the Undo, so it has to outlast reading it. Nothing is lost when it
- * expires — the MIGs are in the Trash either way.
- */
-const UNDO_TIMEOUT_MS = 10_000
 
 /** Sortable columns and the direction each one starts in on first click. */
 type SortCol = "name" | "version" | "message" | "modified"
@@ -460,21 +453,12 @@ export function MigHome({ repo }: { repo: ERepository }) {
     refresh()
 
     // The Trash link in the header is easy to miss, so say what went there and
-    // offer the way back. Clicking the action doesn't dismiss the toast itself,
-    // so undo closes it — a lingering Undo would invite a second, silent no-op.
+    // offer the way back.
     const label = names.length === 1 ? names[0] : `${names.length} MIGs`
-    const toastId = toast.add({
-      type: "info",
+    undoToast({
       title: `Moved ${label} to the Trash`,
       description: names.length > 1 ? names.join(", ") : undefined,
-      timeout: UNDO_TIMEOUT_MS,
-      actionProps: {
-        children: "Undo",
-        onClick: () => {
-          toast.close(toastId)
-          void undoDelete(ids)
-        },
-      },
+      onUndo: () => void undoDelete(ids),
     })
   }
 
