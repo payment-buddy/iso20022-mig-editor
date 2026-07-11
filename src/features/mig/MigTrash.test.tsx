@@ -10,6 +10,7 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { Toaster } from "@/components/ui/toast"
 import { deleteDatabase } from "@/core/storage/db"
 import { loadMig, saveMig } from "@/core/storage/migStore"
 import { loadTrash, trashMig } from "@/core/storage/trashStore"
@@ -34,6 +35,19 @@ async function seedTrashed(...names: string[]) {
   }
 }
 
+/**
+ * Mount the way the app does — under the shell's `Toaster` — so the toast a
+ * restore raises actually renders. Without a provider `toast.add` is a silent
+ * no-op, which would hide the undo affordance from every assertion here.
+ */
+function renderTrash() {
+  render(
+    <Toaster>
+      <MigTrash />
+    </Toaster>
+  )
+}
+
 const rowFor = (name: string) =>
   screen.getByText(name).closest("tr") as HTMLTableRowElement
 
@@ -44,20 +58,20 @@ afterEach(async () => {
 
 describe("MigTrash", () => {
   it("shows an empty state when the trash is empty", async () => {
-    render(<MigTrash />)
+    renderTrash()
     expect(await screen.findByText(/trash is empty/i)).toBeInTheDocument()
   })
 
   it("lists trashed MIGs", async () => {
     await seedTrashed("A", "B")
-    render(<MigTrash />)
+    renderTrash()
     expect(await screen.findByText("A")).toBeInTheDocument()
     expect(screen.getByText("B")).toBeInTheDocument()
   })
 
   it("restores a MIG back to the active store", async () => {
     await seedTrashed("A")
-    render(<MigTrash />)
+    renderTrash()
     await screen.findByText("A")
 
     await userEvent.click(
@@ -69,9 +83,86 @@ describe("MigTrash", () => {
     expect(await loadTrash()).toEqual([])
   })
 
+  it("toasts a restore by name, and Undo puts it back in the trash", async () => {
+    const user = userEvent.setup()
+    await seedTrashed("A")
+    renderTrash()
+    await screen.findByText("A")
+
+    await user.click(
+      within(rowFor("A")).getByRole("button", { name: /restore/i })
+    )
+
+    // The restored MIG lands on a screen you aren't looking at, so the toast
+    // says both what it was and where it went.
+    expect(
+      await screen.findByText("Restored A 1.0 to the home list")
+    ).toBeInTheDocument()
+    await waitFor(async () => expect(await loadTrash()).toEqual([]))
+
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    // Back in the trash, and off the active store again.
+    expect(await screen.findByText("A")).toBeInTheDocument()
+    await waitFor(async () =>
+      expect((await loadTrash()).map((t) => t.mig.name)).toEqual(["A"])
+    )
+    expect(await loadMig("id-A-1.0")).toBeNull()
+    // Undo dismisses its own toast, so it can't be replayed.
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+  })
+
+  it("Undo keeps the original deletion time, not the moment of the undo", async () => {
+    const user = userEvent.setup()
+    await seedTrashed("A", "B") // deletedAt 1000, 1001 — newest first, so B, A
+    renderTrash()
+    await screen.findByText("A")
+
+    await user.click(
+      within(rowFor("A")).getByRole("button", { name: /restore/i })
+    )
+    await screen.findByText("Restored A 1.0 to the home list")
+    await user.click(screen.getByRole("button", { name: "Undo" }))
+
+    // Re-stamping it "now" would file it at the top of a table ordered by
+    // deletion time; undo has to leave the trash exactly as it was.
+    await waitFor(async () =>
+      expect((await loadTrash()).map((t) => [t.mig.name, t.deletedAt])).toEqual(
+        [
+          ["B", 1001],
+          ["A", 1000],
+        ]
+      )
+    )
+  })
+
+  it("offers no Undo when the restore displaced a MIG it can't bring back", async () => {
+    const user = userEvent.setup()
+    await seedTrashed("A")
+    // A new MIG has taken the trashed one's name:version, so restoring deletes
+    // it (and its history) for good — an Undo could only half-reverse that.
+    await saveMig({ ...mig("A"), id: "id-A-replacement" })
+    renderTrash()
+    await screen.findByText("A")
+
+    await user.click(
+      within(rowFor("A")).getByRole("button", { name: /restore/i })
+    )
+
+    // Says what it cost, and offers nothing it can't honour.
+    expect(
+      await screen.findByText(/replaced the MIG that held A:1\.0/i)
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull()
+    await waitFor(async () =>
+      expect((await loadMig("id-A-1.0"))?.name).toBe("A")
+    )
+    expect(await loadMig("id-A-replacement")).toBeNull()
+  })
+
   it("permanently deletes one MIG after confirming", async () => {
     await seedTrashed("A", "B")
-    render(<MigTrash />)
+    renderTrash()
     await screen.findByText("A")
 
     const purge = within(rowFor("A")).getByRole("button", {
@@ -89,7 +180,7 @@ describe("MigTrash", () => {
 
   it("empties the whole trash after confirming", async () => {
     await seedTrashed("A", "B")
-    render(<MigTrash />)
+    renderTrash()
     await screen.findByText("A")
 
     await userEvent.click(screen.getByRole("button", { name: /empty trash/i }))

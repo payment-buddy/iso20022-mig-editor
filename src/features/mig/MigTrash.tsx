@@ -2,16 +2,21 @@ import { useCallback, useEffect, useState } from "react"
 import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import { toast } from "@/components/ui/toast"
+import { getMigKey } from "@/core/mig/migKey"
+import { loadMigByKey } from "@/core/storage/migStore"
 import {
   emptyTrash,
   loadTrash,
   purgeFromTrash,
   restoreFromTrash,
+  trashMig,
   type TrashedMig,
 } from "@/core/storage/trashStore"
 import { subscribeStorage } from "@/core/storage/sync"
 import { hashFor } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
+import { undoToast } from "./undoToast"
 
 /** A pending permanent-deletion confirmation: one MIG, or the whole trash. */
 type Confirm = { kind: "purge"; id: string; label: string } | { kind: "empty" }
@@ -43,9 +48,59 @@ export function MigTrash() {
   // Another tab trashed, restored or purged something.
   useEffect(() => subscribeStorage(refresh), [refresh])
 
-  const restore = async (id: string) => {
-    await restoreFromTrash(id)
+  // Undo a restore by trashing it again under its *original* deletion time, not
+  // a fresh one: this table is ordered by when things were deleted, so stamping
+  // "now" would file it back at the top instead of where it was.
+  //
+  // This re-trashes the MIG as it stands, not the snapshot the trash held: edit
+  // it before undoing and the trashed copy carries the edit. Deliberate —
+  // reversing that too would mean a store primitive that re-files an exact
+  // snapshot, and nothing is lost either way (the edit is what gets trashed).
+  const undoRestore = async (id: string, deletedAt: number) => {
+    try {
+      await trashMig(id, deletedAt)
+    } catch (err) {
+      console.error("Failed to move a MIG back to the trash:", err)
+    }
     refresh()
+  }
+
+  // Unlike purging, a restore's result lands somewhere you aren't looking — the
+  // row leaves this table and the MIG reappears on the home list — so say where
+  // it went, and offer the way back for a misclick (Restore sits next to the
+  // permanent-delete button).
+  const restore = async ({ mig, deletedAt }: TrashedMig) => {
+    const key = getMigKey(mig)
+    let displaced: boolean
+    try {
+      // Restoring over an active MIG that has taken this `name:version` deletes
+      // that one, history and all, inside the same transaction — so nothing can
+      // put it back afterwards. Check before, and don't offer an Undo that would
+      // only half-reverse: it would return this MIG to the trash and leave the
+      // displaced one gone.
+      const clash = await loadMigByKey(key)
+      displaced = clash !== null && clash.id !== mig.id
+      await restoreFromTrash(mig.id)
+    } catch (err) {
+      console.error("Failed to restore a MIG from the trash:", err)
+      refresh()
+      return
+    }
+    refresh()
+
+    const title = `Restored ${mig.name} ${mig.version} to the home list`
+    if (displaced) {
+      toast.add({
+        type: "warning",
+        title,
+        description: `It replaced the MIG that held ${key}, which is gone for good.`,
+      })
+      return
+    }
+    undoToast({
+      title,
+      onUndo: () => void undoRestore(mig.id, deletedAt),
+    })
   }
 
   const runConfirm = async () => {
@@ -125,7 +180,8 @@ export function MigTrash() {
             </tr>
           </thead>
           <tbody>
-            {items.map(({ mig, deletedAt }) => {
+            {items.map((item) => {
+              const { mig, deletedAt } = item
               return (
                 <tr key={mig.id} className="hover:bg-muted">
                   <td className="border-b border-border px-2 py-1.5 font-medium">
@@ -145,7 +201,7 @@ export function MigTrash() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => void restore(mig.id)}
+                        onClick={() => void restore(item)}
                       >
                         <ArrowCounterClockwiseIcon
                           data-icon="inline-start"
