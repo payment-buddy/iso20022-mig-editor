@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Dialog } from "radix-ui"
+import { Dialog } from "@base-ui/react/dialog"
 import { activeBindings, formatCombo, useKeymap } from "./keymap"
 
 /**
@@ -34,11 +34,8 @@ export function ShortcutOverlay() {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content
-          aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[80svh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-lg outline-none"
-        >
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 max-h-[80svh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
           <Dialog.Title className="text-sm font-semibold">
             Keyboard shortcuts
           </Dialog.Title>
@@ -70,7 +67,7 @@ export function ShortcutOverlay() {
             Tree navigation: ↑/↓ move, ←/→ collapse/expand, Space toggle,{" "}
             <kbd>*</kbd> expand subtree, Home/End, PageUp/PageDown.
           </p>
-        </Dialog.Content>
+        </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   )

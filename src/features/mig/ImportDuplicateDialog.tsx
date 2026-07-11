@@ -1,4 +1,4 @@
-import { AlertDialog } from "radix-ui"
+import { AlertDialog } from "@base-ui/react/alert-dialog"
 import type { DuplicateResolution } from "@/core/mig/importDuplicates"
 import { buttonVariants } from "@/components/ui/button-variants"
 import { cn } from "@/lib/utils"
@@ -27,8 +27,8 @@ export function ImportDuplicateDialog({
   return (
     <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <AlertDialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
+        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
           <AlertDialog.Title className="text-sm font-semibold">
             {n === 1 ? "A MIG already exists" : `${n} MIGs already exist`}
           </AlertDialog.Title>
@@ -52,43 +52,43 @@ export function ImportDuplicateDialog({
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <AlertDialog.Cancel
+            <AlertDialog.Close
               className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
             >
               Cancel
-            </AlertDialog.Cancel>
-            <AlertDialog.Action
+            </AlertDialog.Close>
+            <AlertDialog.Close
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
               onClick={() => onResolve("skip")}
             >
               Skip
-            </AlertDialog.Action>
+            </AlertDialog.Close>
             {onMerge && (
-              <AlertDialog.Action
+              <AlertDialog.Close
                 className={cn(
                   buttonVariants({ variant: "outline", size: "sm" })
                 )}
                 onClick={onMerge}
               >
                 Merge…
-              </AlertDialog.Action>
+              </AlertDialog.Close>
             )}
-            <AlertDialog.Action
+            <AlertDialog.Close
               className={cn(buttonVariants({ variant: "default", size: "sm" }))}
               onClick={() => onResolve("new")}
             >
               Upload as new
-            </AlertDialog.Action>
-            <AlertDialog.Action
+            </AlertDialog.Close>
+            <AlertDialog.Close
               className={cn(
                 buttonVariants({ variant: "destructive", size: "sm" })
               )}
               onClick={() => onResolve("overwrite")}
             >
               Overwrite
-            </AlertDialog.Action>
+            </AlertDialog.Close>
           </div>
-        </AlertDialog.Content>
+        </AlertDialog.Popup>
       </AlertDialog.Portal>
     </AlertDialog.Root>
   )

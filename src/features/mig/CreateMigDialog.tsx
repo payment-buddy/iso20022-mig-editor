@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react"
-import { Dialog } from "radix-ui"
+import { Dialog } from "@base-ui/react/dialog"
 import { Button } from "@/components/ui/button"
 import { buttonVariants } from "@/components/ui/button-variants"
 import { getMigKey, newMigId } from "@/core/mig/migKey"
@@ -30,8 +30,8 @@ export function CreateMigDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
           <Dialog.Title className="text-sm font-semibold">
             New Message Implementation Guide
           </Dialog.Title>
@@ -44,7 +44,7 @@ export function CreateMigDialog({
             shortCode={shortCode}
             onClose={() => onOpenChange(false)}
           />
-        </Dialog.Content>
+        </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   )

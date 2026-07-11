@@ -1,5 +1,5 @@
 import { useMemo } from "react"
-import { Popover } from "radix-ui"
+import { Popover } from "@base-ui/react/popover"
 import { cn } from "@/lib/utils"
 import {
   projectedBelow,
@@ -62,59 +62,60 @@ export function ProvenanceChip<T>({
 
   return (
     <Popover.Root>
-      <Popover.Trigger asChild>
-        <button
-          type="button"
-          title={title}
-          aria-label={`${label} provenance: ${title}`}
-          className="cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-        >
-          <LayerChip identity={chip} title={null} className="size-3.5" />
-        </button>
+      <Popover.Trigger
+        title={title}
+        aria-label={`${label} provenance: ${title}`}
+        className="cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+      >
+        <LayerChip identity={chip} title={null} className="size-3.5" />
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content
+        <Popover.Positioner
           side="bottom"
           align="start"
           sideOffset={4}
-          className="z-50 w-72 rounded-md border border-border bg-background p-2 text-sm shadow-md outline-none"
+          className="z-50"
         >
-          <div
-            role="list"
-            aria-label={`${label} layer stack`}
-            className="flex flex-col gap-1"
-          >
-            <BlameRow
-              chip={<LayerChip identity={ISO_IDENTITY} title={null} />}
-              name="ISO"
-              value={render(projected.iso)}
-            />
-            {projected.stack.map((touch, i) => {
-              const identity = identityAt(identities, touch.layer.depth)
-              return (
-                <BlameRow
-                  key={`${touch.layer.depth}-${i}`}
-                  chip={<LayerChip identity={identity} title={null} />}
-                  name={identity.label}
-                  value={touch.value === null ? "removed" : render(touch.value)}
-                  removed={touch.value === null}
-                />
-              )
-            })}
-            <div className="mt-0.5 border-t border-border pt-1">
+          <Popover.Popup className="w-72 rounded-md border border-border bg-background p-2 text-sm shadow-md outline-none">
+            <div
+              role="list"
+              aria-label={`${label} layer stack`}
+              className="flex flex-col gap-1"
+            >
               <BlameRow
-                name="Effective"
-                value={
-                  projected.state === "removed"
-                    ? "removed"
-                    : render(projected.effective)
-                }
-                removed={projected.state === "removed"}
-                emphasize
+                chip={<LayerChip identity={ISO_IDENTITY} title={null} />}
+                name="ISO"
+                value={render(projected.iso)}
               />
+              {projected.stack.map((touch, i) => {
+                const identity = identityAt(identities, touch.layer.depth)
+                return (
+                  <BlameRow
+                    key={`${touch.layer.depth}-${i}`}
+                    chip={<LayerChip identity={identity} title={null} />}
+                    name={identity.label}
+                    value={
+                      touch.value === null ? "removed" : render(touch.value)
+                    }
+                    removed={touch.value === null}
+                  />
+                )
+              })}
+              <div className="mt-0.5 border-t border-border pt-1">
+                <BlameRow
+                  name="Effective"
+                  value={
+                    projected.state === "removed"
+                      ? "removed"
+                      : render(projected.effective)
+                  }
+                  removed={projected.state === "removed"}
+                  emphasize
+                />
+              </div>
             </div>
-          </div>
-        </Popover.Content>
+          </Popover.Popup>
+        </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
   )

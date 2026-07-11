@@ -26,6 +26,8 @@ import type {
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
+import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useDiffCardNav } from "./useDiffCardNav"
 import { COLS, Cell, Home, Notice } from "./diffView"
@@ -188,20 +190,19 @@ export function MigCompare({
             <FloppyDiskIcon data-icon="inline-start" aria-hidden />
             Save
           </Button>
-          <Button variant="outline" size="sm" asChild>
-            <a
-              href={hashFor({ name: "home" })}
-              onClick={(e) => {
-                if (dirty) {
-                  e.preventDefault()
-                  setConfirmNavOpen(true)
-                }
-              }}
-            >
-              <ArrowLeftIcon data-icon="inline-start" aria-hidden />
-              Back
-            </a>
-          </Button>
+          <a
+            href={hashFor({ name: "home" })}
+            onClick={(e) => {
+              if (dirty) {
+                e.preventDefault()
+                setConfirmNavOpen(true)
+              }
+            }}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <ArrowLeftIcon data-icon="inline-start" aria-hidden />
+            Back
+          </a>
         </div>
       </div>
 

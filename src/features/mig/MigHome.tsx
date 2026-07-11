@@ -19,6 +19,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
@@ -457,18 +458,20 @@ export function MigHome({ repo }: { repo: ERepository }) {
         <h1 className="mr-auto text-base font-semibold tracking-tight">
           Message Implementation Guides
         </h1>
-        <Button variant="outline" size="sm" asChild>
-          <a href={hashFor({ name: "trash" })}>
-            <TrashIcon data-icon="inline-start" aria-hidden />
-            Trash{trashCount > 0 ? ` (${trashCount})` : ""}
-          </a>
-        </Button>
-        <Button variant="outline" size="sm" asChild>
-          <a href={hashFor({ name: "browse" })}>
-            <TreeStructureIcon data-icon="inline-start" aria-hidden />
-            Browse e-Repository
-          </a>
-        </Button>
+        <a
+          href={hashFor({ name: "trash" })}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          <TrashIcon data-icon="inline-start" aria-hidden />
+          Trash{trashCount > 0 ? ` (${trashCount})` : ""}
+        </a>
+        <a
+          href={hashFor({ name: "browse" })}
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          <TreeStructureIcon data-icon="inline-start" aria-hidden />
+          Browse e-Repository
+        </a>
         <Button size="sm" onClick={() => inputRef.current?.click()}>
           <UploadSimpleIcon data-icon="inline-start" aria-hidden />
           Upload MIG

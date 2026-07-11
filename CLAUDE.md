@@ -101,7 +101,7 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`features/mig/`** — the MIG editor and all MIG-related screens (history,
   compare, merge, trash).
 - **`features/search/`** — the ⌘K command palette.
-- **`components/ui/`** — shadcn/ui components (Radix + Tailwind v4, Phosphor icons).
+- **`components/ui/`** — shadcn/ui components (Base UI + Tailwind v4, Phosphor icons).
 
 ### Key model concepts (get these wrong and everything breaks)
 
@@ -192,7 +192,7 @@ cells carry a glyph plus a screen-reader word.
 - Import from `@/...` (the `src` alias), not deep relative paths; group external
   packages before internal modules.
 - Add shadcn components with `npx shadcn@latest add <name>` (config in
-  `components.json`; style `radix-mira`, base color neutral, Phosphor icons).
+  `components.json`; style `base-mira`, base color neutral, Phosphor icons).
 - Keep `core/` free of React/DOM imports so logic stays unit-testable in isolation.
 
 ### Naming

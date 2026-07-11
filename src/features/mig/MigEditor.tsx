@@ -46,7 +46,9 @@ import type {
 import { hashFor, navigate } from "@/app/routes"
 import { useKeymap } from "@/app/keymap"
 import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
 import { InlineEdit } from "@/components/ui/inline-edit"
+import { cn } from "@/lib/utils"
 import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { changedPaths } from "@/features/tree/treeModel"
 import { ChainBar } from "./ChainBar"
@@ -446,12 +448,13 @@ export function MigEditor({
               <ArrowUUpRightIcon aria-hidden />
             </Button>
           </div>
-          <Button variant="outline" size="sm" asChild>
-            <a href={hashFor({ name: "history", key: migKey })}>
-              <ClockCounterClockwiseIcon data-icon="inline-start" aria-hidden />
-              History
-            </a>
-          </Button>
+          <a
+            href={hashFor({ name: "history", key: migKey })}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <ClockCounterClockwiseIcon data-icon="inline-start" aria-hidden />
+            History
+          </a>
           <Button
             variant="outline"
             size="sm"

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react"
-import { Dialog } from "radix-ui"
+import { Dialog } from "@base-ui/react/dialog"
 import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react"
 import {
   validateMessageInstance,
@@ -47,8 +47,8 @@ export function ValidateInstanceDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
           <Dialog.Title className="text-sm font-semibold">
             Validate a message instance
           </Dialog.Title>
@@ -65,7 +65,7 @@ export function ValidateInstanceDialog({
               onNavigate(path)
             }}
           />
-        </Dialog.Content>
+        </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   )

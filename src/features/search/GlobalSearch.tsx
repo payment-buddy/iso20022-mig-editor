@@ -6,7 +6,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import { Dialog } from "radix-ui"
+import { Dialog } from "@base-ui/react/dialog"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -226,13 +226,10 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50" />
-          <Dialog.Content
+          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
+          <Dialog.Popup
             aria-label="Search MIGs and messages"
-            onOpenAutoFocus={(e) => {
-              e.preventDefault()
-              inputRef.current?.focus()
-            }}
+            initialFocus={inputRef}
             className="fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-lg outline-none"
           >
             <Dialog.Title className="sr-only">
@@ -358,7 +355,7 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
                 <span>↑↓ to move · ↵ to open · esc to close</span>
               </div>
             )}
-          </Dialog.Content>
+          </Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
     </>

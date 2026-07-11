@@ -64,7 +64,7 @@ Run a single test file with `npx vitest path/to/file.test.ts`.
 
 ## Tech stack
 
-React 19 · TypeScript · Vite · Tailwind CSS v4 · shadcn/ui (Radix) · Phosphor
+React 19 · TypeScript · Vite · Tailwind CSS v4 · shadcn/ui (Base UI) · Phosphor
 icons · IndexedDB · Vitest.
 
 ## Documentation

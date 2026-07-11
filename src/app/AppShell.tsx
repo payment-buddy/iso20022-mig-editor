@@ -7,7 +7,9 @@ import {
   SunIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
 import { useTheme } from "@/components/theme-provider"
+import { cn } from "@/lib/utils"
 import { hashFor } from "./routes"
 import { ShortcutOverlay } from "./ShortcutOverlay"
 
@@ -42,17 +44,16 @@ export function AppShell({
 
         <div className="ml-auto flex items-center gap-2">
           {headerExtra}
-          <Button
-            variant="ghost"
-            size="icon"
-            asChild
+          <a
+            href={GITHUB_URL}
+            target="_blank"
+            rel="noreferrer"
             title="View source on GitHub"
             aria-label="View source on GitHub"
+            className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
           >
-            <a href={GITHUB_URL} target="_blank" rel="noreferrer">
-              <GithubLogoIcon aria-hidden />
-            </a>
-          </Button>
+            <GithubLogoIcon aria-hidden />
+          </a>
           <ThemeToggle />
         </div>
       </header>

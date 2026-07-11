@@ -8,7 +8,7 @@ import { ProvenanceChip } from "./ProvenanceChip"
 
 afterEach(cleanup)
 
-// Radix Popover positions via floating-ui, which needs ResizeObserver — not
+// Base UI Popover positions via floating-ui, which needs ResizeObserver — not
 // implemented in jsdom.
 class ResizeObserverStub {
   observe() {}

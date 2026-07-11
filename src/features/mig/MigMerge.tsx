@@ -23,6 +23,8 @@ import type {
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
+import { cn } from "@/lib/utils"
 import { parseMigYaml } from "./parseMigYaml"
 import { peekPendingMerge, takePendingMerge } from "./pendingMerge"
 import { useDiffCardNav } from "./useDiffCardNav"
@@ -194,12 +196,13 @@ export function MigMerge({
               Save
             </Button>
           )}
-          <Button variant="outline" size="sm" asChild>
-            <a href={hashFor({ name: "home" })}>
-              <ArrowLeftIcon data-icon="inline-start" aria-hidden />
-              Back
-            </a>
-          </Button>
+          <a
+            href={hashFor({ name: "home" })}
+            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+          >
+            <ArrowLeftIcon data-icon="inline-start" aria-hidden />
+            Back
+          </a>
         </div>
       </div>
 
