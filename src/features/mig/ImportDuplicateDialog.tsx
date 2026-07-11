@@ -1,6 +1,6 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog"
 import type { DuplicateResolution } from "@/core/mig/importDuplicates"
-import { buttonVariants } from "@/components/ui/button-variants"
+import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /**

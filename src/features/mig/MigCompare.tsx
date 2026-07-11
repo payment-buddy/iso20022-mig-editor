@@ -25,8 +25,7 @@ import type {
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
-import { Button } from "@/components/ui/button"
-import { buttonVariants } from "@/components/ui/button-variants"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { useDiffCardNav } from "./useDiffCardNav"

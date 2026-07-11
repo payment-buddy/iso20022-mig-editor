@@ -18,8 +18,7 @@ import {
   WarningIcon,
   XIcon,
 } from "@phosphor-icons/react"
-import { Button } from "@/components/ui/button"
-import { buttonVariants } from "@/components/ui/button-variants"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"

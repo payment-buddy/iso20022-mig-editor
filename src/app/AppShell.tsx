@@ -6,8 +6,7 @@ import {
   MoonIcon,
   SunIcon,
 } from "@phosphor-icons/react"
-import { Button } from "@/components/ui/button"
-import { buttonVariants } from "@/components/ui/button-variants"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { hashFor } from "./routes"

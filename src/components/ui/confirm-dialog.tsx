@@ -1,6 +1,6 @@
 import type { ReactNode } from "react"
 import { AlertDialog } from "@base-ui/react/alert-dialog"
-import { buttonVariants } from "@/components/ui/button-variants"
+import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 /** Accessible confirm/cancel dialog (Base UI AlertDialog: focus trap, Esc, roles). */
