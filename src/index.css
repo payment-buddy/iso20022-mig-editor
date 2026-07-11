@@ -35,6 +35,7 @@
     --color-primary: var(--primary);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
+    --color-warning: var(--warning);
     /* Provenance tints — shared by the element-tree labels and ProvenanceDot so
        an overridden ("own") / inherited marker always matches its text. */
     --color-provenance-own: var(--provenance-own);
@@ -77,6 +78,13 @@
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
     --radius: 0.45rem;
+    /* Advisory, non-blocking findings — a tier of its own between `default` and
+       `destructive`. Nothing in this tier is an error (the MIG stays editable
+       and saveable), so it must read as quieter than `destructive`.
+       amber-700, not the amber-600 of the older inline warnings: this tier now
+       sets text directly on `bg-card` rather than on an amber wash, and at the
+       12px alerts use, amber-600 lands near 3:1 against white — under AA. */
+    --warning: var(--color-amber-700);
     --provenance-own: var(--color-green-700);
     --provenance-inherited: var(--color-blue-600);
     --sidebar: oklch(0.985 0 0);
@@ -113,6 +121,7 @@
     --chart-3: oklch(0.439 0 0);
     --chart-4: oklch(0.371 0 0);
     --chart-5: oklch(0.269 0 0);
+    --warning: var(--color-amber-500);
     --provenance-own: var(--color-green-300);
     --provenance-inherited: var(--color-blue-300);
     --sidebar: oklch(0.205 0 0);
