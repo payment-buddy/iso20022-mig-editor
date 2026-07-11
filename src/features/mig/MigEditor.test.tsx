@@ -2513,6 +2513,36 @@ describe("MigEditor", () => {
     })
   })
 
+  it("surfaces a rename whose write failed, leaving the MIG where it was", async () => {
+    const user = userEvent.setup()
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    vi.mocked(saveMig).mockRejectedValueOnce(new Error("QuotaExceededError"))
+
+    await user.click(screen.getByRole("button", { name: "Edit MIG name" }))
+    const input = screen.getByRole("textbox", { name: "MIG name" })
+    await user.clear(input)
+    await user.type(input, "Renamed")
+    await user.tab()
+
+    // The failure reaches the user rather than escaping as an unhandled
+    // rejection: the callers only read the resolved value.
+    expect(
+      await screen.findByText(/rename could not be saved/i)
+    ).toBeInTheDocument()
+
+    // And the rename is fully undone — nothing stored, and no re-route.
+    expect(await loadMigByKey("Renamed:1.0")).toBeNull()
+    expect(await loadMigByKey("EPC Guide:1.0")).toMatchObject({
+      name: "EPC Guide",
+    })
+    expect(window.location.hash).toBe("")
+    logged.mockRestore()
+  })
+
   it("offers same-message MIGs as parents and autosaves the choice", async () => {
     const user = userEvent.setup()
     const base: MessageImplementationGuide = {

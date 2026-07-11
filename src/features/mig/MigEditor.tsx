@@ -413,8 +413,24 @@ export function MigEditor({
     const result = renameMig(allMigs, mig.id, name, version)
     if (!result.ok) return result.error
     if (!result.changed) return null
-    await flushRevisions() // commit any pending burst before the route moves
-    await trackSave(saveMig(result.renamed))
+    // Past validation, the storage writes are the only things left that can
+    // fail. Both callers do `void onRename(...).then(setRenameError)`, so a
+    // rejection here would escape them and surface nowhere — report it through
+    // the contract instead ("an error message, or `null`"), and leave the rename
+    // undone: no save, no history move, no re-route. Retrying is safe.
+    try {
+      await flushRevisions() // commit any pending burst before the route moves
+    } catch (err) {
+      console.error("Failed to snapshot revisions before a rename:", err)
+      return "The rename could not be saved. Nothing was changed."
+    }
+    try {
+      await trackSave(saveMig(result.renamed))
+    } catch {
+      // `trackSave` already logged it and put the header indicator in its
+      // failed state; this only turns it into the inline message.
+      return "The rename could not be saved. Nothing was changed."
+    }
     const newKey = getMigKey(result.renamed)
     moveEditorHistory(migKey, newKey)
     navigate({ name: "mig", key: newKey })
