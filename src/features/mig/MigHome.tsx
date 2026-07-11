@@ -169,7 +169,15 @@ export function MigHome({ repo }: { repo: ERepository }) {
       (m) => resolveMessage(repo, m.messageIdentifier)?.current ?? null
     )
 
+  // Reloads overlap: the mount effect, every cross-tab change, and each import,
+  // delete or undo starts one, and nothing sequences them. They read in several
+  // steps and IndexedDB promises no ordering between separate transactions, so a
+  // reload started earlier can still land later — overwriting the list with a
+  // snapshot taken before the write that prompted the newer one. Stamp each
+  // reload and let only the newest commit; the losers just drop their result.
+  const refreshSeq = useRef(0)
   const refresh = useCallback(() => {
+    const seq = ++refreshSeq.current
     loadAllMigs()
       .then(async (loaded) => {
         loaded.sort((a, b) => getMigKey(a).localeCompare(getMigKey(b)))
@@ -177,6 +185,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
           loadLatestRevisionTimes(loaded.map((m) => m.id)),
           loadTrashCount(),
         ])
+        if (seq !== refreshSeq.current) return
         setMigs(loaded)
         setLastModified(times)
         setTrashCount(trashed)
