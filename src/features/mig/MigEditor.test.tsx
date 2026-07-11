@@ -36,6 +36,13 @@ vi.mock("./downloadMigs", () => ({
   downloadMigExcel: vi.fn(),
 }))
 
+// Wrap (not replace) saveMig so the save-indicator tests below can hold one
+// write open, or fail it, without touching the rest (which save for real).
+vi.mock("@/core/storage/migStore", async (importOriginal) => {
+  const mod = await importOriginal<typeof import("@/core/storage/migStore")>()
+  return { ...mod, saveMig: vi.fn(mod.saveMig) }
+})
+
 // Wrap (not replace) projectMig so the "renders never re-merge" test below can
 // count invocations of the real implementation.
 vi.mock("@/core/mig/projectMig", async (importOriginal) => {
@@ -294,6 +301,78 @@ describe("MigEditor", () => {
     expect(screen.getByText("Domestic credit transfers")).toBeInTheDocument()
     const saved = await loadMigByKey(getMigKey(MIG))
     expect(saved?.description).toBe("Domestic credit transfers")
+  })
+
+  it("shows nothing until an edit saves, then reports it saved", async () => {
+    const user = userEvent.setup()
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // Opening a MIG writes nothing, so claiming "Saved" would be a lie.
+    expect(screen.queryByText("Saved")).toBeNull()
+
+    await user.click(screen.getByRole("button", { name: "Edit Description" }))
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "Domestic"
+    )
+    await user.tab() // blur commits
+
+    const saved = await screen.findByText("Saved")
+    // The time of the write is there for anyone who wants it, without a clock
+    // ticking in the header.
+    expect(saved.closest("span")).toHaveAttribute(
+      "title",
+      expect.stringMatching(/^Last saved \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    )
+
+    // And it retracts itself: a confirmation that never leaves isn't one.
+    await waitFor(() => expect(screen.queryByText("Saved")).toBeNull(), {
+      timeout: 4000,
+    })
+  })
+
+  it("reports a failed save as an alert, not a silent console error", async () => {
+    const user = userEvent.setup()
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // Hold the write open so the in-flight state is deterministic.
+    let fail!: (err: unknown) => void
+    vi.mocked(saveMig).mockReturnValueOnce(
+      new Promise<number>((_, reject) => {
+        fail = reject
+      })
+    )
+
+    await user.click(screen.getByRole("button", { name: "Edit Description" }))
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "Domestic"
+    )
+    await user.tab() // blur commits
+
+    expect(await screen.findByText("Saving…")).toBeInTheDocument()
+
+    fail(new Error("QuotaExceededError"))
+
+    // Nothing else in the app reports this, so it has to reach the user — and
+    // assertively, because their work is at risk.
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("Not saved")
+    expect(logged).toHaveBeenCalledWith(
+      "Failed to save MIG:",
+      expect.any(Error)
+    )
+
+    // Unlike "Saved", this does not time out — the work is still at risk, and
+    // nothing else in the app would tell them.
+    await new Promise((r) => setTimeout(r, 2500))
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved")
+    logged.mockRestore()
   })
 
   it("undoes and redoes the last edit with Ctrl-Z / Ctrl-Shift-Z", async () => {

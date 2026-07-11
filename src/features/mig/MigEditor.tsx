@@ -59,6 +59,7 @@ import { MigConstraintDetail } from "./MigConstraintDetail"
 import { MigStandardConstraintDetail } from "./MigStandardConstraintDetail"
 import { useRevisionSnapshots } from "./useRevisionSnapshots"
 import { MigDiagnostics } from "./MigDiagnostics"
+import { SaveIndicator, type SaveState } from "./SaveIndicator"
 import { ExportMenu } from "./ExportMenu"
 import { ValidateInstanceDialog } from "./ValidateInstanceDialog"
 import {
@@ -68,6 +69,13 @@ import {
 } from "./downloadMigs"
 
 type Status = "loading" | "missing" | "ready"
+
+/**
+ * How long "Saved" stays up before retracting itself. Long enough to catch out
+ * of the corner of an eye, short enough not to read as a permanent claim about
+ * a document that is being edited continuously.
+ */
+const SAVED_VISIBLE_MS = 2000
 
 /** Cap the undo history so a long editing session can't grow it unbounded. */
 const UNDO_LIMIT = 100
@@ -129,6 +137,47 @@ export function MigEditor({
   // Another tab wrote this MIG while it was open here (spec §3.11). Saving is
   // last-writer-wins, so the only safe move is to say so and offer a reload.
   const [staleInOtherTab, setStaleInOtherTab] = useState(false)
+  // What the autosave is doing, for the header indicator.
+  const [saveState, setSaveState] = useState<SaveState>({ status: "idle" })
+
+  // Follow a save for the indicator. Edits can overlap — a save is in flight
+  // while the next keystroke starts another — and they can settle out of order,
+  // so only the newest may report: an earlier one landing late must not paint
+  // "Saved" over a newer failure. Returns the promise so callers that need to
+  // sequence on the write still can; rejection handling here is separate, so it
+  // neither swallows their error nor leaves one unhandled.
+  //
+  // "Saved" then clears itself: it confirms a write just happened, and a
+  // confirmation that never leaves stops being one. A *failure* does not clear —
+  // nothing else reports it, and it stays true until the next save succeeds.
+  const saveSeq = useRef(0)
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (savedTimer.current) clearTimeout(savedTimer.current)
+    },
+    []
+  )
+  const trackSave = useCallback(<T,>(write: Promise<T>): Promise<T> => {
+    const mine = ++saveSeq.current
+    if (savedTimer.current) clearTimeout(savedTimer.current)
+    setSaveState({ status: "saving" })
+    write.then(
+      () => {
+        if (mine !== saveSeq.current) return
+        setSaveState({ status: "saved", at: Date.now() })
+        savedTimer.current = setTimeout(() => {
+          // Only retract the confirmation if it is still the thing on screen.
+          setSaveState((s) => (s.status === "saved" ? { status: "idle" } : s))
+        }, SAVED_VISIBLE_MS)
+      },
+      (err: unknown) => {
+        console.error("Failed to save MIG:", err)
+        if (mine === saveSeq.current) setSaveState({ status: "error" })
+      }
+    )
+    return write
+  }, [])
 
   // Read the MIG and the pool it resolves its chain against. `alive` guards a
   // load that lands after the editor moved on.
@@ -218,7 +267,7 @@ export function MigEditor({
   const applyMig = (next: MessageImplementationGuide) => {
     setMig(next)
     setAllMigs((prev) => prev.map((m) => (m.id === next.id ? next : m)))
-    saveMig(next).catch((err) => console.error("Failed to save MIG:", err))
+    void trackSave(saveMig(next))
   }
 
   // Autosave an edit, recording the prior state for undo and dropping any
@@ -365,7 +414,7 @@ export function MigEditor({
     if (!result.ok) return result.error
     if (!result.changed) return null
     await flushRevisions() // commit any pending burst before the route moves
-    await saveMig(result.renamed)
+    await trackSave(saveMig(result.renamed))
     const newKey = getMigKey(result.renamed)
     moveEditorHistory(migKey, newKey)
     navigate({ name: "mig", key: newKey })
@@ -424,6 +473,12 @@ export function MigEditor({
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
+          {/* The autosave's state, in its own reserved slot. The slot is always
+              there and wide enough for the longest message so the buttons beside
+              it never shift under the pointer as it comes and goes. */}
+          <div className="flex min-w-20 justify-end text-xs">
+            <SaveIndicator state={saveState} />
+          </div>
           {/* Undo/redo are keyboard-first; hide the buttons on small screens. */}
           <div className="hidden items-center gap-1 sm:flex">
             <Button
