@@ -19,7 +19,11 @@ import { LayerChip } from "@/features/tree/LayerChip"
  * message with zero layers applied), ancestors open that MIG. Hovering (or
  * focusing) a *layer* segment highlights its contributions in the tree via
  * `onHighlight`; ISO is excluded because no row is ever attributed to depth 0.
- * An unresolvable `parentMIG` reference renders as a leading warning chip.
+ *
+ * An unresolvable `parentMIG` reference renders as a warning chip in the
+ * position the missing layer would occupy — directly above ISO, since the
+ * chain stops at the link that couldn't be resolved and everything below it
+ * still applies.
  */
 export function ChainBar({
   projection,
@@ -42,18 +46,6 @@ export function ChainBar({
       aria-label="Inheritance chain"
       className="flex flex-wrap items-center gap-1 px-2 text-xs"
     >
-      {projection.missingParent && (
-        <>
-          <span
-            title={`Parent MIG “${missingParentLabel(projection.missingParent)}” was not found — its layer is not applied.`}
-            className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-500"
-          >
-            <WarningIcon className="size-3.5" aria-hidden />
-            {missingParentLabel(projection.missingParent)} (missing)
-          </span>
-          <Arrow />
-        </>
-      )}
       <a
         href={hashFor({ name: "message", code: messageIdentifier })}
         title={`Open the ISO message definition ${messageIdentifier}`}
@@ -62,6 +54,18 @@ export function ChainBar({
         <LayerChip identity={ISO_IDENTITY} title={null} />
         ISO {messageIdentifier}
       </a>
+      {projection.missingParent && (
+        <span className="flex items-center gap-1">
+          <Arrow />
+          <span
+            title={`Parent MIG “${missingParentLabel(projection.missingParent)}” was not found — its layer is not applied.`}
+            className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-500"
+          >
+            <WarningIcon className="size-3.5" aria-hidden />
+            {missingParentLabel(projection.missingParent)} (missing)
+          </span>
+        </span>
+      )}
       {layers.map((layer) => {
         const identity = identityAt(identities, layer.depth)
         const isLeaf = identity.role === "leaf"

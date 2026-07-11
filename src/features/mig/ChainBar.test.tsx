@@ -75,7 +75,7 @@ describe("ChainBar", () => {
     expect(onHighlight).toHaveBeenLastCalledWith(null)
   })
 
-  it("renders an unresolvable parent as a warning chip", () => {
+  it("renders an unresolvable parent as a warning chip above ISO", () => {
     render(
       <ChainBar
         projection={projectMig(MESSAGE, [LEAF], {
@@ -87,6 +87,10 @@ describe("ChainBar", () => {
       />
     )
     const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
-    expect(bar).toHaveTextContent("EPC:2023 (missing)")
+    // The chip sits where the missing layer would be: above ISO, below the
+    // layers that still resolved.
+    expect(bar.textContent).toMatch(
+      /ISO pacs\.008\.001\.08.*EPC:2023 \(missing\).*Bank 1/
+    )
   })
 })
