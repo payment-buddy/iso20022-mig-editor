@@ -11,21 +11,31 @@ import {
 import { LayerChip } from "@/features/tree/LayerChip"
 
 /**
- * The editor's chain bar (spec §3.3): `⓪ ISO → ① EPC 2023 → ★ this MIG`.
- * Ancestor segments open that MIG; hovering (or focusing) a layer segment
- * highlights its contributions in the tree via `onHighlight`. An unresolvable
- * `parentMIG` reference renders as a leading warning chip.
+ * The editor's chain bar (spec §3.3):
+ * `⓪ ISO pacs.008.001.08 → ① EPC 2023 → ★ this MIG`.
+ *
+ * Every segment navigates to the layer it names: the ISO baseline opens the
+ * read-only explorer for the message this MIG targets (that view is the same
+ * message with zero layers applied), ancestors open that MIG. Hovering (or
+ * focusing) a *layer* segment highlights its contributions in the tree via
+ * `onHighlight`; ISO is excluded because no row is ever attributed to depth 0.
+ * An unresolvable `parentMIG` reference renders as a leading warning chip.
  */
 export function ChainBar({
   projection,
+  messageIdentifier,
   onHighlight,
 }: {
   projection: MigProjection
+  /** The message the chain projects — labels and targets the ISO segment. */
+  messageIdentifier: string
   /** Hover/focus highlight: the hovered chain depth, or `null` on leave. */
   onHighlight: (depth: number | null) => void
 }) {
   const identities = layerIdentities(projection.layers)
   const layers = projection.layers
+  const shared =
+    "flex items-center gap-1 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
 
   return (
     <nav
@@ -44,10 +54,14 @@ export function ChainBar({
           <Arrow />
         </>
       )}
-      <span className="flex items-center gap-1 rounded-md px-1 py-0.5 text-muted-foreground">
+      <a
+        href={hashFor({ name: "message", code: messageIdentifier })}
+        title={`Open the ISO message definition ${messageIdentifier}`}
+        className={cn(shared, "text-muted-foreground hover:bg-muted")}
+      >
         <LayerChip identity={ISO_IDENTITY} title={null} />
-        ISO
-      </span>
+        ISO {messageIdentifier}
+      </a>
       {layers.map((layer) => {
         const identity = identityAt(identities, layer.depth)
         const isLeaf = identity.role === "leaf"
@@ -60,8 +74,6 @@ export function ChainBar({
             )}
           </>
         )
-        const shared =
-          "flex items-center gap-1 rounded-md px-1 py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
         return (
           <span key={layer.depth} className="flex items-center gap-1">
             <Arrow />

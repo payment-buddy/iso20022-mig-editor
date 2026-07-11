@@ -36,13 +36,20 @@ describe("ChainBar", () => {
     render(
       <ChainBar
         projection={projectMig(MESSAGE, [PARENT, LEAF])}
+        messageIdentifier="pacs.008.001.08"
         onHighlight={onHighlight}
       />
     )
     const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
-    expect(bar).toHaveTextContent("ISO")
+    expect(bar).toHaveTextContent("ISO pacs.008.001.08")
     expect(bar).toHaveTextContent("Bank 1")
     expect(bar).toHaveTextContent("(this MIG)")
+
+    // The ISO segment names the message and opens its read-only definition.
+    const iso = within(bar).getByRole("link", {
+      name: /ISO pacs\.008\.001\.08/,
+    })
+    expect(iso).toHaveAttribute("href", "#pacs.008.001.08")
 
     // The ancestor segment is a link to that MIG's editor.
     const link = within(bar).getByRole("link", { name: /EPC 2023/ })
@@ -54,7 +61,12 @@ describe("ChainBar", () => {
     await user.unhover(link)
     expect(onHighlight).toHaveBeenLastCalledWith(null)
 
-    // Keyboard focus highlights too — including the non-link leaf segment.
+    // Keyboard focus highlights too — including the non-link leaf segment. ISO
+    // is a tab stop but highlights nothing: no row is attributed to depth 0.
+    onHighlight.mockClear()
+    await user.tab()
+    expect(iso).toHaveFocus()
+    expect(onHighlight).not.toHaveBeenCalled()
     await user.tab()
     expect(onHighlight).toHaveBeenLastCalledWith(1)
     await user.tab()
@@ -70,6 +82,7 @@ describe("ChainBar", () => {
           kind: "key",
           key: "EPC:2023",
         })}
+        messageIdentifier="pacs.008.001.08"
         onHighlight={() => {}}
       />
     )

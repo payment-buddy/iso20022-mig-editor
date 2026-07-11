@@ -413,14 +413,10 @@ export function MigEditor({
             placeholder="MIG name"
             textClassName="text-base font-semibold tracking-tight"
           />
+          {/* The message identifier and the link to its definition live in the
+              chain bar's ISO segment below — that is the layer they name. */}
           <p className="px-2 text-xs text-muted-foreground">
-            {resolved.current.name} ·{" "}
-            <a
-              href={hashFor({ name: "message", code: mig.messageIdentifier })}
-              className="text-primary underline-offset-4 hover:underline"
-            >
-              {mig.messageIdentifier}
-            </a>
+            {resolved.current.name}
           </p>
           {renameError && (
             <p className="px-2 text-xs text-destructive">{renameError}</p>
@@ -509,8 +505,13 @@ export function MigEditor({
       )}
 
       {/* The inheritance chain: ISO → ancestors → this MIG. Hovering a layer
-          highlights its contributions in the tree; ancestors open that MIG. */}
-      <ChainBar projection={projection!} onHighlight={setHighlightDepth} />
+          highlights its contributions in the tree; every segment opens the
+          layer it names (ISO → the message definition, ancestors → that MIG). */}
+      <ChainBar
+        projection={projection!}
+        messageIdentifier={mig.messageIdentifier}
+        onHighlight={setHighlightDepth}
+      />
 
       <ValidateInstanceDialog
         open={validateOpen}

@@ -26,8 +26,8 @@ also works from disk.
 `pacs.008`.
 
 **Motivating scenario — the rulebook chain.** Community rulebooks tighten each
-other in layers: *EPC rulebook → CSM rules → bank community rules → bank
-profile*. Each layer is a MIG inheriting from the previous one and stating only
+other in layers: _EPC rulebook → CSM rules → bank community rules → bank
+profile_. Each layer is a MIG inheriting from the previous one and stating only
 its own deltas. The tool must make it effortless to see, at any element and any
 field, **what is in force and which layer put it there**.
 
@@ -63,7 +63,7 @@ Design values, in priority order:
   message root. Every overridable field is **tri-state**:
 
   | State  | Meaning                                                                    |
-  |--------|----------------------------------------------------------------------------|
+  | ------ | -------------------------------------------------------------------------- |
   | absent | inherit from the parent chain, or ISO if no layer sets it                  |
   | `null` | remove the constraint entirely (may be looser than ISO — flagged, allowed) |
   | value  | set this value                                                             |
@@ -112,7 +112,7 @@ Design values, in priority order:
   edit description, choose parent MIG, declare annotation name lists.
 - **must** Import MIGs from YAML: single file, multi-document, or backup
   array; per-file error reporting; duplicate handling with the choices
-  *skip / overwrite / import as new / merge interactively*.
+  _skip / overwrite / import as new / merge interactively_.
 - **must** On import, normalize no-op overrides (values equal to their
   inherited/ISO baseline are dropped) — the stored MIG stays minimal.
 - **must** Export: single MIG as canonical YAML (schema-ordered,
@@ -137,10 +137,11 @@ Design values, in priority order:
   parent reference is preserved, shown as a warning everywhere the chain
   matters, and the effective view reflects the resolvable part.
 - **must** **(new)** The full chain is visible in the editor as a **chain
-  bar**: `EPC-SCTInst:2023 → CSM-Rules:1.2 → this MIG`, each segment
-  clickable (opens that MIG) and hoverable (highlights its contributions in
-  the tree). Each layer gets a stable visual identity (color + ordinal chip,
-  never color alone).
+  bar**: `ISO pacs.008.001.08 → EPC-SCTInst:2023 → CSM-Rules:1.2 → this MIG`,
+  each segment clickable (opens the layer it names — the ISO segment opens the
+  message definition, an ancestor opens that MIG) and each layer segment
+  hoverable (highlights its contributions in the tree). Each layer gets a
+  stable visual identity (color + ordinal chip, never color alone).
 - **must** **(new)** Per-field provenance everywhere a value is shown: the
   layer that set the effective value is named (chip/tooltip), and a **layer
   stack** ("blame") view shows the full progression ISO → layer values →
@@ -193,7 +194,7 @@ Design values, in priority order:
 - **must** **(new)** Tree rows say **that** an element changed and by whom,
   rather than color-tint alone: effective cardinality is always shown, plus
   per-layer chips for who contributed. Exclusion renders as struck-through +
-  badge (kept from v1). *What* changed is the detail panel's and the changes
+  badge (kept from v1). _What_ changed is the detail panel's and the changes
   panel's job — the row's `70→140`-style delta text shipped and was removed
   again as noise.
 - **must** The diagnostics banner (consistency findings, §3.6) and the
@@ -220,7 +221,7 @@ Design values, in priority order:
   this message version doesn't have, and an overlay on a rule the element
   doesn't carry. Both are inert rather than wrong, and invisible everywhere
   else — the tree can't show a row for an element that isn't there — so the
-  banner is the only place they surface. Only the MIG's *own* declarations
+  banner is the only place they surface. Only the MIG's _own_ declarations
   are checked; an ancestor's orphans belong to the ancestor. An orphan-path
   finding is not clickable: there is no node to select.
 - **must** Remove an orphan from the banner — the only place it can be
@@ -256,7 +257,7 @@ Design values, in priority order:
 - **must** **Markdown**: effective-vs-ISO diff — inheritance chain line,
   warnings (missing parent, loosening count), per changed element a
   field table (ISO / this MIG / change kind) and constraint list.
-  **must** **(new)** For an inheriting MIG the table carries a *From* column
+  **must** **(new)** For an inheriting MIG the table carries a _From_ column
   naming the layer behind each row, and an inherited rule is tagged with the
   layer that contributed it. A MIG with no parent has no layers to name, so
   its report keeps the plain four-column table.
@@ -281,7 +282,7 @@ Design values, in priority order:
   auto-expands ancestors of matches.
 - **must** **(new)** Search by override state: find elements where a given
   field is overridden (e.g. "any maxLength override in the chain"). Two
-  surfaces: the tree filter narrows "only changes" to one field *and* one
+  surfaces: the tree filter narrows "only changes" to one field _and_ one
   layer within the open MIG's chain; the palette's **Overrides** scope finds
   the same state across every stored MIG.
 - **must** Deep links: every screen and selected tree node has a stable URL
