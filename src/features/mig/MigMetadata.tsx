@@ -14,6 +14,7 @@ import {
 } from "@/core/mig/parentMig"
 import type { MessageImplementationGuide } from "@/core/types/types"
 import { hashFor } from "@/app/routes"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { EditableList } from "@/components/ui/editable-list"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { InlineSelect } from "@/components/ui/inline-select"
@@ -149,10 +150,17 @@ export function MigMetadata({
             }
           />
           {mig.parent && !parent && (
-            <p className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-500">
-              <WarningIcon className="size-3.5 shrink-0" aria-hidden />
-              References “{missingParentLabel(mig.parent)}”, which isn’t loaded.
-            </p>
+            // `role={undefined}` drops Alert's default `role="alert"`: this is a
+            // standing description of the MIG's parent field, not something that
+            // just happened, and it is present from the moment the panel opens.
+            // Announcing it as an alert would interrupt over a static fact.
+            <Alert variant="warning" role={undefined}>
+              <WarningIcon aria-hidden />
+              <AlertTitle>
+                References “{missingParentLabel(mig.parent)}”, which isn’t
+                loaded.
+              </AlertTitle>
+            </Alert>
           )}
         </div>
       </Row>

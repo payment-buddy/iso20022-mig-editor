@@ -25,6 +25,7 @@ import type {
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
@@ -216,18 +217,15 @@ export function MigCompare({
       />
 
       {!sameMessage && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-500"
-        >
-          <WarningIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <p>
+        <Alert variant="warning">
+          <WarningIcon aria-hidden />
+          <AlertTitle>
             These MIGs target different messages (
             <code>{a.messageIdentifier}</code> vs{" "}
             <code>{b.messageIdentifier}</code>). Paths are compared by name
             only.
-          </p>
-        </div>
+          </AlertTitle>
+        </Alert>
       )}
 
       {paths.length === 0 ? (

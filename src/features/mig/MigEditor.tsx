@@ -45,6 +45,7 @@ import type {
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { useKeymap } from "@/app/keymap"
+import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { cn } from "@/lib/utils"
@@ -562,19 +563,21 @@ export function MigEditor({
       </div>
 
       {staleInOtherTab && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-500"
-        >
-          <WarningIcon className="size-4 shrink-0" aria-hidden />
-          <span className="mr-auto">
+        // `role="status"` (not Alert's default `alert`): another tab's write is
+        // worth knowing about but nothing is broken here, so it should wait its
+        // turn rather than interrupt.
+        <Alert variant="warning" role="status">
+          <WarningIcon aria-hidden />
+          <AlertTitle>
             This MIG changed in another tab. Saving here overwrites that
             version.
-          </span>
-          <Button variant="outline" size="sm" onClick={() => void load()}>
-            Reload
-          </Button>
-        </div>
+          </AlertTitle>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              Reload
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
 
       {/* The inheritance chain: ISO → ancestors → this MIG. Hovering a layer

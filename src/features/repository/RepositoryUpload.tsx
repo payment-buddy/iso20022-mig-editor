@@ -4,6 +4,7 @@ import {
   UploadSimpleIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { parseRepository } from "@/core/erepository/eRepository"
 import { saveERepository } from "@/core/storage/eRepositoryStore"
@@ -159,13 +160,10 @@ export function RepositoryUpload({
       </div>
 
       {status === "error" && error && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          <WarningIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>{error}</span>
-        </div>
+        <Alert variant="destructive">
+          <WarningIcon aria-hidden />
+          <AlertTitle>{error}</AlertTitle>
+        </Alert>
       )}
 
       <p className="text-xs text-muted-foreground">

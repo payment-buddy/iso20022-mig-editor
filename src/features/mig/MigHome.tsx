@@ -18,6 +18,12 @@ import {
   WarningIcon,
   XIcon,
 } from "@phosphor-icons/react"
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+} from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { getMigKey } from "@/core/mig/migKey"
@@ -527,30 +533,29 @@ export function MigHome({ repo }: { repo: ERepository }) {
       </div>
 
       {importErrors.length > 0 && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-        >
-          <WarningIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="font-medium">Some entries couldn’t be imported:</p>
-            <ul className="mt-1 list-disc pl-4">
+        <Alert variant="destructive">
+          <WarningIcon aria-hidden />
+          <AlertTitle>Some entries couldn’t be imported:</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-4">
               {importErrors.map((error, i) => (
                 <li key={i} className="break-words">
                   {error}
                 </li>
               ))}
             </ul>
-          </div>
-          <button
-            type="button"
-            onClick={() => setImportErrors([])}
-            aria-label="Dismiss import errors"
-            className="rounded-sm p-0.5 outline-none hover:bg-destructive/15 focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            <XIcon className="size-3.5" aria-hidden />
-          </button>
-        </div>
+          </AlertDescription>
+          <AlertAction>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={() => setImportErrors([])}
+              aria-label="Dismiss import errors"
+            >
+              <XIcon aria-hidden />
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
 
       {migs.length === 0 ? (

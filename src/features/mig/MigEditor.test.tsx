@@ -2600,7 +2600,12 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(child)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    expect(screen.getByText(/which isn.t loaded/i)).toBeInTheDocument()
+    const warning = screen.getByText(/which isn.t loaded/i)
+    expect(warning).toBeInTheDocument()
+    // It describes a field that is already on screen, so it must not carry
+    // Alert's default `role="alert"` and interrupt over a standing fact.
+    expect(warning.closest("[role='alert']")).toBeNull()
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("warns when the MIG's message isn't in the repository", async () => {
