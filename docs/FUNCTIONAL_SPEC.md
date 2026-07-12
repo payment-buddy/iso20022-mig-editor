@@ -76,8 +76,9 @@ Design values, in priority order:
 - **Annotations** — MIG-defined custom properties. Two independent name lists
   per MIG (element annotations, constraint annotations); values live on
   overrides and constraints.
-- **Parent chain / layers** — a MIG may reference a parent MIG of the same
-  message family. The **effective** overlay is the chain merged ancestor →
+- **Parent chain / layers** — a MIG may reference a parent MIG targeting the
+  same exact message definition (`messageIdentifier`). The **effective** overlay
+  is the chain merged ancestor →
   leaf, leaf winning per field; composites (annotations, added constraints)
   accumulate. The chain members are the MIG's **layers**.
 - **Provenance** — for each effective field value, the layer that set it (or
@@ -110,9 +111,10 @@ Design values, in priority order:
 
 - **must** Create (name + version, uniqueness enforced), rename/re-version,
   edit description, choose parent MIG, declare annotation name lists.
-- **must** Import MIGs from YAML: single file, multi-document, or backup
-  array; per-file error reporting; duplicate handling with the choices
-  _skip / overwrite / import as new / merge interactively_.
+- **must** Import MIGs from YAML: a single-document file or a multi-document
+  stream (one MIG mapping per YAML document; there is no array form); per-file
+  error reporting; duplicate handling with the choices _skip / overwrite /
+  import as new / merge interactively_.
 - **must** On import, normalize no-op overrides (values equal to their
   inherited/ISO baseline are dropped) — the stored MIG stays minimal.
 - **must** Export: single MIG as canonical YAML (schema-ordered,
@@ -132,10 +134,13 @@ Design values, in priority order:
 
 ### 3.3 Hierarchy and provenance ⚠ core of v2
 
-- **must** A MIG may declare one parent (same message family). Cycles are
-  impossible to create and safely ignored if hand-imported. An unresolvable
-  parent reference is preserved, shown as a warning everywhere the chain
-  matters, and the effective view reflects the resolvable part.
+- **must** A MIG may declare one parent targeting the same exact message
+  definition (`messageIdentifier`). The parent picker enforces this; an
+  incompatible hand-imported reference is preserved and reported as a chain
+  diagnostic. Cycles are impossible to create and safely ignored if
+  hand-imported. An unresolvable parent reference is preserved, shown as a
+  warning everywhere the chain matters, and the effective view reflects the
+  resolvable part.
 - **must** **(new)** The full chain is visible in the editor as a **chain
   bar**: `ISO pacs.008.001.08 → EPC-SCTInst:2023 → CSM-Rules:1.2 → this MIG`,
   each segment clickable (opens the layer it names — the ISO segment opens the
@@ -178,9 +183,10 @@ Design values, in priority order:
 - **must** Expression editing gives immediate advisory feedback: syntax
   errors with position, unknown path warnings against the element's subtree.
 - **must** Field-level advisory warnings while editing: loosening vs
-  baseline, min/max inversions, invalid regex pattern, allowed values
-  outside the inherited/ISO set (waived for external code sets), values
-  violating effective length/pattern/digit facets. Nothing ever blocks.
+  baseline, min/max inversions, invalid regex patterns, and allowed values or
+  examples violating effective length/pattern/digit facets. Allowed-value list
+  membership is intentionally not restricted to the inherited/ISO code set;
+  MIGs may introduce values outside it. Nothing ever blocks.
 - **should** **(new)** Bulk edits: copy an element's overrides to another
   element of the same type. (Bulk subtree exclude/restore shipped and was
   removed again — excluding a branch is one `maxOccurs: 0` edit on its root.)
@@ -214,9 +220,9 @@ Design values, in priority order:
 
 - **must** MIG consistency validation: loosenings (min lowered, max raised,
   digits raised, rule disabled), inverted ranges (max < min incl. exclusion
-  of a required element), invalid patterns, out-of-set allowed values
-  (waived for external code sets). Findings are listed in a banner and
-  inline on the offending field; loosenings inline only.
+  of a required element), and invalid patterns. Findings are listed in a
+  banner and inline on the offending field; loosenings inline only. Allowed
+  values are not checked for membership in the inherited/ISO code set.
 - **must** **Orphan** findings in the same banner: an override on a path
   this message version doesn't have, and an overlay on a rule the element
   doesn't carry. Both are inert rather than wrong, and invisible everywhere

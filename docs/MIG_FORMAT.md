@@ -108,7 +108,8 @@ constraintOverrides:      # map; overlays on standard/inherited constraints, key
 - **Exclusion** stays as **`maxOccurs: 0`** (no separate `excluded` flag).
 - `additionalConstraints` entries are keyed by constraint name (sorted) and carry the field order
   `definition, expression, enabled, annotations` — mirroring `constraintOverrides`, the name lives in the map key, not a
-  field. `expression` is an optional formal rule expression, omitted when empty. `enabled` is an optional **bool**: a MIG
+  field. `expression` is an optional formal rule in the application's DSL (not the ISO RuleDefinition XML described in
+  [RULES.md](./RULES.md)), omitted when empty. `enabled` is an optional **bool**: a MIG
   disables one of its **own** added rules with `enabled: false` (kept in the file but not enforced) — the off switch sits
   on the constraint itself, not in a `constraintOverrides` entry (that map is only for standard/inherited rules). `true`
   is the default and never written.

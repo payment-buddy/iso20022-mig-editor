@@ -74,7 +74,7 @@ icons · IndexedDB · Vitest.
 | [docs/FUNCTIONAL_SPEC.md](./docs/FUNCTIONAL_SPEC.md) | Functional specification — what the tool does, independent of implementation |
 | [docs/REFACTORING_PLAN.md](./docs/REFACTORING_PLAN.md) | The staged v1 → v2 refactoring plan: target data model and six in-place stages |
 | [docs/MIG_FORMAT.md](./docs/MIG_FORMAT.md) | The on-disk MIG YAML format (git-native, diff-stable, tri-state semantics) |
-| [docs/RULES.md](./docs/RULES.md) | The ISO constraint-expression XML grammar carried by the repository |
+| [docs/RULES.md](./docs/RULES.md) | The ISO RuleDefinition XML grammar from which application DSL expressions may be derived |
 | [CLAUDE.md](./CLAUDE.md) | Architecture and module map of the **current (v1)** code, model invariants, conventions, test setup, git workflow |
 
 See [CLAUDE.md](./CLAUDE.md) before making changes to the current code — it is

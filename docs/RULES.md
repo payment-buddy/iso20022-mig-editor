@@ -1,6 +1,13 @@
-# Contraint Expression Format Specification
+# ISO RuleDefinition XML Format
 
-The `expression` field of constraint contains an XML document that defines the validation logic.
+This document describes the formal constraint-rule XML carried by the ISO 20022
+e-Repository. The repository parser retains that raw XML as `isoExpression` and,
+when the rule can be translated safely, derives an expression in the
+application's constraint DSL.
+
+The `expression` field shown in the application and written to MIG YAML always
+contains that DSL, not the XML documented here. MIG-authored constraints use the
+DSL directly; they do not carry an `isoExpression`.
 
 ### Rule Types
 
