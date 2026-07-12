@@ -188,7 +188,7 @@ cells carry a glyph plus a screen-reader word.
 - TS is strict (`strict: true`, target ES2022) with `noUnusedLocals`,
   `noUnusedParameters`, `noFallthroughCasesInSwitch`,
   `noUncheckedSideEffectImports`, and `verbatimModuleSyntax` (use `import type` —
-  inline `type` specifiers are fine, e.g. `import { useState, type FormEvent }`).
+  inline `type` specifiers are fine, e.g. `import { useState, type SyntheticEvent }`).
 - Import from `@/...` (the `src` alias), not deep relative paths; group external
   packages before internal modules.
 - Add shadcn components with `npx shadcn@latest add <name>` (config in

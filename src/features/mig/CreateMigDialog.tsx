@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type SyntheticEvent } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { getMigKey, newMigId } from "@/core/mig/migKey"
@@ -64,7 +64,7 @@ function CreateMigForm({
   const nameId = useId()
   const versionId = useId()
 
-  async function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: SyntheticEvent) {
     e.preventDefault()
     const trimmedName = name.trim()
     const trimmedVersion = version.trim()

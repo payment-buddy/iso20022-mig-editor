@@ -91,10 +91,9 @@ export function MigCompare({
   // separately below.)
   useEffect(() => {
     if (!dirty) return
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ""
-    }
+    // `preventDefault()` alone asks for the confirmation; the legacy
+    // `returnValue = ""` that used to be needed alongside it is deprecated.
+    const handler = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener("beforeunload", handler)
     return () => window.removeEventListener("beforeunload", handler)
   }, [dirty])
