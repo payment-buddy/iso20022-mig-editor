@@ -5,12 +5,13 @@ import { cleanup, render } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import {
   activeBindings,
-  formatCombo,
+  comboKeys,
   registerBindings,
   useKeymap,
 } from "./keymap"
 
 afterEach(cleanup)
+afterEach(() => vi.unstubAllGlobals())
 
 const press = (
   key: string,
@@ -154,11 +155,29 @@ describe("keymap registry", () => {
   })
 })
 
-describe("formatCombo", () => {
-  it("pretty-prints combos for the overlay", () => {
-    expect(formatCombo("mod+shift+z")).toBe("⌘/Ctrl ⇧ Z")
-    expect(formatCombo("/")).toBe("/")
-    expect(formatCombo("?")).toBe("?")
-    expect(formatCombo("n")).toBe("N")
+describe("comboKeys", () => {
+  // IS_MAC is read once at module load, so each platform needs a fresh import.
+  const keysOn = async (platform: string, combo: string) => {
+    vi.resetModules()
+    vi.stubGlobal("navigator", { platform })
+    const mod = await import("./keymap")
+    return mod.comboKeys(combo)
+  }
+
+  it("splits a combo into one key per box", () => {
+    expect(comboKeys("/")).toEqual(["/"])
+    expect(comboKeys("?")).toEqual(["?"])
+    expect(comboKeys("n")).toEqual(["N"])
+    expect(comboKeys("F8")).toEqual(["F8"])
+  })
+
+  it("names modifiers the way Windows does", async () => {
+    expect(await keysOn("Win32", "mod+shift+z")).toEqual(["Ctrl", "Shift", "Z"])
+    expect(await keysOn("Win32", "alt+n")).toEqual(["Alt", "N"])
+  })
+
+  it("names modifiers the way a Mac does", async () => {
+    expect(await keysOn("MacIntel", "mod+shift+z")).toEqual(["⌘", "⇧", "Z"])
+    expect(await keysOn("MacIntel", "alt+n")).toEqual(["⌥", "N"])
   })
 })

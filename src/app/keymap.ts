@@ -140,15 +140,28 @@ export function useKeymap(bindings: KeyBinding[]): void {
   }, [])
 }
 
-/** Pretty-print a combo for the overlay: "mod+shift+z" → "⌘/Ctrl ⇧ Z". */
-export function formatCombo(combo: string): string {
+/**
+ * Whether this is an Apple platform. A `mod+` binding still *accepts* both ⌘
+ * and Ctrl everywhere (see `matches`) — only the label is platform-specific,
+ * so a Mac user is never told to press "Ctrl" and a Windows user is never
+ * shown a ⌘ their keyboard doesn't have.
+ */
+export const IS_MAC =
+  typeof navigator !== "undefined" &&
+  /Mac|iP(hone|ad|od)/.test(navigator.platform)
+
+/**
+ * A combo split into the keys to render, in press order — one `<Kbd>` each:
+ * "mod+shift+z" → ["⌘", "⇧", "Z"] on a Mac, ["Ctrl", "Shift", "Z"] elsewhere.
+ */
+export function comboKeys(combo: string): string[] {
   const parts = combo.split("+")
   const key = parts[parts.length - 1] || "+"
   const mods = parts.slice(0, -1).filter(Boolean)
   const out: string[] = []
-  if (mods.includes("mod")) out.push("⌘/Ctrl")
-  if (mods.includes("shift")) out.push("⇧")
-  if (mods.includes("alt")) out.push("Alt")
+  if (mods.includes("mod")) out.push(IS_MAC ? "⌘" : "Ctrl")
+  if (mods.includes("shift")) out.push(IS_MAC ? "⇧" : "Shift")
+  if (mods.includes("alt")) out.push(IS_MAC ? "⌥" : "Alt")
   out.push(key.length === 1 ? key.toUpperCase() : key)
-  return out.join(" ")
+  return out
 }

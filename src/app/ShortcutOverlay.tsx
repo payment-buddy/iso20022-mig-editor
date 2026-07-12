@@ -1,6 +1,8 @@
 import { useState } from "react"
 import { Dialog } from "@base-ui/react/dialog"
-import { activeBindings, formatCombo, useKeymap } from "./keymap"
+import { KeyCombo } from "@/components/key-combo"
+import { Kbd } from "@/components/ui/kbd"
+import { activeBindings, useKeymap } from "./keymap"
 
 /**
  * The `?` shortcut reference (spec §3.10): a dialog listing every currently
@@ -60,9 +62,7 @@ export function ShortcutOverlay() {
                     >
                       <dt>{b.description}</dt>
                       <dd>
-                        <kbd className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-sans text-xs">
-                          {formatCombo(b.combo)}
-                        </kbd>
+                        <KeyCombo combo={b.combo} />
                       </dd>
                     </div>
                   ))}
@@ -73,7 +73,7 @@ export function ShortcutOverlay() {
           {hasTree && (
             <p className="mt-3 text-xs text-muted-foreground">
               Tree navigation: ↑/↓ move, ←/→ collapse/expand, Space toggle,{" "}
-              <kbd>*</kbd> expand subtree, Home/End, PageUp/PageDown.
+              <Kbd>*</Kbd> expand subtree, Home/End, PageUp/PageDown.
             </p>
           )}
         </Dialog.Popup>

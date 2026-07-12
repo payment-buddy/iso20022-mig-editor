@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it } from "vitest"
 import { act, cleanup, render, screen } from "@testing-library/react"
-import { registerBindings } from "./keymap"
+import { comboKeys, registerBindings } from "./keymap"
 import { ShortcutOverlay } from "./ShortcutOverlay"
 
 afterEach(cleanup)
@@ -37,6 +37,29 @@ describe("ShortcutOverlay", () => {
     render(<ShortcutOverlay />)
     openOverlay()
     expect(screen.getByText(TREE_FOOTNOTE)).toBeInTheDocument()
+    off()
+  })
+
+  it("boxes each key separately and joins them with +", () => {
+    const off = registerBindings([
+      {
+        combo: "mod+shift+z",
+        description: "Redo",
+        group: "Editor",
+        onTrigger: () => {},
+      },
+    ])
+    render(<ShortcutOverlay />)
+    openOverlay()
+    const group = screen
+      .getByText("Redo")
+      .closest("div")!
+      .querySelector("[data-slot='kbd-group']")!
+    expect(group).toBeInTheDocument()
+    // One <Kbd> per keystroke — not a single box holding the whole string.
+    expect(group.querySelectorAll("[data-slot='kbd']")).toHaveLength(3)
+    // Key *names* are the platform's (comboKeys' job); the "+" joining is ours.
+    expect(group.textContent).toBe(comboKeys("mod+shift+z").join("+"))
     off()
   })
 

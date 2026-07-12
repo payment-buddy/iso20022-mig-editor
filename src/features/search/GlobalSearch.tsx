@@ -10,9 +10,10 @@ import { Dialog } from "@base-ui/react/dialog"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { CodeBadge, MutedBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
+import { KeyCombo } from "@/components/key-combo"
 import { cn } from "@/lib/utils"
 import { navigate } from "@/app/routes"
-import { useKeymap } from "@/app/keymap"
+import { comboKeys, useKeymap } from "@/app/keymap"
 import { loadAllMigs } from "@/core/storage/migStore"
 import {
   isMessageIndexReady,
@@ -52,10 +53,7 @@ const SCOPES: { value: SearchScope; label: string }[] = [
 
 // The palette opens with ⌘K on macOS and Ctrl+K elsewhere; show the platform's
 // own modifier so the hint matches the key the user actually presses.
-const IS_MAC =
-  typeof navigator !== "undefined" &&
-  /Mac|iP(hone|ad|od)/.test(navigator.platform)
-const SHORTCUT_HINT = IS_MAC ? "⌘K" : "Ctrl K"
+const SHORTCUT_HINT = comboKeys("mod+k").join("+")
 
 /**
  * Global command-palette search across all MIGs (authored content) and Message
@@ -220,9 +218,7 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
       >
         <MagnifyingGlassIcon aria-hidden />
         <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden rounded border border-border px-1 text-[0.625rem] sm:inline">
-          {SHORTCUT_HINT}
-        </kbd>
+        <KeyCombo combo="mod+k" className="hidden sm:inline-flex" />
       </Button>
 
       <Dialog.Root open={open} onOpenChange={setOpen}>
