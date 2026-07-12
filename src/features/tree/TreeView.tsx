@@ -13,6 +13,7 @@ import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
+import { Badge } from "@/components/ui/badge"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 import { useKeymap } from "@/app/keymap"
@@ -390,27 +391,6 @@ export function TreeView({
   )
 }
 
-function Badge({
-  tone = "muted",
-  children,
-}: {
-  tone?: "muted" | "own"
-  children: ReactNode
-}) {
-  return (
-    <span
-      className={cn(
-        "rounded-sm px-1 text-[0.625rem]",
-        tone === "own"
-          ? "bg-provenance-own/10 text-provenance-own"
-          : "bg-muted text-muted-foreground"
-      )}
-    >
-      {children}
-    </span>
-  )
-}
-
 /**
  * A single visible tree row (`role="treeitem"`) — the whole row is the focus
  * target (roving tabindex). Selection follows focus, so `active` doubles as the
@@ -513,19 +493,21 @@ function TreeRowItem({
             {cardinality(row.minOccurs, row.maxOccurs)}
           </span>
         )}
-        {row.excluded && <Badge>excluded</Badge>}
+        {row.excluded && <Badge variant="muted">excluded</Badge>}
         {row.kind === "element" && row.node.element.isChoice && (
-          <Badge>choice</Badge>
+          <Badge variant="muted">choice</Badge>
         )}
         {row.kind === "constraint" && row.origin === "own" && (
-          <Badge tone="own">added</Badge>
+          <Badge variant="own">added</Badge>
         )}
         {row.kind === "constraint" && row.origin === "inherited" && (
-          <Badge>inherited</Badge>
+          <Badge variant="muted">inherited</Badge>
         )}
-        {row.kind === "constraint" && row.disabled && <Badge>disabled</Badge>}
+        {row.kind === "constraint" && row.disabled && (
+          <Badge variant="muted">disabled</Badge>
+        )}
         {row.kind === "constraint" && row.reEnabled && (
-          <Badge tone="own">enabled</Badge>
+          <Badge variant="own">enabled</Badge>
         )}
         {row.layerDepths.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1.5">

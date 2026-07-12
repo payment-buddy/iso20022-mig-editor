@@ -12,6 +12,7 @@ import {
 import { layerIdentities } from "@/features/tree/layers"
 import type { MessageDefinition } from "@/core/types/types"
 import { Alert } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { parseMessageXml } from "./parseMessageXml"
 
@@ -242,9 +243,9 @@ function Results({
             >
               <span className="font-medium">{d.elementName}</span>
               {d.kind === "constraint" && (
-                <span className="ml-1.5 rounded-sm bg-warning/20 px-1 py-px text-[0.5625rem] font-semibold tracking-wide uppercase">
+                <Badge variant="warning" className="ml-1.5">
                   Constraint
-                </span>
+                </Badge>
               )}
               <span className="block text-warning/90">{d.message}</span>
               <code className="text-[0.625rem] text-warning/60">{d.path}</code>

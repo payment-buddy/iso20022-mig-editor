@@ -5,6 +5,7 @@ import {
   FileDashedIcon,
   PlusIcon,
 } from "@phosphor-icons/react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -108,9 +109,9 @@ function MessageView({
             <h1 className="text-base font-semibold tracking-tight">
               {current.name}
             </h1>
-            <code className="rounded-sm bg-muted px-1 text-[0.625rem] text-muted-foreground">
+            <Badge variant="muted" render={<code />}>
               {current.identifier}
-            </code>
+            </Badge>
           </div>
           <p className="text-xs text-muted-foreground">{area.name}</p>
         </div>

@@ -8,6 +8,7 @@ import {
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
 import { parseNodeRef } from "@/core/model/path"
+import { Badge } from "@/components/ui/badge"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
@@ -102,11 +103,7 @@ export function MigConstraintDetail({
             placeholder="Constraint name"
           />
         </div>
-        {disabled && (
-          <span className="shrink-0 rounded-sm bg-muted px-1.5 py-0.5 text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
-            disabled
-          </span>
-        )}
+        {disabled && <Badge variant="muted">disabled</Badge>}
         <DotsMenu
           label="Constraint actions"
           items={[

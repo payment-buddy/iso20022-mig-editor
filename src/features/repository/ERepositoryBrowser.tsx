@@ -11,6 +11,7 @@ import {
   CaretRightIcon,
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
@@ -368,7 +369,7 @@ function BusinessAreasView({
                   aria-hidden
                 />
                 <span className="text-sm font-medium">{area.name}</span>
-                <Badge>{area.code}</Badge>
+                <CodeBadge>{area.code}</CodeBadge>
                 <span className="ml-auto text-xs text-muted-foreground">
                   {groups.length} message{groups.length === 1 ? "" : "s"}
                 </span>
@@ -403,7 +404,7 @@ function BusinessAreasView({
                         className="ml-5 flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm no-underline outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
                       >
                         <span className="font-mono text-xs">{g.label}</span>
-                        <Badge>{g.shortCode}</Badge>
+                        <CodeBadge>{g.shortCode}</CodeBadge>
                         {hasMig && <MigBadge />}
                         <span className="ml-auto text-xs text-muted-foreground">
                           {g.versions.length} version
@@ -558,7 +559,7 @@ function MessageSetsView({
                             <span className="font-mono text-xs">
                               {messageNames.get(id) ?? id}
                             </span>
-                            <Badge>{id}</Badge>
+                            <CodeBadge>{id}</CodeBadge>
                             {migIds.has(id) && <MigBadge />}
                           </a>
                         </li>
@@ -609,20 +610,18 @@ function FilterInput({
   )
 }
 
-function Badge({ children }: { children: ReactNode }) {
+/** An identifier chip — a code, so it stays monospace. */
+function CodeBadge({ children }: { children: ReactNode }) {
   return (
-    <code className="rounded-sm bg-muted px-1 text-[0.625rem] text-muted-foreground">
+    <Badge variant="muted" render={<code />}>
       {children}
-    </code>
+    </Badge>
   )
 }
 
+/** "A MIG exists for this" — the one accent-coloured marker in the browser. */
 function MigBadge({ children = "MIG" }: { children?: ReactNode }) {
-  return (
-    <span className="rounded-sm bg-primary/10 px-1 text-[0.625rem] font-medium text-primary">
-      {children}
-    </span>
-  )
+  return <Badge variant="accent">{children}</Badge>
 }
 
 /**
