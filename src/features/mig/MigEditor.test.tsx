@@ -123,6 +123,14 @@ const MIG: MessageImplementationGuide = {
   elementOverrides: {},
 }
 
+// This file is the suite's heaviest — ~85 jsdom tests, each rendering the whole
+// editor — and two of them sit out the save indicator's real two-second
+// retraction window. Under the full run's parallel workers that leaves ordinary
+// tests overrunning Vitest's 5s default and failing for no reason but the clock,
+// so raise it here. (There is no global test config to raise it in; see
+// CLAUDE.md.)
+vi.setConfig({ testTimeout: 20_000 })
+
 afterEach(async () => {
   cleanup()
   window.location.hash = ""
@@ -329,7 +337,7 @@ describe("MigEditor", () => {
 
     // And it retracts itself: a confirmation that never leaves isn't one.
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull(), {
-      timeout: 4000,
+      timeout: 8000,
     })
   })
 
