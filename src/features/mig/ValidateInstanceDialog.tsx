@@ -11,6 +11,7 @@ import {
 } from "@/core/mig/projectMig"
 import { layerIdentities } from "@/features/tree/layers"
 import type { MessageDefinition } from "@/core/types/types"
+import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { parseMessageXml } from "./parseMessageXml"
 
@@ -182,6 +183,15 @@ function ValidateForm({
   )
 }
 
+/**
+ * The violations list uses `components/ui/alert` for its container — border,
+ * radius, surface, warning tint and text scale — but not its inner layout, the
+ * same split as [`MigDiagnostics`]. Keeping the icon inside the header line
+ * leaves Alert a plain one-column grid, so the list stacks full width beneath
+ * it; the padding and row gap are dropped so the divider and each row's hover
+ * fill reach both edges. It sits inside the dialog's `overflow-auto` region,
+ * which is unaffected — Alert contributes no height or overflow of its own.
+ */
 function Results({
   result,
   onNavigate,
@@ -206,9 +216,13 @@ function Results({
   }
   const n = result.diagnostics.length
   return (
-    <section
+    <Alert
+      variant="warning"
+      // A region, not an alert: the dialog has already moved focus here, and the
+      // count is announced by the surrounding flow rather than by interrupting.
+      role="region"
       aria-label="Validation results"
-      className="rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-500"
+      className="gap-0 p-0"
     >
       <p className="flex items-center gap-2 px-3 py-2 text-sm font-medium">
         <WarningIcon className="size-4 shrink-0" aria-hidden />
@@ -216,7 +230,7 @@ function Results({
       </p>
       <ul
         aria-label="Violations"
-        className="flex flex-col border-t border-amber-500/30 py-1"
+        className="flex flex-col border-t border-warning/30 py-1"
       >
         {result.diagnostics.map((d, i) => (
           <li key={`${d.path}-${i}`}>
@@ -224,24 +238,20 @@ function Results({
               type="button"
               onClick={() => onNavigate(d.path)}
               title={`Go to ${d.path}`}
-              className="w-full rounded-sm px-3 py-1 text-left text-xs outline-none hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-ring/30"
+              className="w-full rounded-sm px-3 py-1 text-left text-xs outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               <span className="font-medium">{d.elementName}</span>
               {d.kind === "constraint" && (
-                <span className="ml-1.5 rounded-sm bg-amber-500/20 px-1 py-px text-[0.5625rem] font-semibold tracking-wide uppercase">
+                <span className="ml-1.5 rounded-sm bg-warning/20 px-1 py-px text-[0.5625rem] font-semibold tracking-wide uppercase">
                   Constraint
                 </span>
               )}
-              <span className="block text-amber-700/90 dark:text-amber-500/90">
-                {d.message}
-              </span>
-              <code className="text-[0.625rem] text-amber-700/60 dark:text-amber-500/60">
-                {d.path}
-              </code>
+              <span className="block text-warning/90">{d.message}</span>
+              <code className="text-[0.625rem] text-warning/60">{d.path}</code>
             </button>
           </li>
         ))}
       </ul>
-    </section>
+    </Alert>
   )
 }

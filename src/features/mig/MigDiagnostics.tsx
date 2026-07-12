@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { CaretRightIcon, WarningIcon } from "@phosphor-icons/react"
+import { Alert } from "@/components/ui/alert"
 import type { Diagnostic } from "@/core/mig/validateMig"
 import { cn } from "@/lib/utils"
 
@@ -18,6 +19,14 @@ import { cn } from "@/lib/utils"
  * can't offer, since an orphan has no node to edit from. Read-only screens omit
  * it. Removal goes through the editor's normal undo stack, so it doesn't
  * confirm.
+ *
+ * Built on `components/ui/alert` for its container — border, radius, surface,
+ * warning tint and text scale — but not its inner layout. Alert only switches to
+ * `grid-cols-[auto_1fr]` when it has a *direct* `>svg` child; the icon here lives
+ * inside the toggle button (so clicking it expands the list), which leaves Alert
+ * a plain one-column grid and lets the header and body stack full width. The
+ * padding and row gap are then dropped so the body's divider and each row's
+ * hover fill reach both edges.
  */
 export function MigDiagnostics({
   diagnostics,
@@ -35,13 +44,21 @@ export function MigDiagnostics({
 
   const n = diagnostics.length
   return (
-    <section
+    <Alert
+      variant="warning"
+      // A region, not an alert: it is on screen from the moment the MIG loads
+      // and is navigated to deliberately, so it must not interrupt.
+      role="region"
       aria-label={
         subject === "This MIG"
           ? "Consistency diagnostics"
           : `${subject}: consistency diagnostics`
       }
-      className="rounded-md border border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-500"
+      // Alert's own padding and row gap are dropped: the header is a
+      // full-width toggle and the body's divider has to reach both edges, so
+      // this row owns its spacing. Everything else — border, radius, surface,
+      // tier colour, text scale — still comes from the component.
+      className="gap-0 p-0"
     >
       <button
         type="button"
@@ -63,7 +80,7 @@ export function MigDiagnostics({
       {open && (
         <ul
           aria-label="Diagnostics"
-          className="flex flex-col border-t border-amber-500/30 py-1"
+          className="flex flex-col border-t border-warning/30 py-1"
         >
           {diagnostics.map((d, i) => (
             <li
@@ -79,7 +96,7 @@ export function MigDiagnostics({
                   type="button"
                   onClick={() => onSelect(d.path)}
                   title={`Go to ${d.path}`}
-                  className="min-w-0 flex-1 rounded-sm py-1 text-left text-xs outline-none hover:bg-amber-500/15 focus-visible:ring-2 focus-visible:ring-ring/30"
+                  className="min-w-0 flex-1 rounded-sm py-1 text-left text-xs outline-none hover:bg-warning/15 focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   <DiagnosticBody diagnostic={d} />
                 </button>
@@ -93,7 +110,7 @@ export function MigDiagnostics({
                       ? `Remove the orphaned "${d.constraint}" overlay at ${d.path}`
                       : `Remove the orphaned override at ${d.path}`
                   }
-                  className="mt-1 shrink-0 rounded-sm border border-amber-500/40 px-1.5 py-0.5 text-[0.625rem] outline-none hover:bg-amber-500/20 focus-visible:ring-2 focus-visible:ring-ring/30"
+                  className="mt-1 shrink-0 rounded-sm border border-warning/40 px-1.5 py-0.5 text-[0.625rem] outline-none hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   Remove
                 </button>
@@ -102,7 +119,7 @@ export function MigDiagnostics({
           ))}
         </ul>
       )}
-    </section>
+    </Alert>
   )
 }
 
@@ -111,15 +128,10 @@ function DiagnosticBody({ diagnostic }: { diagnostic: Diagnostic }) {
   return (
     <>
       <span className="font-medium">{diagnostic.elementName}</span>
-      <span className="text-amber-700/70 dark:text-amber-500/70">
-        {" "}
-        · {diagnostic.field}
-      </span>
-      <span className="block text-amber-700/90 dark:text-amber-500/90">
-        {diagnostic.message}
-      </span>
+      <span className="text-warning/70"> · {diagnostic.field}</span>
+      <span className="block text-warning/90">{diagnostic.message}</span>
       {diagnostic.path && (
-        <code className="text-[0.625rem] text-amber-700/60 dark:text-amber-500/60">
+        <code className="text-[0.625rem] text-warning/60">
           {diagnostic.path}
         </code>
       )}
