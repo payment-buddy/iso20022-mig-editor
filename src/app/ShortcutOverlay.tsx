@@ -5,7 +5,8 @@ import { activeBindings, formatCombo, useKeymap } from "./keymap"
 /**
  * The `?` shortcut reference (spec §3.10): a dialog listing every currently
  * registered key binding, grouped by scope. The list is a live snapshot of the
- * keymap registry, so screens contribute their own bindings automatically.
+ * keymap registry, so screens contribute their own bindings automatically —
+ * which is why the MIG list shows far less than the editor does.
  */
 export function ShortcutOverlay() {
   const [open, setOpen] = useState(false)
@@ -15,6 +16,9 @@ export function ShortcutOverlay() {
       combo: "?",
       description: "Show keyboard shortcuts",
       group: "Global",
+      // Kept out of its own list: you are already looking at the dialog, and
+      // on shortcut-poor screens it would be half the content.
+      hidden: true,
       onTrigger: () => setOpen(true),
     },
   ])
@@ -30,6 +34,9 @@ export function ShortcutOverlay() {
       else groups.set(b.group, [entry])
     }
   }
+  // The tree's own navigation keys are documented statically (they live in
+  // treeKeymap, not the registry) — so only mention them when a tree is up.
+  const hasTree = groups.has("Tree")
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
@@ -63,10 +70,12 @@ export function ShortcutOverlay() {
               </div>
             ))}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Tree navigation: ↑/↓ move, ←/→ collapse/expand, Space toggle,{" "}
-            <kbd>*</kbd> expand subtree, Home/End, PageUp/PageDown.
-          </p>
+          {hasTree && (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Tree navigation: ↑/↓ move, ←/→ collapse/expand, Space toggle,{" "}
+              <kbd>*</kbd> expand subtree, Home/End, PageUp/PageDown.
+            </p>
+          )}
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
