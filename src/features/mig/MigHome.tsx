@@ -29,6 +29,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -577,6 +578,22 @@ export function MigHome({ repo }: { repo: ERepository }) {
               Upload a MIG YAML, or browse the e-Repository to create one.
             </EmptyDescription>
           </EmptyHeader>
+          {/* The header's actions repeated where the eye already is: this is
+              the first screen after a repository loads, and the toolbar above
+              is easy to miss. Same hidden file input — one `inputRef`. */}
+          <EmptyContent className="flex-row justify-center">
+            <Button size="sm" onClick={() => inputRef.current?.click()}>
+              <UploadSimpleIcon data-icon="inline-start" aria-hidden />
+              Upload MIG
+            </Button>
+            <a
+              href={hashFor({ name: "browse" })}
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <TreeStructureIcon data-icon="inline-start" aria-hidden />
+              Browse e-Repository
+            </a>
+          </EmptyContent>
         </Empty>
       ) : (
         <>

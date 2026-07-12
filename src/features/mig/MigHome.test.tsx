@@ -126,6 +126,23 @@ describe("MigHome", () => {
     expect(await screen.findByText(/no migs yet/i)).toBeInTheDocument()
   })
 
+  it("offers both ways out of the empty state", async () => {
+    renderHome()
+    const empty = (await screen.findByText(/no migs yet/i)).closest(
+      "[data-slot=empty]"
+    ) as HTMLElement
+    // Opens the same hidden input the header's Upload MIG button does.
+    const input = screen.getByLabelText("MIG YAML file")
+    const open = vi.spyOn(input, "click")
+    await userEvent.click(
+      within(empty).getByRole("button", { name: /upload mig/i })
+    )
+    expect(open).toHaveBeenCalled()
+    expect(
+      within(empty).getByRole("link", { name: /browse e-repository/i })
+    ).toHaveAttribute("href", "#browse")
+  })
+
   it("uploads a single new MIG, persists it, and opens its editor", async () => {
     renderHome()
     await userEvent.upload(
