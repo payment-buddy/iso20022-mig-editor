@@ -19,17 +19,6 @@ const badgeVariants = cva(
         ghost:
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
-        // App tones. `muted` is the workhorse — every neutral marker (tree
-        // chips, search field labels, identifiers, versions) uses it, so a
-        // coloured badge always *means* something. `own` is the
-        // provenance-own green, `accent` marks "a MIG exists here", `warning`
-        // sits inside a warning Alert (matching its `text-warning`).
-        // A coloured badge never carries state on colour alone: its own word
-        // ("added" vs "inherited", "enabled" vs "disabled") is the cue.
-        muted: "bg-muted text-muted-foreground",
-        own: "bg-provenance-own/10 text-provenance-own",
-        accent: "bg-primary/10 text-primary",
-        warning: "bg-warning/20 text-warning",
       },
     },
     defaultVariants: {

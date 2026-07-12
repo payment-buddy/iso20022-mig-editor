@@ -8,7 +8,7 @@ import {
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
 import { parseNodeRef } from "@/core/model/path"
-import { Badge } from "@/components/ui/badge"
+import { MutedBadge } from "@/components/badges"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
@@ -103,7 +103,7 @@ export function MigConstraintDetail({
             placeholder="Constraint name"
           />
         </div>
-        {disabled && <Badge variant="muted">disabled</Badge>}
+        {disabled && <MutedBadge>disabled</MutedBadge>}
         <DotsMenu
           label="Constraint actions"
           items={[

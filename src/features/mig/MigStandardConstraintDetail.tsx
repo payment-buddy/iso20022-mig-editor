@@ -15,7 +15,7 @@ import {
   type Projected,
   type ProjectedConstraint,
 } from "@/core/mig/projectMig"
-import { Badge } from "@/components/ui/badge"
+import { MutedBadge, OwnBadge } from "@/components/badges"
 import { DotsMenu, type DotsMenuItem } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailPanel, Field } from "@/components/ui/detail-panel"
@@ -142,8 +142,8 @@ export function MigStandardConstraintDetail({
           aria-hidden
         />
         <span className="min-w-0 flex-1 truncate">{projected.name}</span>
-        {disabledEffective && <Badge variant="muted">disabled</Badge>}
-        {reEnabled && <Badge variant="own">enabled</Badge>}
+        {disabledEffective && <MutedBadge>disabled</MutedBadge>}
+        {reEnabled && <OwnBadge>enabled</OwnBadge>}
         <DotsMenu label="Constraint actions" items={actions} />
       </div>
       <Field label="XML path">

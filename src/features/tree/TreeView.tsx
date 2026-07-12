@@ -13,7 +13,7 @@ import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
-import { Badge } from "@/components/ui/badge"
+import { MutedBadge, OwnBadge } from "@/components/badges"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 import { useKeymap } from "@/app/keymap"
@@ -493,21 +493,21 @@ function TreeRowItem({
             {cardinality(row.minOccurs, row.maxOccurs)}
           </span>
         )}
-        {row.excluded && <Badge variant="muted">excluded</Badge>}
+        {row.excluded && <MutedBadge>excluded</MutedBadge>}
         {row.kind === "element" && row.node.element.isChoice && (
-          <Badge variant="muted">choice</Badge>
+          <MutedBadge>choice</MutedBadge>
         )}
         {row.kind === "constraint" && row.origin === "own" && (
-          <Badge variant="own">added</Badge>
+          <OwnBadge>added</OwnBadge>
         )}
         {row.kind === "constraint" && row.origin === "inherited" && (
-          <Badge variant="muted">inherited</Badge>
+          <MutedBadge>inherited</MutedBadge>
         )}
         {row.kind === "constraint" && row.disabled && (
-          <Badge variant="muted">disabled</Badge>
+          <MutedBadge>disabled</MutedBadge>
         )}
         {row.kind === "constraint" && row.reEnabled && (
-          <Badge variant="own">enabled</Badge>
+          <OwnBadge>enabled</OwnBadge>
         )}
         {row.layerDepths.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1.5">

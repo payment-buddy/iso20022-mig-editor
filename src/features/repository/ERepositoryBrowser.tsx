@@ -11,7 +11,7 @@ import {
   CaretRightIcon,
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
-import { Badge } from "@/components/ui/badge"
+import { AccentBadge, CodeBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
@@ -610,18 +610,9 @@ function FilterInput({
   )
 }
 
-/** An identifier chip — a code, so it stays monospace. */
-function CodeBadge({ children }: { children: ReactNode }) {
-  return (
-    <Badge variant="muted" render={<code />}>
-      {children}
-    </Badge>
-  )
-}
-
 /** "A MIG exists for this" — the one accent-coloured marker in the browser. */
 function MigBadge({ children = "MIG" }: { children?: ReactNode }) {
-  return <Badge variant="accent">{children}</Badge>
+  return <AccentBadge>{children}</AccentBadge>
 }
 
 /**

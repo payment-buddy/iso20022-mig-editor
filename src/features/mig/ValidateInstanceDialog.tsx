@@ -11,8 +11,8 @@ import {
 } from "@/core/mig/projectMig"
 import { layerIdentities } from "@/features/tree/layers"
 import type { MessageDefinition } from "@/core/types/types"
+import { WarningBadge } from "@/components/badges"
 import { Alert } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { parseMessageXml } from "./parseMessageXml"
 
@@ -243,9 +243,7 @@ function Results({
             >
               <span className="font-medium">{d.elementName}</span>
               {d.kind === "constraint" && (
-                <Badge variant="warning" className="ml-1.5">
-                  Constraint
-                </Badge>
+                <WarningBadge className="ml-1.5">Constraint</WarningBadge>
               )}
               <span className="block text-warning/90">{d.message}</span>
               <code className="text-[0.625rem] text-warning/60">{d.path}</code>

@@ -8,7 +8,7 @@ import {
 } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
-import { Badge } from "@/components/ui/badge"
+import { CodeBadge, MutedBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { navigate } from "@/app/routes"
@@ -379,7 +379,7 @@ function collapsePath(xmlPath: string, keep = 3): string {
 }
 
 function FieldBadge({ label }: { label: string }) {
-  return <Badge variant="muted">{label}</Badge>
+  return <MutedBadge>{label}</MutedBadge>
 }
 
 /** A snippet with its matched span highlighted. */
@@ -540,9 +540,7 @@ function MigRow({
     >
       <div className="flex items-center gap-1.5">
         <span className="truncate text-sm font-medium">{hit.migName}</span>
-        <Badge variant="muted" render={<code />}>
-          {hit.migVersion}
-        </Badge>
+        <CodeBadge>{hit.migVersion}</CodeBadge>
         <FieldBadge label={fieldLabel(hit.field, hit.detail)} />
       </div>
       <div className="truncate text-[0.6875rem] text-muted-foreground">
