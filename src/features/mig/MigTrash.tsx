@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState } from "react"
 import { ArrowCounterClockwiseIcon, TrashIcon } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { toast } from "@/components/ui/toast"
 import { getMigKey } from "@/core/mig/migKey"
 import { loadMigByKey } from "@/core/storage/migStore"
@@ -130,16 +137,19 @@ export function MigTrash() {
       </div>
 
       {status === "ready" && items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Trash is empty. MIGs you delete from the{" "}
-          <a
-            href={hashFor({ name: "home" })}
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            home list
-          </a>{" "}
-          land here, where you can restore or permanently delete them.
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <TrashIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>Trash is empty</EmptyTitle>
+            <EmptyDescription>
+              MIGs you delete from the{" "}
+              <a href={hashFor({ name: "home" })}>home list</a> land here, where
+              you can restore or permanently delete them.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : items.length > 0 ? (
         <table
           className="w-full border-separate border-spacing-0 text-sm"

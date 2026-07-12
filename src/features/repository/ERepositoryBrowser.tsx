@@ -12,6 +12,7 @@ import {
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
   baseName,
   groupMessages,
@@ -331,9 +332,13 @@ function BusinessAreasView({
       />
 
       {flatNodes.length === 0 ? (
-        <p className="px-1 py-8 text-center text-sm text-muted-foreground">
-          No business areas or messages match “{filter}”.
-        </p>
+        <Empty className="py-8">
+          <EmptyHeader>
+            <EmptyTitle>
+              No business areas or messages match “{filter}”
+            </EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <ul
           role="tree"
@@ -482,9 +487,11 @@ function MessageSetsView({
 
   if (sets.length === 0) {
     return (
-      <p className="px-1 py-8 text-center text-sm text-muted-foreground">
-        This e-Repository has no message sets.
-      </p>
+      <Empty className="py-8">
+        <EmptyHeader>
+          <EmptyTitle>This e-Repository has no message sets</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
     )
   }
 
@@ -498,9 +505,11 @@ function MessageSetsView({
       />
 
       {shown.length === 0 ? (
-        <p className="px-1 py-8 text-center text-sm text-muted-foreground">
-          No message sets match “{filter}”.
-        </p>
+        <Empty className="py-8">
+          <EmptyHeader>
+            <EmptyTitle>No message sets match “{filter}”</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <ul className="flex flex-col">
           {shown.map(({ set, open }) => {

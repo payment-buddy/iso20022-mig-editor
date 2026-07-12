@@ -17,6 +17,13 @@ import type {
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 import { formatLocalDateTime } from "@/lib/datetime"
 
@@ -134,10 +141,17 @@ export function MigHistory({
       </div>
 
       {revisions.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No revisions yet — edits you make in the editor are snapshotted here
-          automatically.
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ClockCounterClockwiseIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>No revisions yet</EmptyTitle>
+            <EmptyDescription>
+              Edits you make in the editor are snapshotted here automatically.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="grid gap-4 md:grid-cols-[minmax(0,18rem)_1fr]">
           <ul aria-label="Revisions" className="flex flex-col gap-1">

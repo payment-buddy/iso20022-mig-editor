@@ -13,6 +13,7 @@ import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 import { useKeymap } from "@/app/keymap"
 import {
@@ -338,11 +339,15 @@ export function TreeView({
 
       <div className="grid gap-4 md:grid-cols-[3fr_4fr]">
         {noMatches ? (
-          <p className="px-1 py-8 text-center text-sm text-muted-foreground">
-            {q
-              ? `No elements or constraints match “${q}”.`
-              : "No changed elements or constraints."}
-          </p>
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyTitle>
+                {q
+                  ? `No elements or constraints match “${q}”`
+                  : "No changed elements or constraints"}
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ul
             role="tree"

@@ -10,6 +10,7 @@ import {
   CaretDownIcon,
   CaretUpIcon,
   DownloadSimpleIcon,
+  FilesIcon,
   GitDiffIcon,
   TableIcon,
   TrashIcon,
@@ -26,6 +27,13 @@ import {
 } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
 import {
@@ -559,16 +567,17 @@ export function MigHome({ repo }: { repo: ERepository }) {
       )}
 
       {migs.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          No MIGs yet. Upload a MIG YAML, or{" "}
-          <a
-            href={hashFor({ name: "browse" })}
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            browse the e-Repository
-          </a>{" "}
-          to create one.
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FilesIcon aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>No MIGs yet</EmptyTitle>
+            <EmptyDescription>
+              Upload a MIG YAML, or browse the e-Repository to create one.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <>
           <div className="flex items-center gap-2">

@@ -8,6 +8,12 @@ import {
   type LayerIdentity,
 } from "@/features/tree/layers"
 import { LayerChip } from "@/features/tree/LayerChip"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 
 type GroupBy = "element" | "layer"
@@ -122,9 +128,14 @@ export function ChangesPanel({
       </div>
 
       {entries.length === 0 ? (
-        <p className="px-3 py-4 text-center text-sm text-muted-foreground">
-          No changes — the effective view equals the ISO baseline.
-        </p>
+        <Empty className="p-4">
+          <EmptyHeader>
+            <EmptyTitle>No changes</EmptyTitle>
+            <EmptyDescription>
+              The effective view equals the ISO baseline.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="flex max-h-72 flex-col gap-2 overflow-y-auto p-2">
           {groups.map((group) => (

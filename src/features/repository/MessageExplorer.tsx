@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react"
-import { CheckIcon, ExportIcon, PlusIcon } from "@phosphor-icons/react"
+import {
+  CheckIcon,
+  ExportIcon,
+  FileDashedIcon,
+  PlusIcon,
+} from "@phosphor-icons/react"
 import { Button } from "@/components/ui/button"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { CreateMigDialog } from "@/features/mig/CreateMigDialog"
 import {
   resolveMessage,
@@ -35,19 +47,22 @@ export function MessageExplorer({
   if (!resolved) {
     return (
       <div className="mx-auto flex max-w-3xl flex-col gap-2 p-6 xl:max-w-4xl">
-        <h1 className="text-base font-semibold tracking-tight">
-          Message not found
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          No message matches “{code}”. Try the{" "}
-          <a
-            href={hashFor({ name: "browse" })}
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            e-Repository browser
-          </a>
-          .
-        </p>
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FileDashedIcon aria-hidden />
+            </EmptyMedia>
+            {/* `EmptyTitle` renders a div; this is the route's only heading,
+                so keep it one for screen readers. */}
+            <EmptyTitle role="heading" aria-level={1}>
+              Message not found
+            </EmptyTitle>
+            <EmptyDescription>
+              No message matches “{code}”. Try the{" "}
+              <a href={hashFor({ name: "browse" })}>e-Repository browser</a>.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     )
   }
