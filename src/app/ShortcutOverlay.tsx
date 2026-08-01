@@ -73,7 +73,8 @@ export function ShortcutOverlay() {
           {hasTree && (
             <p className="mt-3 text-xs text-muted-foreground">
               Tree navigation: ↑/↓ move, ←/→ collapse/expand, Space toggle,{" "}
-              <Kbd>*</Kbd> expand subtree, Home/End, PageUp/PageDown.
+              <Kbd>*</Kbd> expand subtree, Home/End, PageUp/PageDown. Tab to the
+              divider between the tree and the details, then ←/→ to resize.
             </p>
           )}
         </Dialog.Popup>

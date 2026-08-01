@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto"
 import "@testing-library/jest-dom/vitest"
+import "@/features/tree/__fixtures__/splitEnvironment"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   cleanup,

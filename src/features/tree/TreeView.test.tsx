@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
-import { afterEach, describe, expect, it } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import "./__fixtures__/splitEnvironment"
+import { useState } from "react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { projectMig } from "@/core/mig/projectMig"
 import {
@@ -238,5 +247,79 @@ describe("TreeView breadcrumb", () => {
       "aria-current",
       "true"
     )
+  })
+})
+
+describe("the tree/detail split", () => {
+  // jsdom reports no `matchMedia`, which TreeView reads to decide side by side
+  // vs stacked. Stub one whose `matches` this test drives, so a viewport
+  // change can be replayed by flipping it and firing the listener.
+  let sideBySide = false
+  let onChange: (() => void) | undefined
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media,
+      get matches() {
+        return sideBySide
+      },
+      addEventListener: (_: string, listener: () => void) => {
+        onChange = listener
+      },
+      removeEventListener: () => {},
+    }))
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    sideBySide = false
+    onChange = undefined
+  })
+
+  const divider = () =>
+    screen.getByRole("separator", { name: "Resize the tree pane" })
+
+  it("turns the divider with the layout", () => {
+    sideBySide = true
+    renderTree()
+    // Side by side, the divider between two horizontal panes is vertical…
+    expect(divider()).toHaveAttribute("aria-orientation", "vertical")
+    // …and it is in the tab order, so it can be resized with the arrow keys.
+    expect(divider()).toHaveAttribute("tabindex", "0")
+
+    // Stacked, it lies across them instead.
+    sideBySide = false
+    act(() => onChange?.())
+    expect(divider()).toHaveAttribute("aria-orientation", "horizontal")
+  })
+
+  it("keeps the detail pane mounted when the layout changes", () => {
+    // The panes must not be re-parented into a different element tree: the
+    // detail panel's editors hold typed text until they commit on blur, and
+    // unmounting never blurs, so a viewport change would silently drop an edit
+    // in progress.
+    function Draft() {
+      const [draft, setDraft] = useState("")
+      return (
+        <input
+          aria-label="draft"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+        />
+      )
+    }
+    sideBySide = true
+    render(
+      <TreeView
+        projection={projectMig(MESSAGE, [])}
+        ariaLabel="test structure"
+        renderDetail={() => <Draft />}
+      />
+    )
+    fireEvent.change(screen.getByLabelText("draft"), {
+      target: { value: "half-typed" },
+    })
+
+    sideBySide = false
+    act(() => onChange?.())
+    expect(screen.getByLabelText("draft")).toHaveValue("half-typed")
   })
 })

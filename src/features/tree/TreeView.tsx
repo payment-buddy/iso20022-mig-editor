@@ -4,17 +4,24 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
 } from "react"
 import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react"
+import { useDefaultLayout } from "react-resizable-panels"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
 import { MutedBadge, OwnBadge } from "@/components/badges"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@/components/ui/resizable"
 import { cn } from "@/lib/utils"
 import { useKeymap } from "@/app/keymap"
 import {
@@ -131,6 +138,15 @@ export function TreeView({
 
   const nodeRefs = useRef(new Map<string, HTMLElement>())
   const filterRef = useRef<HTMLInputElement>(null)
+
+  // The tree/detail split: side by side above `md`, stacked below it, with the
+  // divider position persisted (localStorage) so it survives reloads and is
+  // shared by every screen that renders a tree.
+  const split = useSplitLayout()
+  const { defaultLayout, onLayoutChanged } = useDefaultLayout({
+    id: "tree-detail",
+    onlySaveAfterUserInteractions: true,
+  })
 
   const excludedCount = useMemo(() => countExcluded(projection), [projection])
   // Whether to show the changes controls (only in a MIG with overrides).
@@ -309,6 +325,57 @@ export function TreeView({
     }
   }
 
+  const treePane = noMatches ? (
+    <Empty className="py-8">
+      <EmptyHeader>
+        <EmptyTitle>
+          {q
+            ? `No elements or constraints match “${q}”`
+            : "No changed elements or constraints"}
+        </EmptyTitle>
+      </EmptyHeader>
+    </Empty>
+  ) : (
+    <ul
+      role="tree"
+      aria-label={ariaLabel}
+      className="flex flex-col text-sm"
+      onKeyDown={onKeyDown}
+    >
+      {rows.map((row) => (
+        <TreeRowItem
+          key={row.path}
+          row={row}
+          active={row.path === activeId}
+          showXmlTags={showXmlTags}
+          identities={identities}
+          highlightDepth={highlightDepth}
+          onFocus={() => setFocusedPath(row.path)}
+          onSelect={() => focusNode(row.path)}
+          onToggle={() => toggle(row.path)}
+          setRef={setRef(row.path)}
+        />
+      ))}
+    </ul>
+  )
+
+  const detailPane = (
+    <>
+      {selected && (
+        <Breadcrumb
+          projection={projection}
+          path={selected.path}
+          onSelect={select}
+        />
+      )}
+      {/* `select` reads refs but is only invoked from the breadcrumb's and the
+          detail panel's event handlers (never during render), so the
+          refs-in-render rule is moot. */}
+      {/* eslint-disable-next-line react-hooks/refs */}
+      {renderDetail(selected, { select })}
+    </>
+  )
+
   return (
     <div className="flex flex-col gap-4">
       <TreeToolbar
@@ -338,56 +405,70 @@ export function TreeView({
         identities={identities}
       />
 
-      <div className="grid gap-4 md:grid-cols-[3fr_4fr]">
-        {noMatches ? (
-          <Empty className="py-8">
-            <EmptyHeader>
-              <EmptyTitle>
-                {q
-                  ? `No elements or constraints match “${q}”`
-                  : "No changed elements or constraints"}
-              </EmptyTitle>
-            </EmptyHeader>
-          </Empty>
-        ) : (
-          <ul
-            role="tree"
-            aria-label={ariaLabel}
-            className="flex flex-col text-sm"
-            onKeyDown={onKeyDown}
-          >
-            {rows.map((row) => (
-              <TreeRowItem
-                key={row.path}
-                row={row}
-                active={row.path === activeId}
-                showXmlTags={showXmlTags}
-                identities={identities}
-                highlightDepth={highlightDepth}
-                onFocus={() => setFocusedPath(row.path)}
-                onSelect={() => focusNode(row.path)}
-                onToggle={() => toggle(row.path)}
-                setRef={setRef(row.path)}
-              />
-            ))}
-          </ul>
-        )}
-        {/* `select` reads refs but is only invoked from the breadcrumb's and the
-            detail panel's event handlers (never during render), so the
-            refs-in-render rule is moot. */}
-        <div className="flex min-w-0 flex-col gap-2">
-          {selected && (
-            <Breadcrumb
-              projection={projection}
-              path={selected.path}
-              onSelect={select}
-            />
-          )}
-          {/* eslint-disable-next-line react-hooks/refs */}
-          {renderDetail(selected, { select })}
-        </div>
-      </div>
+      {/* One group in both layouts — only its orientation turns. Swapping in a
+          different element tree below `md` would unmount the detail pane, and
+          a viewport change (resize, zoom, rotate) would then throw away an
+          edit in progress: `InlineEdit` holds the typed text until it commits
+          on blur, and unmounting never blurs. */}
+      <ResizablePanelGroup
+        orientation={split ? "horizontal" : "vertical"}
+        // Stacked, the group is a flex column, and a column divides a height
+        // its panels can't supply (their flex-basis is 0) — so give it one.
+        // Side by side it grows with the taller pane, as the grid used to.
+        // Via `style`, not a class: the group sets `height: 100%` inline, and
+        // an inline style beats any class.
+        style={split ? undefined : { height: "75svh" }}
+        defaultLayout={defaultLayout}
+        onLayoutChanged={onLayoutChanged}
+      >
+        <ResizablePanel
+          id={TREE_PANEL}
+          defaultSize="42"
+          minSize="20"
+          className={split ? "pr-2" : "pb-2"}
+        >
+          {treePane}
+        </ResizablePanel>
+        <ResizableHandle withHandle aria-label="Resize the tree pane" />
+        <ResizablePanel
+          id={DETAIL_PANEL}
+          defaultSize="58"
+          minSize="25"
+          className={cn("flex flex-col gap-2", split ? "pl-2" : "pt-2")}
+        >
+          {detailPane}
+        </ResizablePanel>
+      </ResizablePanelGroup>
     </div>
+  )
+}
+
+/** Panel ids — stable, because the persisted layout is keyed by them. */
+const TREE_PANEL = "tree"
+const DETAIL_PANEL = "detail"
+
+/**
+ * Tailwind's `md`: the width at which the tree and the detail panel stop
+ * stacking and sit side by side.
+ */
+const SPLIT_QUERY = "(min-width: 48rem)"
+
+/**
+ * Whether the tree and the detail panel sit side by side; below `md` they
+ * stack and the divider turns with them. Environments without `matchMedia`
+ * (jsdom) report stacked.
+ */
+function useSplitLayout() {
+  return useSyncExternalStore(
+    (onChange) => {
+      if (typeof window.matchMedia !== "function") return () => {}
+      const query = window.matchMedia(SPLIT_QUERY)
+      query.addEventListener("change", onChange)
+      return () => query.removeEventListener("change", onChange)
+    },
+    () =>
+      typeof window.matchMedia === "function" &&
+      window.matchMedia(SPLIT_QUERY).matches
   )
 }
 
