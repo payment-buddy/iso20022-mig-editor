@@ -1,5 +1,10 @@
 import { useMemo } from "react"
 import { Popover } from "@base-ui/react/popover"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 import {
   projectedBelow,
@@ -62,13 +67,21 @@ export function ProvenanceChip<T>({
 
   return (
     <Popover.Root>
-      <Popover.Trigger
-        title={title}
-        aria-label={`${label} provenance: ${title}`}
-        className="cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-      >
-        <LayerChip identity={chip} title={null} className="size-3.5" />
-      </Popover.Trigger>
+      {/* Two depths on one chip: hovering summarises what a reset would
+          restore, clicking opens the full layer-by-layer blame below. */}
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Popover.Trigger
+              aria-label={`${label} provenance: ${title}`}
+              className="cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            >
+              <LayerChip identity={chip} title={null} className="size-3.5" />
+            </Popover.Trigger>
+          }
+        />
+        <TooltipContent>{title}</TooltipContent>
+      </Tooltip>
       <Popover.Portal>
         <Popover.Positioner
           side="bottom"

@@ -1,5 +1,10 @@
 import { useState, type KeyboardEvent } from "react"
 import { PencilSimpleIcon, WarningIcon, XIcon } from "@phosphor-icons/react"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 // Keep focus on the input when a button is clicked, so edit mode survives (blur
@@ -50,34 +55,48 @@ export function EditableList({
       >
         {values.map((value, i) => {
           const error = validate ? validate(value) : null
+          const chip = (
+            <span
+              // A flagged chip is the one thing here worth stopping on: the
+              // warning icon says something is wrong, the tooltip says what,
+              // and the tab stop is how a keyboard user reaches it.
+              tabIndex={error ? 0 : undefined}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-sm py-0.5 text-xs",
+                removable ? "pr-0.5 pl-1.5" : "px-1.5",
+                error
+                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-500"
+                  : "bg-muted"
+              )}
+            >
+              {error && <WarningIcon className="size-3 shrink-0" aria-hidden />}
+              <code>{value}</code>
+              {/* The tooltip is for the eye only — the reason has to be in the
+                  chip itself to survive as far as a screen reader. */}
+              {error && <span className="sr-only">{error}</span>}
+              {removable && (
+                <button
+                  type="button"
+                  onMouseDown={keepFocus}
+                  onClick={() => remove(i)}
+                  aria-label={`Remove ${value}`}
+                  className="rounded-sm p-0.5 text-current/70 outline-none hover:bg-muted-foreground/10 hover:text-current focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  <XIcon className="size-3" aria-hidden />
+                </button>
+              )}
+            </span>
+          )
           return (
             <li key={`${value}-${i}`}>
-              <span
-                title={error ?? undefined}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-sm py-0.5 text-xs",
-                  removable ? "pr-0.5 pl-1.5" : "px-1.5",
-                  error
-                    ? "bg-amber-500/10 text-amber-700 dark:text-amber-500"
-                    : "bg-muted"
-                )}
-              >
-                {error && (
-                  <WarningIcon className="size-3 shrink-0" aria-hidden />
-                )}
-                <code>{value}</code>
-                {removable && (
-                  <button
-                    type="button"
-                    onMouseDown={keepFocus}
-                    onClick={() => remove(i)}
-                    aria-label={`Remove ${value}`}
-                    className="rounded-sm p-0.5 text-current/70 outline-none hover:bg-muted-foreground/10 hover:text-current focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    <XIcon className="size-3" aria-hidden />
-                  </button>
-                )}
-              </span>
+              {error ? (
+                <Tooltip>
+                  <TooltipTrigger render={chip} />
+                  <TooltipContent>{error}</TooltipContent>
+                </Tooltip>
+              ) : (
+                chip
+              )}
             </li>
           )
         })}

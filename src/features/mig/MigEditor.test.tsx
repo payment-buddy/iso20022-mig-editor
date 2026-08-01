@@ -273,7 +273,7 @@ describe("MigEditor", () => {
         ?.definition
     ).toBe("House rule")
     // Overridden state is conveyed by a dot whose tooltip names the baseline.
-    expect(within(panel).getByTitle(/overridden/i)).toBeInTheDocument()
+    expect(within(panel).getByLabelText(/overridden/i)).toBeInTheDocument()
 
     // Reset removes the override entirely.
     await user.click(
@@ -282,7 +282,9 @@ describe("MigEditor", () => {
     expect(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
-    expect(within(panel).queryByTitle(/overridden/i)).not.toBeInTheDocument()
+    expect(
+      within(panel).queryByLabelText(/overridden/i)
+    ).not.toBeInTheDocument()
   })
 
   it("shows a not-found state when the MIG is absent", async () => {
@@ -328,12 +330,13 @@ describe("MigEditor", () => {
     await user.tab() // blur commits
 
     const saved = await screen.findByText("Saved")
-    // The time of the write is there for anyone who wants it, without a clock
-    // ticking in the header.
-    expect(saved.closest("span")).toHaveAttribute(
-      "title",
-      expect.stringMatching(/^Last saved \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/)
+    // The time of the write is a hover away for anyone who wants it, without a
+    // clock ticking in the header.
+    await user.hover(saved)
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      /^Last saved \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/
     )
+    await user.unhover(saved)
 
     // And it retracts itself: a confirmation that never leaves isn't one.
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull(), {
@@ -1045,7 +1048,7 @@ describe("MigEditor", () => {
 
     // Expression is inherited from the parent's overlay → the parent's ①
     // layer chip, its tooltip naming the contributing MIG.
-    const inheritedChip = within(panel).getByTitle(
+    const inheritedChip = within(panel).getByLabelText(
       /inherited from Base 1\.0: x > 0/i
     )
     expect(inheritedChip).toHaveTextContent("①")
@@ -1060,7 +1063,9 @@ describe("MigEditor", () => {
     await user.clear(input)
     await user.type(input, "Amt > 0")
     await user.tab()
-    const ownChip = within(panel).getByTitle(/overridden — inherited: x > 0/i)
+    const ownChip = within(panel).getByLabelText(
+      /overridden — inherited: x > 0/i
+    )
     expect(ownChip).toHaveTextContent("★")
   })
 
@@ -1554,7 +1559,9 @@ describe("MigEditor", () => {
 
     // Max length inherits the parent's 20 (not the ISO 35), flagged with the
     // parent's ① layer chip whose tooltip names the contributing MIG.
-    const inheritedChip = within(panel).getByTitle(/inherited from Base 1: 20/i)
+    const inheritedChip = within(panel).getByLabelText(
+      /inherited from Base 1: 20/i
+    )
     expect(inheritedChip).toBeInTheDocument()
     expect(inheritedChip).toHaveTextContent("①")
     await user.click(
@@ -1574,7 +1581,7 @@ describe("MigEditor", () => {
         "/DocumentTag/GrpHdrTag"
       ]?.maxLength
     ).toBe(15)
-    const ownChip = within(panel).getByTitle(/overridden — inherited: 20/i)
+    const ownChip = within(panel).getByLabelText(/overridden — inherited: 20/i)
     expect(ownChip).toBeInTheDocument()
     expect(ownChip).toHaveTextContent("★")
 
@@ -1588,7 +1595,7 @@ describe("MigEditor", () => {
       ]
     ).toBeUndefined()
     expect(
-      within(panel).getByTitle(/inherited from Base 1: 20/i)
+      within(panel).getByLabelText(/inherited from Base 1: 20/i)
     ).toBeInTheDocument()
   })
 
@@ -1906,9 +1913,10 @@ describe("MigEditor", () => {
 
     await user.keyboard("{Enter}")
     // Once added, the offending chip carries the warning as a tooltip.
-    expect(
-      within(panel).getByTitle(/longer than max length 35/i)
-    ).toBeInTheDocument()
+    await user.hover(within(panel).getByText("x".repeat(40)))
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(
+      /longer than max length 35/i
+    )
   })
 
   it("flags examples that exceed the fraction-digits facet", async () => {
@@ -2245,12 +2253,16 @@ describe("MigEditor", () => {
     // Owner is overridden here (over the parent's "ops") → the ★ chip; the
     // tooltip names the MIG the baseline comes from.
     expect(
-      within(panel).getByTitle("Overridden — inherited: ops (Base 1.0)")
+      within(panel).getByLabelText("Overridden — inherited: ops (Base 1.0)", {
+        exact: false,
+      })
     ).toHaveTextContent("★")
     expect(within(panel).getByText("mine")).toBeInTheDocument()
     // Usage is inherited from the parent → the parent's ① chip, value shown.
     expect(
-      within(panel).getByTitle("Inherited from Base 1.0: credit")
+      within(panel).getByLabelText("Inherited from Base 1.0: credit", {
+        exact: false,
+      })
     ).toHaveTextContent("①")
     expect(within(panel).getByText("credit")).toBeInTheDocument()
     // "Extra" is declared only by the parent — the child doesn't list it, so its
@@ -2300,7 +2312,9 @@ describe("MigEditor", () => {
     // Severity is inherited from the parent → the parent's ① chip naming the
     // declaring MIG, value shown.
     expect(
-      within(panel).getByTitle("Inherited from Base 1.0: high")
+      within(panel).getByLabelText("Inherited from Base 1.0: high", {
+        exact: false,
+      })
     ).toHaveTextContent("①")
     expect(within(panel).getByText("high")).toBeInTheDocument()
 
@@ -2319,7 +2333,9 @@ describe("MigEditor", () => {
     ).toEqual({ Severity: "low" })
     // Now overridden here → the ★ chip, with the inherited value as baseline.
     expect(
-      within(panel).getByTitle("Overridden — inherited: high (Base 1.0)")
+      within(panel).getByLabelText("Overridden — inherited: high (Base 1.0)", {
+        exact: false,
+      })
     ).toHaveTextContent("★")
   })
 

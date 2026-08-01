@@ -9,6 +9,11 @@ import {
   ISO_IDENTITY,
 } from "@/features/tree/layers"
 import { LayerChip } from "@/features/tree/LayerChip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 /**
  * The editor's chain bar (spec §3.3):
@@ -46,24 +51,50 @@ export function ChainBar({
       aria-label="Inheritance chain"
       className="flex flex-wrap items-center gap-1 px-2 text-xs"
     >
-      <a
-        href={hashFor({ name: "message", code: messageIdentifier })}
-        title={`Open the ISO message definition ${messageIdentifier}`}
-        className={cn(shared, "text-muted-foreground hover:bg-muted")}
-      >
-        <LayerChip identity={ISO_IDENTITY} title={null} />
-        ISO {messageIdentifier}
-      </a>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <a
+              href={hashFor({ name: "message", code: messageIdentifier })}
+              className={cn(shared, "text-muted-foreground hover:bg-muted")}
+            >
+              <LayerChip identity={ISO_IDENTITY} title={null} />
+              ISO {messageIdentifier}
+            </a>
+          }
+        />
+        <TooltipContent>
+          Open the ISO message definition {messageIdentifier}
+        </TooltipContent>
+      </Tooltip>
       {projection.missingParent && (
         <span className="flex items-center gap-1">
           <Arrow />
-          <span
-            title={`Parent MIG “${missingParentLabel(projection.missingParent)}” was not found — its layer is not applied.`}
-            className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-500"
-          >
-            <WarningIcon className="size-3.5" aria-hidden />
-            {missingParentLabel(projection.missingParent)} (missing)
-          </span>
+          {/* The chip says *that* a layer is missing; only the hint has room to
+              say which one and what it costs — so it gets a real tooltip. */}
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <span
+                  tabIndex={0}
+                  className="flex items-center gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-700 outline-none focus-visible:ring-2 focus-visible:ring-ring/30 dark:text-amber-500"
+                >
+                  <WarningIcon className="size-3.5" aria-hidden />
+                  {missingParentLabel(projection.missingParent)} (missing)
+                  {/* The tooltip is visual only, so the consequence — that a
+                      whole layer is silently absent — is spelled out here too. */}
+                  <span className="sr-only">
+                    {" "}
+                    — parent MIG not found, its layer is not applied
+                  </span>
+                </span>
+              }
+            />
+            <TooltipContent>
+              Parent MIG “{missingParentLabel(projection.missingParent)}” was
+              not found — its layer is not applied.
+            </TooltipContent>
+          </Tooltip>
         </span>
       )}
       {layers.map((layer) => {
@@ -93,17 +124,23 @@ export function ChainBar({
                 {inner}
               </span>
             ) : (
-              <a
-                href={hashFor({ name: "mig", key: layer.key })}
-                title={`Open ${identity.label}`}
-                className={cn(shared, "hover:bg-muted")}
-                onMouseEnter={() => onHighlight(layer.depth)}
-                onMouseLeave={() => onHighlight(null)}
-                onFocus={() => onHighlight(layer.depth)}
-                onBlur={() => onHighlight(null)}
-              >
-                {inner}
-              </a>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <a
+                      href={hashFor({ name: "mig", key: layer.key })}
+                      className={cn(shared, "hover:bg-muted")}
+                      onMouseEnter={() => onHighlight(layer.depth)}
+                      onMouseLeave={() => onHighlight(null)}
+                      onFocus={() => onHighlight(layer.depth)}
+                      onBlur={() => onHighlight(null)}
+                    >
+                      {inner}
+                    </a>
+                  }
+                />
+                <TooltipContent>Open {identity.label}</TooltipContent>
+              </Tooltip>
             )}
           </span>
         )

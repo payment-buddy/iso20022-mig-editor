@@ -2,6 +2,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -59,6 +60,11 @@ import type {
   MessageImplementationGuide,
   MigDocument,
 } from "@/core/types/types"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { hashFor, navigate } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
@@ -490,6 +496,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
       : !sameFamily
         ? "Select two MIGs of the same message to compare"
         : undefined
+  const compareHintId = useId()
   const onCompare = () => {
     if (selectedMigs.length !== 2) return
     navigate({
@@ -626,18 +633,32 @@ export function MigHome({ repo }: { repo: ERepository }) {
               <TableIcon data-icon="inline-start" aria-hidden />
               Excel
             </Button>
-            {/* Wrapper carries the hint: a disabled button doesn't fire hover. */}
-            <span title={compareHint} className="inline-flex">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={compareDisabled}
-                onClick={onCompare}
-              >
-                <GitDiffIcon data-icon="inline-start" aria-hidden />
-                Compare
-              </Button>
-            </span>
+            {/* Wrapper is the trigger: a disabled button doesn't fire hover,
+                so the hint has to hang off something around it. There is no
+                hint once Compare is enabled — then the tooltip has nothing to
+                say, and no popup is rendered. The hint is also the button's
+                accessible description, because a disabled button can't be
+                focused and the tooltip alone would never reach a keyboard. */}
+            <Tooltip>
+              <TooltipTrigger render={<span className="inline-flex" />}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={compareDisabled}
+                  aria-describedby={compareHint ? compareHintId : undefined}
+                  onClick={onCompare}
+                >
+                  <GitDiffIcon data-icon="inline-start" aria-hidden />
+                  Compare
+                </Button>
+                {compareHint && (
+                  <span id={compareHintId} className="sr-only">
+                    {compareHint}
+                  </span>
+                )}
+              </TooltipTrigger>
+              {compareHint && <TooltipContent>{compareHint}</TooltipContent>}
+            </Tooltip>
             <Button
               variant="destructive"
               size="sm"

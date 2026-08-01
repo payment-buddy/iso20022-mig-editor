@@ -8,6 +8,12 @@ import {
 } from "@phosphor-icons/react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/toast"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import { hashFor } from "./routes"
@@ -27,51 +33,64 @@ export function AppShell({
   return (
     // `Toaster` mounts the toast provider plus a portalled viewport, so any
     // screen under the shell can raise a toast without wiring one up itself.
+    // `TooltipProvider` does the same for hover hints: one shared open delay for
+    // the whole app, long enough not to fire on a pointer merely crossing a
+    // control, short enough to beat the browser's own ~1s `title` popup.
     <Toaster>
-      <div className="flex min-h-svh flex-col">
-        {/* Keyboard users can jump past the header to the page content. */}
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-background focus:px-3 focus:py-1.5 focus:text-sm focus:shadow-lg focus:ring-2 focus:ring-ring/40"
-        >
-          Skip to main content
-        </a>
-        <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-background px-4">
+      <TooltipProvider delay={350}>
+        <div className="flex min-h-svh flex-col">
+          {/* Keyboard users can jump past the header to the page content. */}
           <a
-            href={hashFor({ name: "home" })}
-            className="flex items-center gap-2 font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-background focus:px-3 focus:py-1.5 focus:text-sm focus:shadow-lg focus:ring-2 focus:ring-ring/40"
           >
-            <HouseIcon className="size-4 text-muted-foreground" aria-hidden />
-            ISO 20022 MIG Editor
+            Skip to main content
           </a>
-
-          <div className="ml-auto flex items-center gap-2">
-            {headerExtra}
+          <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-background px-4">
             <a
-              href={GITHUB_URL}
-              target="_blank"
-              rel="noreferrer"
-              title="View source on GitHub"
-              aria-label="View source on GitHub"
-              className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
+              href={hashFor({ name: "home" })}
+              className="flex items-center gap-2 font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
-              <GithubLogoIcon aria-hidden />
+              <HouseIcon className="size-4 text-muted-foreground" aria-hidden />
+              ISO 20022 MIG Editor
             </a>
-            <ThemeToggle />
-          </div>
-        </header>
 
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="min-h-0 flex-1 outline-none"
-        >
-          {children}
-        </main>
+            <div className="ml-auto flex items-center gap-2">
+              {headerExtra}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <a
+                      href={GITHUB_URL}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="View source on GitHub"
+                      className={cn(
+                        buttonVariants({ variant: "ghost", size: "icon" })
+                      )}
+                    >
+                      <GithubLogoIcon aria-hidden />
+                    </a>
+                  }
+                />
+                <TooltipContent>View source on GitHub</TooltipContent>
+              </Tooltip>
+              <ThemeToggle />
+            </div>
+          </header>
 
-        {/* `?` opens the shortcut reference anywhere in the app. */}
-        <ShortcutOverlay />
-      </div>
+          <main
+            id="main-content"
+            tabIndex={-1}
+            className="min-h-0 flex-1 outline-none"
+          >
+            {children}
+          </main>
+
+          {/* `?` opens the shortcut reference anywhere in the app. */}
+          <ShortcutOverlay />
+        </div>
+      </TooltipProvider>
     </Toaster>
   )
 }
@@ -84,14 +103,22 @@ function ThemeToggle() {
     theme === "system" ? DesktopIcon : theme === "light" ? SunIcon : MoonIcon
 
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      onClick={() => setTheme(next)}
-      title={`Theme: ${theme} (click for ${next})`}
-      aria-label={`Theme: ${theme}. Switch to ${next}.`}
-    >
-      <Icon aria-hidden />
-    </Button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setTheme(next)}
+            aria-label={`Theme: ${theme}. Switch to ${next}.`}
+          >
+            <Icon aria-hidden />
+          </Button>
+        }
+      />
+      <TooltipContent>
+        Theme: {theme} — click for {next}
+      </TooltipContent>
+    </Tooltip>
   )
 }

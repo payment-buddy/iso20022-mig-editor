@@ -20,7 +20,12 @@ export function KeyCombo({
         // Keys repeat ("mod++" → Ctrl, +), so index the React key.
         <Fragment key={`${key}-${i}`}>
           {i > 0 && (
-            <span aria-hidden className="text-[0.625rem] text-muted-foreground">
+            // On a tooltip's inverted surface the muted grey would all but
+            // vanish, so the separator follows the popup's own text colour.
+            <span
+              aria-hidden
+              className="text-[0.625rem] text-muted-foreground in-data-[slot=tooltip-content]:text-background/60"
+            >
               +
             </span>
           )}

@@ -48,6 +48,12 @@ import { useKeymap } from "@/app/keymap"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { InlineEdit } from "@/components/ui/inline-edit"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { KeyCombo } from "@/components/key-combo"
 import { cn } from "@/lib/utils"
 import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { changedPaths } from "@/features/tree/treeModel"
@@ -498,26 +504,44 @@ export function MigEditor({
           </div>
           {/* Undo/redo are keyboard-first; hide the buttons on small screens. */}
           <div className="hidden items-center gap-1 sm:flex">
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Undo"
-              title="Undo (Ctrl/⌘ Z)"
-              disabled={history.past.length === 0 || editingText}
-              onClick={undo}
-            >
-              <ArrowUUpLeftIcon aria-hidden />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Redo"
-              title="Redo (Ctrl/⌘ ⇧ Z)"
-              disabled={history.future.length === 0 || editingText}
-              onClick={redo}
-            >
-              <ArrowUUpRightIcon aria-hidden />
-            </Button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Undo"
+                    disabled={history.past.length === 0 || editingText}
+                    onClick={undo}
+                  >
+                    <ArrowUUpLeftIcon aria-hidden />
+                  </Button>
+                }
+              />
+              {/* The combo is rendered, not spelled out, so it names the keys
+                  this platform actually has (see `comboKeys`). */}
+              <TooltipContent>
+                Undo <KeyCombo combo="mod+z" />
+              </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="Redo"
+                    disabled={history.future.length === 0 || editingText}
+                    onClick={redo}
+                  >
+                    <ArrowUUpRightIcon aria-hidden />
+                  </Button>
+                }
+              />
+              <TooltipContent>
+                Redo <KeyCombo combo="mod+shift+z" />
+              </TooltipContent>
+            </Tooltip>
           </div>
           <a
             href={hashFor({ name: "history", key: migKey })}
@@ -526,16 +550,24 @@ export function MigEditor({
             <ClockCounterClockwiseIcon data-icon="inline-start" aria-hidden />
             History
           </a>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-pressed={changesOpen}
-            title="Toggle the changes panel (c)"
-            onClick={() => setChangesOpen((o) => !o)}
-          >
-            <ListChecksIcon data-icon="inline-start" aria-hidden />
-            Changes
-          </Button>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={changesOpen}
+                  onClick={() => setChangesOpen((o) => !o)}
+                >
+                  <ListChecksIcon data-icon="inline-start" aria-hidden />
+                  Changes
+                </Button>
+              }
+            />
+            <TooltipContent>
+              Toggle the changes panel <KeyCombo combo="c" />
+            </TooltipContent>
+          </Tooltip>
           <Button
             variant="outline"
             size="sm"

@@ -14,6 +14,12 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import { KeyCombo } from "@/components/key-combo"
 import { cn } from "@/lib/utils"
 
 type GroupBy = "element" | "layer"
@@ -116,15 +122,23 @@ export function ChangesPanel({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          aria-label="Close changes panel"
-          title="Close (c)"
-          onClick={onClose}
-          className="ml-auto rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
-        >
-          <XIcon className="size-3.5" aria-hidden />
-        </button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-label="Close changes panel"
+                onClick={onClose}
+                className="ml-auto rounded-sm p-0.5 text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                <XIcon className="size-3.5" aria-hidden />
+              </button>
+            }
+          />
+          <TooltipContent>
+            Close <KeyCombo combo="c" />
+          </TooltipContent>
+        </Tooltip>
       </div>
 
       {entries.length === 0 ? (
