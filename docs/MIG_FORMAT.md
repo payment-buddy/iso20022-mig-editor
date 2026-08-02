@@ -163,10 +163,11 @@ Chain example (EPC → CSM → bank): EPC sets `RmtInf/Ustrd.maxLength: 70`. The
 length constraint entirely (no max length) — distinct from omitting the key (inherit `70`).
 
 For `allowedValues`, the tri-state governs how an **instance value** is validated against the set: a **set** list
-restricts the value to that list; **`null`** cancels allowed-values validation (any value accepted); **absent** validates
-against the inherited list, or the ISO code set when no ancestor set one. (External code sets are open-ended — the ISO
-snapshot isn't exhaustive — so the absent-case check against that snapshot is waived; a value beyond it isn't flagged
-unless a MIG explicitly restricts the list.)
+restricts the value to that list; **`null`** cancels allowed-values validation (any value accepted — the removal is
+total, so not even the ISO code set survives it, exactly as for the other fields); **absent** validates against the
+inherited list, or the ISO code set when no ancestor set one. (External code sets are open-ended — the ISO snapshot isn't
+exhaustive — so the absent-case check against that snapshot is waived; a value beyond it isn't flagged unless a MIG
+explicitly restricts the list.)
 
 The **items of an `allowedValues` list are themselves never validated against the inherited/ISO code set** — a MIG may
 legitimately list values outside the standard set, for any element (external code set or not). Each item is checked only

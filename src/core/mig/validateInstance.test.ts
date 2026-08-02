@@ -210,22 +210,22 @@ describe("validateMessageInstance", () => {
     )
   })
 
-  it("falls back to the ISO code set when the MIG removed its list (null)", () => {
-    // `allowedValues: null` removes the MIG-imposed list only (MIG_FORMAT §5):
-    // "any standard code" — the ISO universe still applies to a closed set.
-    const d = run(
-      node("Doc", {
-        children: [leaf("GrpHdr", "x"), leaf("Amt", "500"), leaf("Sts", "ZZZ")],
-      }),
-      { "/Doc/Sts": { allowedValues: null } }
-    )
-    expect(d).toContainEqual(
-      expect.objectContaining({
-        path: "/Doc/Sts",
-        message: expect.stringMatching(/not an allowed value/i),
-      })
-    )
-    // A standard code passes.
+  it("enforces nothing when the MIG removed its list (null)", () => {
+    // `allowedValues: null` drops the restriction entirely (MIG_FORMAT §5) —
+    // unconstrained, not "back to the standard", so even a non-ISO code passes.
+    expect(
+      run(
+        node("Doc", {
+          children: [
+            leaf("GrpHdr", "x"),
+            leaf("Amt", "500"),
+            leaf("Sts", "ZZZ"),
+          ],
+        }),
+        { "/Doc/Sts": { allowedValues: null } }
+      )
+    ).toEqual([])
+    // A standard code passes too, of course.
     expect(
       run(
         node("Doc", {

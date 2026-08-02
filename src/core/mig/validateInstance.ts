@@ -69,21 +69,20 @@ function leafErrors(
   const facet = createValueValidator(el, override)(value)
   if (facet) errors.push(facet)
 
-  // Allowed codes / values (the MIG-restricted list, else the ISO code set).
-  // An explicit `allowedValues: null` removes the MIG-imposed list only
-  // (MIG_FORMAT.md §5) — the ISO code universe still applies, so it validates
-  // exactly like an untouched field.
-  const restricted =
-    override !== undefined &&
-    "allowedValues" in override &&
-    override.allowedValues !== null
-  const codes = restricted
-    ? (override!.allowedValues ?? [])
-    : el.codes.map((c) => c.codeName)
+  // Allowed codes / values, tri-state as MIG_FORMAT.md §5 reads it: a **set**
+  // list restricts the value to it; an explicit **`null`** drops the restriction
+  // entirely — the removal is total, like every other field, so not even the ISO
+  // code set survives it; **absent** falls through to the ISO code set.
+  const declared =
+    override !== undefined && "allowedValues" in override
+      ? override.allowedValues
+      : undefined
+  const codes =
+    declared !== undefined ? (declared ?? []) : el.codes.map((c) => c.codeName)
   // External code sets are open: the ISO snapshot isn't exhaustive, so a value
-  // beyond it isn't a violation. A MIG that *restricted* the list is still
-  // enforced, so only waive the check against the ISO set.
-  const openExternal = !restricted && isExternalCodeSet(el)
+  // beyond it isn't a violation. A MIG that set its own list is still enforced,
+  // so only waive the check against the ISO set.
+  const openExternal = declared === undefined && isExternalCodeSet(el)
   if (codes.length > 0 && !openExternal && !codes.includes(value)) {
     errors.push(`"${value}" is not an allowed value.`)
   }
