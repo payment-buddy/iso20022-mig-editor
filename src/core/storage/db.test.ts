@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   deleteDatabase,
   request,
@@ -9,6 +9,7 @@ import {
   withStore,
   withStores,
 } from "./db"
+import { DB_NAME, DB_VERSION } from "./schema"
 
 afterEach(async () => {
   await deleteDatabase()
@@ -79,5 +80,50 @@ describe("withStores", () => {
   it("returns the body's value", async () => {
     const n = await withStores([STORE_MIG], "readonly", () => 42)
     expect(n).toBe(42)
+  })
+})
+
+describe("deleteDatabase", () => {
+  /** A connection this module doesn't know about — i.e. what another tab has. */
+  function openForeignConnection(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+  }
+
+  /** Read through an existing connection: a pending delete queues new opens. */
+  function keysVia(db: IDBDatabase): Promise<IDBValidKey[]> {
+    return request(
+      db.transaction(STORE_MIG).objectStore(STORE_MIG).getAllKeys()
+    )
+  }
+
+  it("deletes the data when nothing else holds the database", async () => {
+    await withStore(STORE_MIG, (s) => s.put({ name: "A" }, "A"), "readwrite")
+    await deleteDatabase()
+
+    expect(await withStore(STORE_MIG, (s) => s.getAllKeys())).toEqual([])
+  })
+
+  it("reports a blocking tab instead of resolving over intact data", async () => {
+    await withStore(STORE_MIG, (s) => s.put({ name: "A" }, "A"), "readwrite")
+
+    // `closeDB` only closes our own connection, so this one blocks the delete.
+    const foreign = await openForeignConnection()
+    let blocked = false
+    const deleting = deleteDatabase(() => {
+      blocked = true
+    })
+
+    // The old contract resolved here, claiming success over untouched data.
+    await vi.waitFor(() => expect(blocked).toBe(true))
+    expect(await keysVia(foreign)).toEqual(["A"])
+
+    // Closing the blocking tab lets the pending delete complete on its own.
+    foreign.close()
+    await deleting
+    expect(await withStore(STORE_MIG, (s) => s.getAllKeys())).toEqual([])
   })
 })

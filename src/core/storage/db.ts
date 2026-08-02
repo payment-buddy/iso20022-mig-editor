@@ -170,14 +170,26 @@ export async function withStore<T>(
   )
 }
 
-/** Delete the entire database (recovery / "start fresh"). Closes the connection first. */
-export async function deleteDatabase(): Promise<void> {
+/**
+ * Delete the entire database (recovery / "start fresh"). Closes the connection
+ * first, and resolves only once the delete has actually happened.
+ *
+ * `closeDB` closes *this* tab's connection, but another tab holding one blocks
+ * the delete: `blocked` fires and the request stays **pending**, then completes
+ * on its own the moment that tab goes away. So there is nothing to retry, and
+ * resolving on `blocked` would have been a lie — it reported success with every
+ * record still in place, which is how the reset screens came to say "Local
+ * storage cleared" over intact data. Instead we keep waiting and hand the
+ * caller `onBlocked`, so the UI can explain what it is waiting for. Note a
+ * pending delete also queues every later `openDB()` behind it, so there is no
+ * way to carry on regardless.
+ */
+export async function deleteDatabase(onBlocked?: () => void): Promise<void> {
   await closeDB()
   return new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(DB_NAME)
     req.onsuccess = () => resolve()
     req.onerror = () => reject(req.error)
-    // If another tab holds the connection, resolve once it's gone rather than hang.
-    req.onblocked = () => resolve()
+    req.onblocked = () => onBlocked?.()
   })
 }
