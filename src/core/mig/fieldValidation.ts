@@ -1,4 +1,5 @@
-import { fieldValue } from "@/core/model/fields"
+import { isExternalCodeSet } from "@/core/erepository/codeSet"
+import { FIELDS, fieldValue } from "@/core/model/fields"
 import type { ElementOverride, MessageElement } from "@/core/types/types"
 
 /**
@@ -22,12 +23,17 @@ function digitCounts(
 const plural = (n: number) => (n === 1 ? "" : "s")
 
 /**
- * Build a validator for a string value (an allowed value or example) against the
- * element's **effective** length, pattern and total/fraction-digit facets — the
- * override value when present (key-presence, honoring a tri-state `null` that
- * removes the constraint), otherwise the e-Repository baseline. Digit facets only
- * apply when the value parses as a decimal. Returns an error message, or `null`
- * when the value is acceptable. Advisory only.
+ * Build a validator for a string value against the element's **effective**
+ * length, pattern and total/fraction-digit facets — the override value when
+ * present (key-presence, honoring a tri-state `null` that removes the
+ * constraint), otherwise the e-Repository baseline. Digit facets only apply when
+ * the value parses as a decimal. Returns an error message, or `null` when the
+ * value is acceptable. Advisory only.
+ *
+ * These are the facets alone — the right check for an *allowed value*, whose
+ * list is deliberately not held to the inherited/ISO one (MIG_FORMAT.md §5).
+ * A value the message will actually carry answers to more: see
+ * `createLeafValidator`.
  */
 export function createValueValidator(
   element: MessageElement,
@@ -45,15 +51,18 @@ export function createValueValidator(
   const totalDigits = num("totalDigits")
   const fractionDigits = num("fractionDigits")
 
+  // Every message names the value and reads as a sentence: these surface in the
+  // instance-diagnostics list and the MIG's own diagnostics, where the offending
+  // value is otherwise nowhere in sight.
   return (value: string): string | null => {
     if (minLength != null && value.length < minLength)
-      return `Shorter than min length ${minLength}`
+      return `"${value}" is shorter than min length ${minLength}.`
     if (maxLength != null && value.length > maxLength)
-      return `Longer than max length ${maxLength}`
+      return `"${value}" is longer than max length ${maxLength}.`
     if (pattern != null && pattern !== "") {
       try {
         if (!new RegExp(`^(?:${pattern})$`).test(value))
-          return `Does not match pattern ${pattern}`
+          return `"${value}" does not match pattern ${pattern}.`
       } catch {
         return null // Unparseable pattern — can't validate, so don't flag.
       }
@@ -62,14 +71,84 @@ export function createValueValidator(
       const counts = digitCounts(value)
       if (counts) {
         if (fractionDigits != null && counts.fraction > fractionDigits) {
-          return `More than ${fractionDigits} fraction digit${plural(fractionDigits)}`
+          return `"${value}" has more than ${fractionDigits} fraction digit${plural(fractionDigits)}.`
         }
         if (totalDigits != null && counts.total > totalDigits) {
-          return `More than ${totalDigits} total digit${plural(totalDigits)}`
+          return `"${value}" has more than ${totalDigits} total digit${plural(totalDigits)}.`
         }
       }
     }
     return null
+  }
+}
+
+/**
+ * The values a leaf is enumerated to, or `null` when nothing enumerates it —
+ * tri-state, as MIG_FORMAT.md §5 reads it:
+ *
+ * - **set** — the value is restricted to exactly that list. Its items are never
+ *   themselves checked against the inherited/ISO set, so a MIG may enumerate
+ *   values the standard doesn't.
+ * - **`null`** — the restriction is dropped *entirely*: nothing is enforced, not
+ *   even the ISO code set. Like every other field, a removal leaves the value
+ *   unconstrained rather than reverting to the standard, and the result is
+ *   looser than the standard by design.
+ * - **absent** — the ISO code set applies, waived for an **open external code
+ *   set**: the repository carries a snapshot, not the authoritative list, so a
+ *   value beyond it isn't wrong. A MIG that sets its own list lifts the waiver —
+ *   that list is enforced as written, external or not.
+ */
+function enforcedAllowedValues(
+  element: MessageElement,
+  override: ElementOverride | undefined
+): string[] | null {
+  if (override !== undefined && "allowedValues" in override) {
+    const declared = override.allowedValues
+    // `null` removes the restriction; an empty list enumerates nothing to check.
+    return declared != null && declared.length > 0 ? declared : null
+  }
+  if (isExternalCodeSet(element)) return null
+  const iso = FIELDS.allowedValues.isoBaseline(element) as string[]
+  return iso.length > 0 ? iso : null
+}
+
+/**
+ * Build the full check of a leaf value against everything the element allows
+ * under the override in force: the facets above, membership of the allowed
+ * values, and the inclusive range. Returns every violation, facets first.
+ *
+ * This is the one judgement of a value in a MIG's terms. Instance validation
+ * walks it over a message; the editor and the consistency validator hold every
+ * `example` to it, because an example *is* a value of the element — one the MIG
+ * itself would reject documents something nobody may send.
+ */
+export function createLeafValidator(
+  element: MessageElement,
+  override: ElementOverride | undefined
+): (value: string) => string[] {
+  const facets = createValueValidator(element, override)
+  const allowed = enforcedAllowedValues(element, override)
+  const num = (f: "minInclusive" | "maxInclusive") =>
+    fieldValue(f, element, override) as number | null
+  const minInclusive = num("minInclusive")
+  const maxInclusive = num("maxInclusive")
+
+  return (value: string): string[] => {
+    const errors: string[] = []
+    const facet = facets(value)
+    if (facet) errors.push(facet)
+    if (allowed && !allowed.includes(value))
+      errors.push(`"${value}" is not an allowed value.`)
+    if (minInclusive != null || maxInclusive != null) {
+      const n = Number(value)
+      if (Number.isFinite(n)) {
+        if (minInclusive != null && n < minInclusive)
+          errors.push(`"${value}" is below the minimum ${minInclusive}.`)
+        if (maxInclusive != null && n > maxInclusive)
+          errors.push(`"${value}" is above the maximum ${maxInclusive}.`)
+      }
+    }
+    return errors
   }
 }
 

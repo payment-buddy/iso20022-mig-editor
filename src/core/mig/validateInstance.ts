@@ -5,10 +5,9 @@
 // (for tree navigation). Pure — the DOM parsing lives in a separate adapter
 // (features/mig/parseMessageXml).
 
-import { createValueValidator } from "./fieldValidation"
+import { createLeafValidator } from "./fieldValidation"
 import { resolveConstraints } from "./constraints"
 import { evaluateExpression, parseExpression } from "./expression"
-import { isExternalCodeSet } from "@/core/erepository/codeSet"
 import {
   constraintPath,
   createPathIndex,
@@ -57,56 +56,18 @@ function effOccurs(override: ElementOverride | undefined, el: MessageElement) {
   }
 }
 
-/** Validate one leaf value against the effective facets, returning all violations. */
+/**
+ * Validate one leaf value against everything the effective override allows —
+ * facets, allowed values, inclusive range. All of that lives in
+ * `fieldValidation.ts`, which the editor holds `examples` to as well; this is
+ * only the per-instance-node call.
+ */
 function leafErrors(
   el: MessageElement,
   override: ElementOverride | undefined,
   value: string
 ): string[] {
-  const errors: string[] = []
-
-  // Length / pattern / digits via the shared validator.
-  const facet = createValueValidator(el, override)(value)
-  if (facet) errors.push(facet)
-
-  // Allowed codes / values, tri-state as MIG_FORMAT.md §5 reads it: a **set**
-  // list restricts the value to it; an explicit **`null`** drops the restriction
-  // entirely — the removal is total, like every other field, so not even the ISO
-  // code set survives it; **absent** falls through to the ISO code set.
-  const declared =
-    override !== undefined && "allowedValues" in override
-      ? override.allowedValues
-      : undefined
-  const codes =
-    declared !== undefined ? (declared ?? []) : el.codes.map((c) => c.codeName)
-  // External code sets are open: the ISO snapshot isn't exhaustive, so a value
-  // beyond it isn't a violation. A MIG that set its own list is still enforced,
-  // so only waive the check against the ISO set.
-  const openExternal = declared === undefined && isExternalCodeSet(el)
-  if (codes.length > 0 && !openExternal && !codes.includes(value)) {
-    errors.push(`"${value}" is not an allowed value.`)
-  }
-
-  // Inclusive range.
-  const minIncl =
-    override && "minInclusive" in override
-      ? override.minInclusive
-      : el.minInclusive
-  const maxIncl =
-    override && "maxInclusive" in override
-      ? override.maxInclusive
-      : el.maxInclusive
-  if (minIncl != null || maxIncl != null) {
-    const n = Number(value)
-    if (Number.isFinite(n)) {
-      if (minIncl != null && n < minIncl)
-        errors.push(`${value} is below the minimum ${minIncl}.`)
-      if (maxIncl != null && n > maxIncl)
-        errors.push(`${value} is above the maximum ${maxIncl}.`)
-    }
-  }
-
-  return errors
+  return createLeafValidator(el, override)(value)
 }
 
 function walk(

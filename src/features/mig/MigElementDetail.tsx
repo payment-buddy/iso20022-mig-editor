@@ -12,6 +12,7 @@ import {
   rangeWarning,
 } from "@/core/mig/fieldValidation"
 import {
+  effectiveOverrideAt,
   projectedBelow,
   touchedAt,
   type Layer,
@@ -255,14 +256,9 @@ export function MigElementDetail({
   }
 
   // Allowed values and examples are validated against the effective (inherited +
-  // own) length/pattern, so an inherited constraint still applies. Rebuild the
-  // merged override for this path from the projection's effective values.
-  const effectiveOverride: ElementOverride = {}
-  for (const [field, p] of Object.entries(node.fields)) {
-    if (p.state !== "iso")
-      (effectiveOverride as Record<string, FieldValue>)[field] = p.effective
-  }
-  const validateValue = createValueValidator(element, effectiveOverride)
+  // own) length/pattern, so an inherited constraint still applies — the
+  // projection's merged override for this path is what they read.
+  const validateValue = createValueValidator(element, effectiveOverrideAt(node))
 
   // Custom property values this MIG sets itself (leaf-depth touches).
   const customValues: Record<string, string> = {}

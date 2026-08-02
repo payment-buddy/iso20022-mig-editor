@@ -38,6 +38,7 @@ import {
 } from "./overrideFold"
 import type {
   AdditionalConstraint,
+  ElementOverride,
   ElementOverrides,
   MessageDefinition,
   MessageElement,
@@ -413,6 +414,24 @@ export function projectedBelow<T>(
       }
   }
   return { value: p.iso, state: "iso", source: null }
+}
+
+/**
+ * The whole chain's scalar fields at one node, in the classic `ElementOverride`
+ * shape: every field some layer touched, at the value in force — key-presence
+ * preserved, so an effective `null` still reads as "removed". Composites
+ * (annotations, constraints) stay on the node itself.
+ *
+ * This is what the value validators (`core/mig/fieldValidation.ts`) read, so
+ * both the editor's per-field checks and the consistency validator derive it
+ * from the projection rather than re-merging the chain themselves.
+ */
+export function effectiveOverrideAt(node: MigNode): ElementOverride {
+  const out: Record<string, FieldValue> = {}
+  for (const [field, p] of Object.entries(node.fields)) {
+    if (p.state !== "iso") out[field] = p.effective
+  }
+  return out as ElementOverride
 }
 
 /** Whether the layer at `depth` touched this field (key-presence, `null` counts). */

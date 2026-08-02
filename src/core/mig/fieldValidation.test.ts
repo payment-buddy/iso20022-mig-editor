@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ElementOverride, MessageElement } from "@/core/types/types"
 import {
+  createLeafValidator,
   createValueValidator,
   looseningWarning,
   patternWarning,
@@ -121,6 +122,34 @@ describe("createValueValidator", () => {
   it("satisfies the ElementOverride type at the call site", () => {
     const override: ElementOverride = { minLength: 5 }
     expect(createValueValidator(el(), override)("abc")).toMatch(/shorter/i)
+  })
+})
+
+describe("createLeafValidator", () => {
+  it("returns every violation, facets first", () => {
+    const e = el({
+      baseType: "CodeSet",
+      type: "Status1Code",
+      codes: [{ codeName: "ACTV", definition: "" }],
+      maxLength: 2,
+    })
+    expect(createLeafValidator(e, undefined)("NEW")).toEqual([
+      expect.stringMatching(/longer than max length 2/i),
+      expect.stringMatching(/not an allowed value/i),
+    ])
+  })
+
+  it("reports both ends of an inverted range at once", () => {
+    const e = el({ baseType: "Amount", minInclusive: 10, maxInclusive: 5 })
+    expect(createLeafValidator(e, undefined)("7")).toEqual([
+      expect.stringMatching(/below the minimum 10/i),
+      expect.stringMatching(/above the maximum 5/i),
+    ])
+  })
+
+  it("says nothing about a value that satisfies everything", () => {
+    const e = el({ baseType: "Amount", minInclusive: 1, fractionDigits: 2 })
+    expect(createLeafValidator(e, undefined)("12.34")).toEqual([])
   })
 })
 
