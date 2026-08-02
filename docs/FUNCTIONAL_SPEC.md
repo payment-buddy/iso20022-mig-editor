@@ -184,9 +184,11 @@ Design values, in priority order:
   errors with position, unknown path warnings against the element's subtree.
 - **must** Field-level advisory warnings while editing: loosening vs
   baseline, min/max inversions, invalid regex patterns, and allowed values or
-  examples violating effective length/pattern/digit facets. Allowed-value list
-  membership is intentionally not restricted to the inherited/ISO code set;
-  MIGs may introduce values outside it. Nothing ever blocks.
+  examples violating effective length/pattern/digit facets. An example is held
+  to everything a message-instance value is — the allowed values in force and
+  the inclusive range as well as the facets. Allowed-value list membership is
+  intentionally not restricted to the inherited/ISO code set; MIGs may
+  introduce values outside it. Nothing ever blocks.
 - **should** **(new)** Bulk edits: copy an element's overrides to another
   element of the same type. (Bulk subtree exclude/restore shipped and was
   removed again — excluding a branch is one `maxOccurs: 0` edit on its root.)
@@ -220,9 +222,13 @@ Design values, in priority order:
 
 - **must** MIG consistency validation: loosenings (min lowered, max raised,
   digits raised, rule disabled), inverted ranges (max < min incl. exclusion
-  of a required element), and invalid patterns. Findings are listed in a
-  banner and inline on the offending field; loosenings inline only. Allowed
-  values are not checked for membership in the inherited/ISO code set.
+  of a required element), invalid patterns, and examples violating the
+  constraints in force (facets, allowed values, inclusive range). A MIG answers
+  for every violation of an example it declares itself, and — under inherited
+  examples — only for violations its own tightening introduced; anything already
+  true below it is its ancestor's finding. Findings are listed in a banner and
+  inline on the offending field; loosenings inline only. Allowed values are not
+  checked for membership in the inherited/ISO code set.
 - **must** **Orphan** findings in the same banner: an override on a path
   this message version doesn't have, and an overlay on a rule the element
   doesn't carry. Both are inert rather than wrong, and invisible everywhere

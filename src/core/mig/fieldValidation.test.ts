@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { ElementOverride, MessageElement } from "@/core/types/types"
 import {
+  createExampleValidator,
   createLeafValidator,
   createValueValidator,
   looseningWarning,
@@ -122,6 +123,79 @@ describe("createValueValidator", () => {
   it("satisfies the ElementOverride type at the call site", () => {
     const override: ElementOverride = { minLength: 5 }
     expect(createValueValidator(el(), override)("abc")).toMatch(/shorter/i)
+  })
+})
+
+describe("createExampleValidator", () => {
+  const codes = (...names: string[]) =>
+    names.map((codeName) => ({ codeName, definition: "" }))
+  /** A closed (non-external) code set element. */
+  const codeSet = (...names: string[]) =>
+    el({ baseType: "CodeSet", type: "Status1Code", codes: codes(...names) })
+
+  it("accepts an example that is one of the allowed values", () => {
+    const v = createExampleValidator(codeSet("ACTV", "INAC"), undefined)
+    expect(v("ACTV")).toBeNull()
+  })
+
+  it("flags an example outside the ISO code set", () => {
+    const v = createExampleValidator(codeSet("ACTV", "INAC"), undefined)
+    expect(v("NEW")).toMatch(/not an allowed value/i)
+  })
+
+  it("holds examples to the MIG-restricted list, not the ISO one", () => {
+    const e = codeSet("ACTV", "INAC")
+    const v = createExampleValidator(e, { allowedValues: ["ACTV"] })
+    expect(v("ACTV")).toBeNull()
+    // Still a standard code, but this MIG no longer allows it.
+    expect(v("INAC")).toMatch(/not an allowed value/i)
+    // A value the MIG added beyond the standard set is allowed (the list is
+    // enforced as written — its items are never checked against ISO).
+    expect(
+      createExampleValidator(e, { allowedValues: ["NEW"] })("NEW")
+    ).toBeNull()
+  })
+
+  it("checks nothing when the element is not enumerated", () => {
+    expect(createExampleValidator(el(), undefined)("anything")).toBeNull()
+  })
+
+  it("checks nothing once the chain removed the list", () => {
+    // `allowedValues: null` drops the restriction entirely — not even the ISO
+    // code set survives it (MIG_FORMAT §5), so any example passes.
+    const v = createExampleValidator(codeSet("ACTV"), { allowedValues: null })
+    expect(v("NEW")).toBeNull()
+  })
+
+  it("holds an example to the inclusive range", () => {
+    const e = el({ baseType: "Amount", minInclusive: 1, maxInclusive: 1000 })
+    expect(createExampleValidator(e, undefined)("500")).toBeNull()
+    expect(createExampleValidator(e, undefined)("5000")).toMatch(
+      /above the maximum 1000/i
+    )
+    expect(createExampleValidator(e, { minInclusive: 100 })("50")).toMatch(
+      /below the minimum 100/i
+    )
+  })
+
+  it("waives the check for an untouched external code set", () => {
+    // The ISO snapshot of an open set isn't exhaustive, so a value beyond it
+    // isn't wrong…
+    const e = el({
+      baseType: "CodeSet",
+      type: "ExternalPurpose1Code",
+      codes: codes("CASH", "SALA"),
+    })
+    expect(createExampleValidator(e, undefined)("SUPP")).toBeNull()
+    // …but a MIG that restricts the list is enforced as written.
+    expect(
+      createExampleValidator(e, { allowedValues: ["CASH"] })("SUPP")
+    ).toMatch(/not an allowed value/i)
+  })
+
+  it("reports a facet violation ahead of the membership check", () => {
+    const v = createExampleValidator(codeSet("ACTV"), { maxLength: 2 })
+    expect(v("NEW")).toMatch(/longer than max length 2/i)
   })
 })
 

@@ -4,20 +4,28 @@
 // Advisory only (all warnings). Pure. Reads the provenance projection: "own"
 // is a leaf-depth touch, the baseline is the value in force below the leaf.
 
-import { looseningWarning, patternWarning } from "./fieldValidation"
+import {
+  createLeafValidator,
+  looseningWarning,
+  patternWarning,
+} from "./fieldValidation"
 import { getMigKey } from "./migKey"
 import {
   NUMERIC_FIELD_SPECS,
+  TYPE_FACET_KEYS,
   type FieldValue,
   type NumericFieldKey,
 } from "@/core/model/fields"
 import {
+  effectiveOverrideAt,
+  flattenOverridesBelow,
   projectedBelow,
   touchedAt,
   type MigNode,
   type MigProjection,
   type Projected,
 } from "./projectMig"
+import type { ElementOverride } from "@/core/types/types"
 
 /**
  * `loosening` — the MIG relaxes the message (a dropped restriction); often
@@ -76,7 +84,9 @@ function numericBaseline(
 /** Per-field diagnostics for one element vs its below-leaf baseline. */
 function elementDiagnostics(
   node: MigNode,
-  leafDepth: number
+  leafDepth: number,
+  /** The chain without the leaf, at this path — what the leaf inherited. */
+  inherited: ElementOverride | undefined
 ): { field: string; message: string; kind: DiagnosticKind }[] {
   const out: { field: string; message: string; kind: DiagnosticKind }[] = []
   const add = (field: string, message: string | null, kind: DiagnosticKind) => {
@@ -145,6 +155,32 @@ function elementDiagnostics(
     )
   }
 
+  // Examples are values of the element, so they answer to everything an instance
+  // value does — facets, allowed values, inclusive range. Checked when the leaf
+  // declared the examples or any of the type facets they answer to: either side
+  // can create the contradiction. One finding per offending example.
+  //
+  // What the leaf answers for differs by side. Declaring an example makes every
+  // violation of it this MIG's, inherited constraint or not — it chose a value
+  // its own chain rejects. Merely tightening a facet under *inherited* examples
+  // makes it answer for the violations that tightening introduced, and no more:
+  // anything already true below the leaf is the ancestor's diagnostic, reported
+  // in its own editor, and would only mask what this MIG actually broke.
+  if (ownHas("examples") || TYPE_FACET_KEYS.some(ownHas)) {
+    const examples = node.fields.examples?.effective
+    if (Array.isArray(examples)) {
+      const check = createLeafValidator(node.element, effectiveOverrideAt(node))
+      const checkInherited = ownHas("examples")
+        ? null
+        : createLeafValidator(node.element, inherited)
+      for (const value of examples) {
+        const already = checkInherited ? new Set(checkInherited(value)) : null
+        const introduced = check(value).filter((e) => !already?.has(e))
+        add("Examples", introduced[0] ?? null, "consistency")
+      }
+    }
+  }
+
   // Allowed values are intentionally NOT validated against the inherited/ISO
   // code set: an override's listed codes are never checked for membership in the
   // standard set (external or not). Such lists are only validated against simple
@@ -167,6 +203,9 @@ export function validateMigConsistency(
   const leaf = projection.chain[projection.chain.length - 1]
   if (!leaf) return []
   const { leafDepth } = projection
+  // The chain without the leaf: the baseline a leaf-set field is judged against
+  // where the finding depends on what was already true (see `elementDiagnostics`).
+  const inherited = flattenOverridesBelow(projection, leafDepth)
 
   const out: Diagnostic[] = []
 
@@ -210,7 +249,8 @@ export function validateMigConsistency(
 
     for (const { field, message, kind } of elementDiagnostics(
       node,
-      leafDepth
+      leafDepth,
+      inherited[path]
     )) {
       out.push({
         path,

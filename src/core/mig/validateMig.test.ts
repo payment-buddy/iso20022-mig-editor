@@ -186,6 +186,110 @@ describe("validateMigConsistency", () => {
     ).toEqual([])
   })
 
+  it("flags examples outside the allowed values in force", () => {
+    // Against the ISO code set…
+    expect(run({ "/Doc/Sts": { examples: ["ACTV", "NEW"] } })[0]).toMatchObject(
+      {
+        path: "/Doc/Sts",
+        field: "Examples",
+        message: expect.stringMatching(/"NEW" is not an allowed value\./i),
+        kind: "consistency",
+      }
+    )
+    // …and against the list this MIG restricted to.
+    expect(
+      run({ "/Doc/Sts": { allowedValues: ["ACTV"], examples: ["INAC"] } })[0]
+    ).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/"INAC" is not an allowed value\./i),
+    })
+    // Restricting the list is enough to strand an inherited example.
+    expect(
+      run(
+        { "/Doc/Sts": { allowedValues: ["ACTV"] } },
+        { "/Doc/Sts": { examples: ["INAC"] } }
+      )[0]
+    ).toMatchObject({ field: "Examples" })
+    expect(run({ "/Doc/Sts": { examples: ["ACTV", "INAC"] } })).toEqual([])
+  })
+
+  it("flags examples against every other constraint too", () => {
+    // Facets…
+    expect(
+      run({ "/Doc/GrpHdr": { examples: ["x".repeat(40)] } })[0]
+    ).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/longer than max length 35/i),
+    })
+    expect(
+      run({ "/Doc/GrpHdr": { pattern: "[A-Z]+", examples: ["abc"] } })[0]
+    ).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/does not match pattern/i),
+    })
+    // …digits and the inclusive range.
+    expect(run({ "/Doc/Amt": { examples: ["1.234"] } })[0]).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/more than 2 fraction digits/i),
+    })
+    expect(
+      run({ "/Doc/Amt": { maxInclusive: 1000, examples: ["5000"] } })[0]
+    ).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/above the maximum 1000/i),
+    })
+  })
+
+  it("flags each offending example once, and only the offending ones", () => {
+    const d = run({ "/Doc/GrpHdr": { maxLength: 3, examples: ["ok", "abcd"] } })
+    // The tightened facet is itself clean (35 → 3 tightens), so the only
+    // findings are about the examples — one, for the offender.
+    expect(d).toHaveLength(1)
+    expect(d[0].message).toMatch(/"abcd" is longer than max length 3/i)
+  })
+
+  it("waives the example check for an untouched external code set", () => {
+    // The ISO snapshot is open-ended, so an example beyond it isn't wrong…
+    expect(run({ "/Doc/Purp": { examples: ["SUPP"] } })).toEqual([])
+    // …until the MIG restricts the list itself.
+    expect(
+      run({ "/Doc/Purp": { allowedValues: ["CASH"], examples: ["SUPP"] } })[0]
+    ).toMatchObject({ field: "Examples", kind: "consistency" })
+    // Removing the list drops the restriction entirely, so there is nothing
+    // left for an example to be outside of.
+    expect(
+      run({ "/Doc/Sts": { allowedValues: null, examples: ["NEW"] } })
+    ).toEqual([])
+  })
+
+  it("blames the leaf only for what its own tightening broke", () => {
+    // The parent already contradicts itself: `abc` can't match `[A-Z]+`.
+    const inherited: ElementOverrides = {
+      "/Doc/GrpHdr": { pattern: "[A-Z]+", examples: ["abc"] },
+    }
+    // Tightening an unrelated facet doesn't make that the child's finding…
+    expect(run({ "/Doc/GrpHdr": { maxLength: 10 } }, inherited)).toEqual([])
+    // …but a facet the inherited example now fails is, and it isn't masked by
+    // the inherited pattern violation that was already there.
+    expect(
+      run({ "/Doc/GrpHdr": { maxLength: 2 } }, inherited)[0]
+    ).toMatchObject({
+      field: "Examples",
+      message: expect.stringMatching(/"abc" is longer than max length 2/i),
+    })
+  })
+
+  it("leaves an inherited example/constraint pair to its own MIG", () => {
+    // This MIG declares neither the examples nor a facet they answer to, so the
+    // mismatch is not its finding.
+    expect(
+      run(
+        { "/Doc/Sts": { definition: "x" } },
+        { "/Doc/Sts": { allowedValues: ["ACTV"], examples: ["INAC"] } }
+      )
+    ).toEqual([])
+  })
+
   it("loosens against the inherited baseline, not just ISO", () => {
     const inherited: ElementOverrides = { "/Doc/GrpHdr": { maxLength: 20 } }
     // 30 is tighter than ISO 35 but looser than the inherited 20 → flagged.

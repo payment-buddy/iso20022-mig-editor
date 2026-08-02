@@ -173,6 +173,12 @@ The **items of an `allowedValues` list are themselves never validated against th
 legitimately list values outside the standard set, for any element (external code set or not). Each item is checked only
 for `pattern` / `length` well-formedness, and the consistency validator does not flag a non-subset list.
 
+`examples` are held to **everything a message-instance value is** held to, though — facets (`pattern`, lengths, digits),
+`allowedValues`, and the inclusive range — because an example claims to be a value the message could carry; one the MIG
+itself would reject documents a value nobody may send. Flagged (advisory) both at edit time and in the consistency
+validator; one finding per offending example. Constraint *rules* are not applied to examples: they are predicates over an
+element and its subtree, so they only mean something against a real instance.
+
 ### Implementation consequences
 
 1. **Serializer preserves `null`** (do not strip it). Absent keys are `undefined` in the model and omitted naturally.

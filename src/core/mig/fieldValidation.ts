@@ -152,6 +152,19 @@ export function createLeafValidator(
   }
 }
 
+/**
+ * Build a validator for an **example**: the first way it violates what the
+ * element allows, or `null`. The same judgement as an instance value, since that
+ * is what an example claims to be. Advisory only.
+ */
+export function createExampleValidator(
+  element: MessageElement,
+  override: ElementOverride | undefined
+): (value: string) => string | null {
+  const check = createLeafValidator(element, override)
+  return (value: string): string | null => check(value)[0] ?? null
+}
+
 /** Which direction loosens a numeric facet: a `min` dropped, or a `max` raised. */
 export type FacetDirection = "min" | "max"
 

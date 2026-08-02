@@ -6,6 +6,7 @@ import {
 } from "@phosphor-icons/react"
 import type { ElementOverride } from "@/core/types/types"
 import {
+  createExampleValidator,
   createValueValidator,
   looseningWarning,
   patternWarning,
@@ -255,10 +256,15 @@ export function MigElementDetail({
     else onSet("examples", values)
   }
 
-  // Allowed values and examples are validated against the effective (inherited +
-  // own) length/pattern, so an inherited constraint still applies — the
-  // projection's merged override for this path is what they read.
-  const validateValue = createValueValidator(element, effectiveOverrideAt(node))
+  // Both lists are validated against the effective (inherited + own) constraints,
+  // so an inherited one still applies — the projection's merged override for this
+  // path is what they read.
+  const effectiveOverride = effectiveOverrideAt(node)
+  // An allowed value answers to the facets only (its list is deliberately not
+  // held to the inherited/ISO one); an example answers to everything, since it
+  // claims to be a value the message could carry.
+  const validateValue = createValueValidator(element, effectiveOverride)
+  const validateExample = createExampleValidator(element, effectiveOverride)
 
   // Custom property values this MIG sets itself (leaf-depth touches).
   const customValues: Record<string, string> = {}
@@ -477,7 +483,7 @@ export function MigElementDetail({
             onChange={commitExamples}
             ariaLabel="Examples"
             placeholder="Add an example…"
-            validate={validateValue}
+            validate={validateExample}
           />
         </OverrideRow>
       )}
