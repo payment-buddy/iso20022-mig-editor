@@ -14,6 +14,7 @@ import {
 import { AccentBadge, CodeBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   baseName,
   groupMessages,
@@ -26,6 +27,11 @@ import { useKeymap } from "@/app/keymap"
 import { cn } from "@/lib/utils"
 
 type Tab = "areas" | "sets"
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "areas", label: "Business Areas" },
+  { id: "sets", label: "Message Sets" },
+]
 
 export function ERepositoryBrowser({
   repo,
@@ -72,55 +78,37 @@ export function ERepositoryBrowser({
         </Button>
       </div>
 
-      <TabBar tab={tab} onTab={setTab} />
-
-      {tab === "areas" ? (
-        <BusinessAreasView repo={repo} migIds={migIds} />
-      ) : (
-        <MessageSetsView repo={repo} migIds={migIds} />
-      )}
-    </div>
-  )
-}
-
-function TabBar({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "areas", label: "Business Areas" },
-    { id: "sets", label: "Message Sets" },
-  ]
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
-    e.preventDefault()
-    const i = tabs.findIndex((t) => t.id === tab)
-    const n = tabs.length
-    const next = e.key === "ArrowRight" ? (i + 1) % n : (i - 1 + n) % n
-    onTab(tabs[next].id)
-  }
-  return (
-    <div
-      role="tablist"
-      aria-label="e-Repository views"
-      onKeyDown={onKeyDown}
-      className="flex gap-1 border-b border-border"
-    >
-      {tabs.map((t) => (
-        <button
-          key={t.id}
-          type="button"
-          role="tab"
-          aria-selected={tab === t.id}
-          tabIndex={tab === t.id ? 0 : -1}
-          onClick={() => onTab(t.id)}
-          className={cn(
-            "-mb-px rounded-t-md border-b-2 px-3 py-1.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
-            tab === t.id
-              ? "border-primary font-medium text-foreground"
-              : "border-transparent text-muted-foreground hover:text-foreground"
-          )}
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(value as Tab)}
+        className="gap-4"
+      >
+        <TabsList
+          variant="line"
+          aria-label="e-Repository views"
+          // Both views are cheap to render, so follow-focus selection (what the
+          // hand-rolled tab bar did) beats requiring a separate Enter/Space.
+          activateOnFocus
+          className="w-full justify-start rounded-none border-b border-border p-0"
         >
-          {t.label}
-        </button>
-      ))}
+          {TABS.map(({ id, label }) => (
+            <TabsTrigger
+              key={id}
+              value={id}
+              className="h-full flex-none px-3 text-sm group-data-horizontal/tabs:after:bottom-0"
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        <TabsContent value="areas" className="flex flex-col gap-4">
+          <BusinessAreasView repo={repo} migIds={migIds} />
+        </TabsContent>
+        <TabsContent value="sets" className="flex flex-col gap-4">
+          <MessageSetsView repo={repo} migIds={migIds} />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

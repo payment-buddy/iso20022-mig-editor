@@ -172,6 +172,59 @@ describe("ERepositoryBrowser", () => {
   })
 })
 
+describe("ERepositoryBrowser — tabs", () => {
+  const tab = (name: RegExp) => screen.getByRole("tab", { name })
+
+  it("wires each tab to its panel", async () => {
+    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    const areas = tab(/business areas/i)
+    expect(areas).toHaveAttribute("aria-selected", "true")
+    expect(tab(/message sets/i)).toHaveAttribute("aria-selected", "false")
+
+    // The selected tab controls the visible panel, which names itself by it.
+    const panel = screen.getByRole("tabpanel")
+    expect(areas).toHaveAttribute("aria-controls", panel.id)
+    expect(panel).toHaveAttribute("aria-labelledby", areas.id)
+    expect(within(panel).getByText("Payments Clearing")).toBeInTheDocument()
+  })
+
+  it("moves selection with arrow keys, Home and End, wrapping at the ends", async () => {
+    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    const user = userEvent.setup()
+
+    tab(/business areas/i).focus()
+
+    await user.keyboard("{ArrowRight}")
+    expect(tab(/message sets/i)).toHaveFocus()
+    expect(tab(/message sets/i)).toHaveAttribute("aria-selected", "true")
+
+    // last → first
+    await user.keyboard("{ArrowRight}")
+    expect(tab(/business areas/i)).toHaveFocus()
+
+    // first → last
+    await user.keyboard("{ArrowLeft}")
+    expect(tab(/message sets/i)).toHaveFocus()
+
+    await user.keyboard("{Home}")
+    expect(tab(/business areas/i)).toHaveFocus()
+    await user.keyboard("{End}")
+    expect(tab(/message sets/i)).toHaveFocus()
+    expect(screen.getByText("Credit Transfer Scheme")).toBeInTheDocument()
+  })
+
+  it("keeps a single tab stop in the tab list", async () => {
+    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    expect(tab(/business areas/i)).toHaveAttribute("tabindex", "0")
+    expect(tab(/message sets/i)).toHaveAttribute("tabindex", "-1")
+
+    await userEvent.click(tab(/message sets/i))
+    expect(tab(/business areas/i)).toHaveAttribute("tabindex", "-1")
+    expect(tab(/message sets/i)).toHaveAttribute("tabindex", "0")
+  })
+})
+
 describe("ERepositoryBrowser — Message Sets tab", () => {
   const openSetsTab = async () => {
     render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
