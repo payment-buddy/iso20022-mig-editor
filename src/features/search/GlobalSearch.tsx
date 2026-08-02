@@ -6,10 +6,10 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react"
-import { Dialog } from "@base-ui/react/dialog"
 import { MagnifyingGlassIcon } from "@phosphor-icons/react"
 import { CodeBadge, MutedBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { KeyCombo } from "@/components/key-combo"
 import { cn } from "@/lib/utils"
 import { navigate } from "@/app/routes"
@@ -221,140 +221,143 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
         <KeyCombo combo="mod+k" className="hidden sm:inline-flex" />
       </Button>
 
-      <Dialog.Root open={open} onOpenChange={setOpen}>
-        <Dialog.Portal>
-          <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-          <Dialog.Popup
-            aria-label="Search MIGs and messages"
-            initialFocus={inputRef}
-            className="fixed top-[12vh] left-1/2 z-50 flex max-h-[76vh] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-border bg-background shadow-lg outline-none"
-          >
-            <Dialog.Title className="sr-only">
-              Search MIGs and messages
-            </Dialog.Title>
+      <Dialog open={open} onOpenChange={setOpen}>
+        {/* A palette, not a centred dialog: it sits near the top of the
+            viewport (`translate-y-0` cancels the component's vertical
+            centring), owns no padding — the input row, the results list and the
+            footer each pad themselves — and has no close button, because Esc
+            and the footer hint are how it is dismissed. */}
+        <DialogContent
+          aria-label="Search MIGs and messages"
+          initialFocus={inputRef}
+          showCloseButton={false}
+          className="top-[12vh] flex max-h-[76vh] max-w-2xl translate-y-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        >
+          <DialogTitle className="sr-only">
+            Search MIGs and messages
+          </DialogTitle>
 
-            <div className="flex items-center gap-2 border-b border-border px-3 py-2">
-              <MagnifyingGlassIcon
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={onInputKeyDown}
-                placeholder={
-                  scope === "messages"
-                    ? "Search message definitions…"
-                    : scope === "overrides"
-                      ? "Find overridden fields — “max length”, or an element…"
-                      : "Search your MIGs…"
-                }
-                aria-label="Search query"
-                role="combobox"
-                aria-expanded
-                aria-controls={LISTBOX_ID}
-                aria-activedescendant={shown > 0 ? rowId(active) : undefined}
-                className="h-7 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              />
-              {/* A radiogroup, not a tablist: these pick which set the one
+          <div className="flex items-center gap-2 border-b border-border px-3 py-2">
+            <MagnifyingGlassIcon
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              ref={inputRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={onInputKeyDown}
+              placeholder={
+                scope === "messages"
+                  ? "Search message definitions…"
+                  : scope === "overrides"
+                    ? "Find overridden fields — “max length”, or an element…"
+                    : "Search your MIGs…"
+              }
+              aria-label="Search query"
+              role="combobox"
+              aria-expanded
+              aria-controls={LISTBOX_ID}
+              aria-activedescendant={shown > 0 ? rowId(active) : undefined}
+              className="h-7 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            />
+            {/* A radiogroup, not a tablist: these pick which set the one
                   results listbox shows — there is no tabpanel per scope, and
                   promising tab semantics would promise arrow-key navigation
                   that belongs to the results. */}
-              <div
-                role="radiogroup"
-                aria-label="Search scope"
-                className="flex shrink-0 rounded-md border border-border p-0.5 text-xs"
-              >
-                {SCOPES.map((s) => (
-                  <button
-                    key={s.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={scope === s.value}
-                    onClick={() => setScope(s.value)}
-                    className={cn(
-                      "rounded px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
-                      scope === s.value
-                        ? "bg-muted font-medium text-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
             <div
-              id={LISTBOX_ID}
-              role="listbox"
-              aria-label="Search results"
-              className="min-h-0 flex-1 overflow-y-auto p-1.5"
+              role="radiogroup"
+              aria-label="Search scope"
+              className="flex shrink-0 rounded-md border border-border p-0.5 text-xs"
             >
-              {tooShort ? (
-                <Hint>Type at least {MIN_QUERY} characters to search.</Hint>
-              ) : scope === "messages" && !indexReady ? (
-                <Hint>Indexing message definitions…</Hint>
-              ) : count === 0 ? (
-                <Hint>No matches for “{deferred.trim()}”.</Hint>
-              ) : scope === "overrides" ? (
-                overrideHits.slice(0, SHOWN).map((hit, i) => (
-                  <OverrideRow
-                    key={`${hit.migKey}|${hit.xmlPath}|${hit.field}`}
-                    id={rowId(i)}
-                    ref={(el) => {
-                      rowRefs.current[i] = el
-                    }}
-                    hit={hit}
-                    active={i === active}
-                    onHover={() => setActive(i)}
-                    onOpen={() => goOverride(hit)}
-                  />
-                ))
-              ) : scope === "messages" ? (
-                messageHits.slice(0, SHOWN).map((hit, i) => (
-                  <MessageRow
-                    key={`${hit.shortCode}|${hit.xmlPath}|${hit.field}|${hit.detail ?? ""}`}
-                    id={rowId(i)}
-                    ref={(el) => {
-                      rowRefs.current[i] = el
-                    }}
-                    hit={hit}
-                    active={i === active}
-                    onHover={() => setActive(i)}
-                    onOpen={(identifier) => goMessage(hit, identifier)}
-                  />
-                ))
-              ) : (
-                migHits.slice(0, SHOWN).map((hit, i) => (
-                  <MigRow
-                    key={`${hit.migKey}|${hit.xmlPath ?? ""}|${hit.field}|${hit.detail ?? ""}`}
-                    id={rowId(i)}
-                    ref={(el) => {
-                      rowRefs.current[i] = el
-                    }}
-                    hit={hit}
-                    active={i === active}
-                    onHover={() => setActive(i)}
-                    onOpen={() => goMig(hit)}
-                  />
-                ))
-              )}
+              {SCOPES.map((s) => (
+                <button
+                  key={s.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={scope === s.value}
+                  onClick={() => setScope(s.value)}
+                  className={cn(
+                    "rounded px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-ring/30",
+                    scope === s.value
+                      ? "bg-muted font-medium text-foreground"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {s.label}
+                </button>
+              ))}
             </div>
+          </div>
 
-            {!tooShort && count > 0 && (
-              <div className="flex items-center justify-between border-t border-border px-3 py-1.5 text-[0.625rem] text-muted-foreground">
-                <span>
-                  {count} match{count === 1 ? "" : "es"}
-                  {count > shown ? ` (showing ${shown})` : ""}
-                </span>
-                <span>↑↓ to move · ↵ to open · esc to close</span>
-              </div>
+          <div
+            id={LISTBOX_ID}
+            role="listbox"
+            aria-label="Search results"
+            className="min-h-0 flex-1 overflow-y-auto p-1.5"
+          >
+            {tooShort ? (
+              <Hint>Type at least {MIN_QUERY} characters to search.</Hint>
+            ) : scope === "messages" && !indexReady ? (
+              <Hint>Indexing message definitions…</Hint>
+            ) : count === 0 ? (
+              <Hint>No matches for “{deferred.trim()}”.</Hint>
+            ) : scope === "overrides" ? (
+              overrideHits.slice(0, SHOWN).map((hit, i) => (
+                <OverrideRow
+                  key={`${hit.migKey}|${hit.xmlPath}|${hit.field}`}
+                  id={rowId(i)}
+                  ref={(el) => {
+                    rowRefs.current[i] = el
+                  }}
+                  hit={hit}
+                  active={i === active}
+                  onHover={() => setActive(i)}
+                  onOpen={() => goOverride(hit)}
+                />
+              ))
+            ) : scope === "messages" ? (
+              messageHits.slice(0, SHOWN).map((hit, i) => (
+                <MessageRow
+                  key={`${hit.shortCode}|${hit.xmlPath}|${hit.field}|${hit.detail ?? ""}`}
+                  id={rowId(i)}
+                  ref={(el) => {
+                    rowRefs.current[i] = el
+                  }}
+                  hit={hit}
+                  active={i === active}
+                  onHover={() => setActive(i)}
+                  onOpen={(identifier) => goMessage(hit, identifier)}
+                />
+              ))
+            ) : (
+              migHits.slice(0, SHOWN).map((hit, i) => (
+                <MigRow
+                  key={`${hit.migKey}|${hit.xmlPath ?? ""}|${hit.field}|${hit.detail ?? ""}`}
+                  id={rowId(i)}
+                  ref={(el) => {
+                    rowRefs.current[i] = el
+                  }}
+                  hit={hit}
+                  active={i === active}
+                  onHover={() => setActive(i)}
+                  onOpen={() => goMig(hit)}
+                />
+              ))
             )}
-          </Dialog.Popup>
-        </Dialog.Portal>
-      </Dialog.Root>
+          </div>
+
+          {!tooShort && count > 0 && (
+            <div className="flex items-center justify-between border-t border-border px-3 py-1.5 text-[0.625rem] text-muted-foreground">
+              <span>
+                {count} match{count === 1 ? "" : "es"}
+                {count > shown ? ` (showing ${shown})` : ""}
+              </span>
+              <span>↑↓ to move · ↵ to open · esc to close</span>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

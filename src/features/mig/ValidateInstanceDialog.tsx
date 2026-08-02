@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react"
-import { Dialog } from "@base-ui/react/dialog"
 import { CheckCircleIcon, WarningIcon } from "@phosphor-icons/react"
 import {
   validateMessageInstance,
@@ -14,6 +13,13 @@ import type { MessageDefinition } from "@/core/types/types"
 import { WarningBadge } from "@/components/badges"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import { parseMessageXml } from "./parseMessageXml"
 
 type Result =
@@ -47,29 +53,29 @@ export function ValidateInstanceDialog({
   onNavigate: (path: string) => void
 }) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-        <Dialog.Popup className="fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
-          <Dialog.Title className="text-sm font-semibold">
-            Validate a message instance
-          </Dialog.Title>
-          <Dialog.Description className="mt-1 text-xs text-muted-foreground">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* Overrides the component's centred, content-height default: this one is
+          a tall scrolling panel, so it is a flex column with a height cap and
+          its own overflow. `sm:max-w-2xl` is needed to beat `sm:max-w-sm`. */}
+      <DialogContent className="flex max-h-[calc(100%-2rem)] max-w-2xl flex-col overflow-hidden sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Validate a message instance</DialogTitle>
+          <DialogDescription>
             Check an XML message against <code>{message.identifier}</code> and
             this MIG.
-          </Dialog.Description>
-          {/* Content unmounts on close, so each open starts fresh. */}
-          <ValidateForm
-            message={message}
-            projection={projection}
-            onNavigate={(path) => {
-              onOpenChange(false)
-              onNavigate(path)
-            }}
-          />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </DialogDescription>
+        </DialogHeader>
+        {/* Content unmounts on close, so each open starts fresh. */}
+        <ValidateForm
+          message={message}
+          projection={projection}
+          onNavigate={(path) => {
+            onOpenChange(false)
+            onNavigate(path)
+          }}
+        />
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -123,7 +129,7 @@ function ValidateForm({
   }
 
   return (
-    <div className="mt-3 flex min-h-0 flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-3">
       <textarea
         value={xml}
         onChange={(e) => {
