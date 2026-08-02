@@ -1,7 +1,13 @@
-import { AlertDialog } from "@base-ui/react/alert-dialog"
 import type { DuplicateResolution } from "@/core/mig/importDuplicates"
-import { buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 
 /**
  * Resolution prompt for a MIG import that collides with existing MIGs.
@@ -25,71 +31,73 @@ export function ImportDuplicateDialog({
 }) {
   const n = duplicates.length
   return (
-    <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
-      <AlertDialog.Portal>
-        <AlertDialog.Backdrop className="fixed inset-0 z-50 bg-black/50" />
-        <AlertDialog.Popup className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-background p-4 shadow-lg outline-none">
-          <AlertDialog.Title className="text-sm font-semibold">
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      {/* Wider than the default — it lists the colliding MIGs and carries five
+          buttons. The width has to be overridden on the component's own
+          `data-[size=default]:` selectors: a plain `max-w-md` neither wins on
+          specificity nor is merged away by tailwind-merge. */}
+      <AlertDialogContent className="data-[size=default]:max-w-md data-[size=default]:sm:max-w-md">
+        <AlertDialogHeader>
+          <AlertDialogTitle>
             {n === 1 ? "A MIG already exists" : `${n} MIGs already exist`}
-          </AlertDialog.Title>
-          <AlertDialog.Description className="mt-1 text-sm text-muted-foreground">
+          </AlertDialogTitle>
+          <AlertDialogDescription>
             {n === 1
               ? "This MIG is already stored:"
               : "These MIGs are already stored:"}
-          </AlertDialog.Description>
-          <ul className="mt-2 max-h-40 list-disc overflow-auto pl-5 text-sm">
-            {duplicates.map((label) => (
-              <li key={label}>{label}</li>
-            ))}
-          </ul>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {onMerge
-              ? "Skip, merge changes, upload as a new version, or overwrite?"
-              : null}
-            {!onMerge
-              ? "Skip them, upload as a new version, or overwrite the stored ones?"
-              : null}
-          </p>
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <ul className="max-h-40 list-disc overflow-auto pl-5 text-xs/relaxed">
+          {duplicates.map((label) => (
+            <li key={label}>{label}</li>
+          ))}
+        </ul>
+        <p className="text-xs/relaxed text-muted-foreground">
+          {onMerge
+            ? "Skip, merge changes, upload as a new version, or overwrite?"
+            : null}
+          {!onMerge
+            ? "Skip them, upload as a new version, or overwrite the stored ones?"
+            : null}
+        </p>
 
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <AlertDialog.Close
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
-            >
-              Cancel
-            </AlertDialog.Close>
-            <AlertDialog.Close
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-              onClick={() => onResolve("skip")}
-            >
-              Skip
-            </AlertDialog.Close>
-            {onMerge && (
-              <AlertDialog.Close
-                className={cn(
-                  buttonVariants({ variant: "outline", size: "sm" })
-                )}
-                onClick={onMerge}
-              >
-                Merge…
-              </AlertDialog.Close>
-            )}
-            <AlertDialog.Close
-              className={cn(buttonVariants({ variant: "default", size: "sm" }))}
-              onClick={() => onResolve("new")}
-            >
-              Upload as new
-            </AlertDialog.Close>
-            <AlertDialog.Close
-              className={cn(
-                buttonVariants({ variant: "destructive", size: "sm" })
-              )}
-              onClick={() => onResolve("overwrite")}
-            >
-              Overwrite
-            </AlertDialog.Close>
-          </div>
-        </AlertDialog.Popup>
-      </AlertDialog.Portal>
-    </AlertDialog.Root>
+        {/* Every button here dismisses the dialog, so all of them are
+            `AlertDialogCancel` — the wrapper around Base UI's `Close`, which is
+            what makes the choice dismiss. (`AlertDialogAction` is a plain
+            button and would leave the dialog open.) The variants carry which
+            one is the recommended and which the destructive choice. */}
+        <AlertDialogFooter className="flex-wrap">
+          <AlertDialogCancel variant="ghost" size="sm">
+            Cancel
+          </AlertDialogCancel>
+          <AlertDialogCancel
+            variant="outline"
+            size="sm"
+            onClick={() => onResolve("skip")}
+          >
+            Skip
+          </AlertDialogCancel>
+          {onMerge && (
+            <AlertDialogCancel variant="outline" size="sm" onClick={onMerge}>
+              Merge…
+            </AlertDialogCancel>
+          )}
+          <AlertDialogCancel
+            variant="default"
+            size="sm"
+            onClick={() => onResolve("new")}
+          >
+            Upload as new
+          </AlertDialogCancel>
+          <AlertDialogCancel
+            variant="destructive"
+            size="sm"
+            onClick={() => onResolve("overwrite")}
+          >
+            Overwrite
+          </AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }
