@@ -9,10 +9,8 @@ import {
 import {
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
-  ClockCounterClockwiseIcon,
   DownloadSimpleIcon,
   ListChecksIcon,
-  ShieldCheckIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
@@ -46,7 +44,7 @@ import type {
 import { hashFor, navigate } from "@/app/routes"
 import { useKeymap } from "@/app/keymap"
 import { Alert, AlertAction, AlertTitle } from "@/components/ui/alert"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import {
   Tooltip,
@@ -54,7 +52,6 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { KeyCombo } from "@/components/key-combo"
-import { cn } from "@/lib/utils"
 import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { changedPaths } from "@/features/tree/treeModel"
 import { ChainBar } from "./ChainBar"
@@ -67,7 +64,7 @@ import { MigStandardConstraintDetail } from "./MigStandardConstraintDetail"
 import { useRevisionSnapshots } from "./useRevisionSnapshots"
 import { MigDiagnostics } from "./MigDiagnostics"
 import { SaveIndicator, type SaveState } from "./SaveIndicator"
-import { ExportMenu } from "./ExportMenu"
+import { EditorActionsMenu } from "./EditorActionsMenu"
 import { ValidateInstanceDialog } from "./ValidateInstanceDialog"
 import {
   downloadMigExcel,
@@ -543,13 +540,6 @@ export function MigEditor({
               </TooltipContent>
             </Tooltip>
           </div>
-          <a
-            href={hashFor({ name: "history", key: migKey })}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            <ClockCounterClockwiseIcon data-icon="inline-start" aria-hidden />
-            History
-          </a>
           <Tooltip>
             <TooltipTrigger
               render={
@@ -569,20 +559,6 @@ export function MigEditor({
             </TooltipContent>
           </Tooltip>
           <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setValidateOpen(true)}
-          >
-            <ShieldCheckIcon data-icon="inline-start" aria-hidden />
-            Validate
-          </Button>
-          <ExportMenu
-            onMarkdown={() =>
-              downloadMigMarkdown(mig, allMigs, resolved.current)
-            }
-            onExcel={() => downloadMigExcel(mig, allMigs, resolved.current)}
-          />
-          <Button
             size="sm"
             onClick={() =>
               downloadMigs([mig], () => buildPathOrder(root), allMigs)
@@ -591,6 +567,14 @@ export function MigEditor({
             <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
             Download
           </Button>
+          <EditorActionsMenu
+            historyHref={hashFor({ name: "history", key: migKey })}
+            onValidate={() => setValidateOpen(true)}
+            onMarkdown={() =>
+              downloadMigMarkdown(mig, allMigs, resolved.current)
+            }
+            onExcel={() => downloadMigExcel(mig, allMigs, resolved.current)}
+          />
         </div>
       </div>
 

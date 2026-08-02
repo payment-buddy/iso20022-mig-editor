@@ -132,6 +132,19 @@ const MIG: MessageImplementationGuide = {
 // CLAUDE.md.)
 vi.setConfig({ testTimeout: 20_000 })
 
+/**
+ * Pick an item out of the header's overflow menu (History, Validate, the
+ * exports). The popup is portalled and mounts asynchronously, so the item is
+ * queried with `findByRole`, never `getByRole`.
+ */
+async function clickMenuItem(
+  user: ReturnType<typeof userEvent.setup>,
+  name: RegExp
+) {
+  await user.click(screen.getByRole("button", { name: /more actions/i }))
+  await user.click(await screen.findByRole("menuitem", { name }))
+}
+
 afterEach(async () => {
   cleanup()
   window.location.hash = ""
@@ -203,15 +216,27 @@ describe("MigEditor", () => {
     expect(resolver(MIG)).toBeInstanceOf(Map)
   })
 
-  it("exports a Markdown report from the Export menu", async () => {
+  it("links to the revision history from the overflow menu", async () => {
+    const user = userEvent.setup()
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(screen.getByRole("button", { name: /more actions/i }))
+    // A real link inside the menu, so it still opens in a new tab.
+    expect(
+      await screen.findByRole("menuitem", { name: /history/i })
+    ).toHaveAttribute("href", "#history/EPC%20Guide%3A1.0")
+  })
+
+  it("exports a Markdown report from the overflow menu", async () => {
     const user = userEvent.setup()
     vi.mocked(downloadMigMarkdown).mockClear()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    await user.click(screen.getByRole("button", { name: /export/i }))
-    await user.click(await screen.findByRole("menuitem", { name: /markdown/i }))
+    await clickMenuItem(user, /markdown/i)
     expect(downloadMigMarkdown).toHaveBeenCalledTimes(1)
     // Called with the MIG, the loaded MIGs (for the parent chain), and its message.
     expect(downloadMigMarkdown).toHaveBeenCalledWith(
@@ -221,15 +246,14 @@ describe("MigEditor", () => {
     )
   })
 
-  it("exports an Excel workbook from the Export menu", async () => {
+  it("exports an Excel workbook from the overflow menu", async () => {
     const user = userEvent.setup()
     vi.mocked(downloadMigExcel).mockClear()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    await user.click(screen.getByRole("button", { name: /export/i }))
-    await user.click(await screen.findByRole("menuitem", { name: /excel/i }))
+    await clickMenuItem(user, /excel/i)
     expect(downloadMigExcel).toHaveBeenCalledTimes(1)
     expect(downloadMigExcel).toHaveBeenCalledWith(
       expect.objectContaining({ name: "EPC Guide" }),
@@ -1268,7 +1292,7 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(child)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    await user.click(screen.getByRole("button", { name: /^validate$/i }))
+    await clickMenuItem(user, /validate instance/i)
     const dialog = await screen.findByRole("dialog")
     await user.type(
       within(dialog).getByLabelText("Message XML"),
@@ -2142,7 +2166,7 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    await user.click(screen.getByRole("button", { name: /^validate$/i }))
+    await clickMenuItem(user, /validate instance/i)
     const dialog = await screen.findByRole("dialog")
     // An empty Document → every required child is missing.
     await user.type(
