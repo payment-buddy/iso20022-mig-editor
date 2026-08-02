@@ -34,9 +34,11 @@ const mig = (name: string): MessageImplementationGuide => ({
 
 afterEach(async () => {
   cleanup()
-  await db.deleteDatabase()
+  // Restore before the teardown delete: a test may have stubbed
+  // `deleteDatabase` with a promise that stalls, and the real one runs here.
   vi.restoreAllMocks()
   vi.clearAllMocks()
+  await db.deleteDatabase()
 })
 
 describe("RecoveryScreen", () => {
@@ -87,5 +89,35 @@ describe("RecoveryScreen", () => {
 
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1))
     expect(reloadPage).toHaveBeenCalled()
+  })
+
+  it("explains a blocking tab and holds the reload until the delete lands", async () => {
+    // Stall at `blocked`, the way a second open tab does, then let it through.
+    let unblock = () => {}
+    vi.spyOn(db, "deleteDatabase").mockImplementation(
+      (onBlocked?: () => void) =>
+        new Promise<void>((resolve) => {
+          onBlocked?.()
+          unblock = resolve
+        })
+    )
+    render(<RecoveryScreen error={new Error("boom")} />)
+
+    await userEvent.click(
+      screen.getByRole("button", { name: /reset & start fresh/i })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /delete everything/i })
+    )
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /still open in another tab/i
+    )
+    // Reloading now would land back here with the data intact and no reason why.
+    expect(reloadPage).not.toHaveBeenCalled()
+
+    unblock()
+    await waitFor(() => expect(reloadPage).toHaveBeenCalled())
   })
 })

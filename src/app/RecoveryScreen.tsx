@@ -26,6 +26,7 @@ type BackupState = "idle" | "working" | "done" | "empty" | "failed"
 export function RecoveryScreen({ error }: { error: unknown }) {
   const [backup, setBackup] = useState<BackupState>("idle")
   const [resetOpen, setResetOpen] = useState(false)
+  const [resetBlocked, setResetBlocked] = useState(false)
 
   const runBackup = async () => {
     setBackup("working")
@@ -45,7 +46,9 @@ export function RecoveryScreen({ error }: { error: unknown }) {
 
   const reset = async () => {
     try {
-      await deleteDatabase()
+      // Another tab holding the database stalls the delete; say so rather than
+      // sit on a dead button, and let it finish once that tab closes.
+      await deleteDatabase(() => setResetBlocked(true))
     } catch (err) {
       console.error("Reset during recovery failed:", err)
     }
@@ -86,13 +89,15 @@ export function RecoveryScreen({ error }: { error: unknown }) {
           <ArrowClockwiseIcon data-icon="inline-start" aria-hidden />
           Retry
         </Button>
+        {/* Already queued and not recallable — don't stack a second request. */}
         <Button
           variant="destructive"
           size="sm"
           onClick={() => setResetOpen(true)}
+          disabled={resetBlocked}
         >
           <TrashIcon data-icon="inline-start" aria-hidden />
-          Reset &amp; start fresh
+          {resetBlocked ? "Waiting for other tabs…" : "Reset & start fresh"}
         </Button>
       </div>
 
@@ -103,6 +108,17 @@ export function RecoveryScreen({ error }: { error: unknown }) {
         {backup === "failed" &&
           "Couldn’t read your MIGs — the storage may be unreadable."}
       </p>
+
+      {resetBlocked && (
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-foreground"
+        >
+          Waiting — this app is still open in another tab, which holds the
+          database. Nothing has been deleted yet; close the other tabs and the
+          reset finishes on its own.
+        </p>
+      )}
 
       <ConfirmDialog
         open={resetOpen}

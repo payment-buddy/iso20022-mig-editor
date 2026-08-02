@@ -20,6 +20,12 @@ import { reloadPage } from "@/lib/reload"
 type BackupState = "idle" | "working" | "done" | "empty" | "failed"
 
 /**
+ * `blocked` is not an outcome but a wait: another tab holds the database, and
+ * the delete completes by itself once that tab closes.
+ */
+type ResetState = "idle" | "blocked" | "done" | "failed"
+
+/**
  * A "secret" maintenance page (route `#reset`) that wipes all local storage —
  * the e-Repository, every MIG, all revision history, and the trash. It is
  * intentionally **not linked anywhere** in the UI and is reachable only by
@@ -32,7 +38,7 @@ type BackupState = "idle" | "working" | "done" | "empty" | "failed"
 export function ResetScreen() {
   const [backup, setBackup] = useState<BackupState>("idle")
   const [resetOpen, setResetOpen] = useState(false)
-  const [done, setDone] = useState(false)
+  const [reset, setReset] = useState<ResetState>("idle")
 
   const runBackup = async () => {
     setBackup("working")
@@ -50,13 +56,14 @@ export function ResetScreen() {
     }
   }
 
-  const reset = async () => {
+  const runReset = async () => {
     try {
-      await deleteDatabase()
+      await deleteDatabase(() => setReset("blocked"))
+      setReset("done")
     } catch (err) {
       console.error("Reset failed:", err)
+      setReset("failed")
     }
-    setDone(true)
   }
 
   // Leave the `#reset` page and fully reload so App re-bootstraps from the now-
@@ -75,7 +82,7 @@ export function ResetScreen() {
         />
         Reset local storage
       </h1>
-      {done ? (
+      {reset === "done" ? (
         <p className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
           <CheckCircleIcon
             className="size-4 shrink-0 text-foreground"
@@ -99,12 +106,18 @@ export function ResetScreen() {
             download a backup of your MIGs first if you might need them.
           </p>
 
+          {/*
+            While blocked the delete is already queued and IndexedDB offers no
+            way to call it back: it lands the moment the other tab closes. So
+            there is nothing left to cancel — leaving would only let the wipe
+            complete behind a running app — and nothing to re-trigger.
+          */}
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
               onClick={() => void runBackup()}
-              disabled={backup === "working"}
+              disabled={backup === "working" || reset === "blocked"}
             >
               <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
               {backup === "working" ? "Backing up…" : "Download my MIGs"}
@@ -113,6 +126,7 @@ export function ResetScreen() {
               variant="outline"
               size="sm"
               onClick={() => navigate({ name: "home" })}
+              disabled={reset === "blocked"}
             >
               <ArrowClockwiseIcon data-icon="inline-start" aria-hidden />
               Cancel
@@ -121,9 +135,12 @@ export function ResetScreen() {
               variant="destructive"
               size="sm"
               onClick={() => setResetOpen(true)}
+              disabled={reset === "blocked"}
             >
               <TrashIcon data-icon="inline-start" aria-hidden />
-              Reset everything
+              {reset === "blocked"
+                ? "Waiting for other tabs…"
+                : "Reset everything"}
             </Button>
           </div>
 
@@ -137,6 +154,17 @@ export function ResetScreen() {
             {backup === "failed" &&
               "Couldn’t read your MIGs — the storage may be unreadable."}
           </p>
+
+          {(reset === "blocked" || reset === "failed") && (
+            <p
+              role="alert"
+              className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-foreground"
+            >
+              {reset === "blocked"
+                ? "Waiting — this app is still open in another tab, which holds the database. Nothing has been deleted yet; close the other tabs and the reset finishes on its own."
+                : "Nothing was deleted — the reset failed. See the browser console for details."}
+            </p>
+          )}
         </>
       )}
 
@@ -147,7 +175,7 @@ export function ResetScreen() {
         description="This permanently deletes the e-Repository, every MIG, all revision history, and the trash from this browser. Download a backup first if you can."
         confirmLabel="Delete everything"
         destructive
-        onConfirm={() => void reset()}
+        onConfirm={() => void runReset()}
       />
     </div>
   )
