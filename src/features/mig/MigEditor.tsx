@@ -626,13 +626,12 @@ export function MigEditor({
         onRemove={removeOrphan}
       />
 
-      {changesOpen && (
-        <ChangesPanel
-          projection={projection!}
-          onSelect={(path) => treeRef.current?.select(path)}
-          onClose={() => setChangesOpen(false)}
-        />
-      )}
+      <ChangesPanel
+        projection={projection!}
+        open={changesOpen}
+        onOpenChange={setChangesOpen}
+        onSelect={(path) => treeRef.current?.select(path)}
+      />
 
       <TreeView
         ref={treeRef}

@@ -2734,24 +2734,28 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
     expect(
-      screen.queryByRole("region", { name: "Changes" })
+      screen.queryByRole("dialog", { name: /^changes/i })
     ).not.toBeInTheDocument()
 
     await user.keyboard("c")
-    const panel = await screen.findByRole("region", { name: "Changes" })
+    const panel = await screen.findByRole("dialog", { name: /^changes/i })
     expect(panel).toHaveTextContent("Max length")
 
-    // An entry jumps to (selects) its tree node.
+    // An entry jumps to (selects) its tree node — the sheet is non-modal, so
+    // the tree behind it stays live and the panel stays open.
     await user.click(within(panel).getByTitle("Go to /DocumentTag/GrpHdrTag"))
     expect(screen.getByRole("treeitem", { name: "GrpHdr" })).toHaveAttribute(
       "aria-selected",
       "true"
     )
+    expect(panel).toBeInTheDocument()
 
     await user.keyboard("c")
-    expect(
-      screen.queryByRole("region", { name: "Changes" })
-    ).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: /^changes/i })
+      ).not.toBeInTheDocument()
+    )
   })
 
   it("jumps between changed nodes with n/p", async () => {

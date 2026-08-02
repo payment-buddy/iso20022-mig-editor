@@ -33,25 +33,29 @@ const LEAF: MessageImplementationGuide = {
 
 const renderPanel = (
   onSelect = vi.fn(),
-  onClose = vi.fn()
+  onOpenChange = vi.fn()
 ): {
   onSelect: ReturnType<typeof vi.fn>
-  onClose: ReturnType<typeof vi.fn>
+  onOpenChange: ReturnType<typeof vi.fn>
 } => {
   render(
     <ChangesPanel
       projection={projectMig(MESSAGE, [PARENT, LEAF])}
+      open
+      onOpenChange={onOpenChange}
       onSelect={onSelect}
-      onClose={onClose}
     />
   )
-  return { onSelect, onClose }
+  return { onSelect, onOpenChange }
 }
 
+// The sheet portals its popup, so every lookup goes through `findByRole`.
+const findPanel = () => screen.findByRole("dialog", { name: /^changes/i })
+
 describe("ChangesPanel", () => {
-  it("lists every change as element · field · ISO → effective", () => {
+  it("lists every change as element · field · ISO → effective", async () => {
     renderPanel()
-    const panel = screen.getByRole("region", { name: "Changes" })
+    const panel = await findPanel()
     expect(panel).toHaveTextContent("Changes (2)")
     // Grouped by element by default: A's facet under A, B's occurs under B.
     expect(within(panel).getByText("A")).toBeInTheDocument()
@@ -66,9 +70,9 @@ describe("ChangesPanel", () => {
   it("groups by layer, this MIG first, and jumps to the tree", async () => {
     const user = userEvent.setup()
     const { onSelect } = renderPanel()
-    await user.click(screen.getByRole("radio", { name: /by layer/i }))
+    await user.click(await screen.findByRole("radio", { name: /by layer/i }))
 
-    const panel = screen.getByRole("region", { name: "Changes" })
+    const panel = await findPanel()
     // Leaf (this MIG) leads, the ancestor follows.
     expect(within(panel).getByText("Leaf 1 (this MIG)")).toBeInTheDocument()
     expect(within(panel).getByText("Parent 1")).toBeInTheDocument()
@@ -79,10 +83,18 @@ describe("ChangesPanel", () => {
 
   it("closes via the close button", async () => {
     const user = userEvent.setup()
-    const { onClose } = renderPanel()
+    const { onOpenChange } = renderPanel()
     await user.click(
-      screen.getByRole("button", { name: /close changes panel/i })
+      await screen.findByRole("button", { name: /close changes panel/i })
     )
-    expect(onClose).toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
+  })
+
+  it("closes on Escape", async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPanel()
+    await findPanel()
+    await user.keyboard("{Escape}")
+    expect(onOpenChange).toHaveBeenCalledWith(false, expect.anything())
   })
 })
