@@ -829,7 +829,7 @@ describe("MigEditor", () => {
     await user.click(
       within(panel).getByRole("button", { name: /constraint actions/i })
     )
-    await user.click(screen.getByRole("menuitem", { name: /disable/i }))
+    await user.click(await screen.findByRole("menuitem", { name: /disable/i }))
 
     // The off switch lands on the added constraint, not in constraintOverrides.
     const saved = (await loadMigByKey(getMigKey(MIG)))?.elementOverrides[
@@ -863,7 +863,7 @@ describe("MigEditor", () => {
     await user.click(
       within(panel).getByRole("button", { name: /constraint actions/i })
     )
-    await user.click(screen.getByRole("menuitem", { name: /enable/i }))
+    await user.click(await screen.findByRole("menuitem", { name: /enable/i }))
 
     // Re-enabling prunes the flag back to the minimal form.
     expect(
@@ -1103,7 +1103,7 @@ describe("MigEditor", () => {
     await user.click(
       within(panel).getByRole("button", { name: /constraint actions/i })
     )
-    await user.click(screen.getByRole("menuitem", { name: /disable/i }))
+    await user.click(await screen.findByRole("menuitem", { name: /disable/i }))
 
     expect(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
@@ -1144,13 +1144,11 @@ describe("MigEditor", () => {
     await user.click(
       within(panel).getByRole("button", { name: /constraint actions/i })
     )
-    expect(
-      screen.getByRole("menuitem", { name: /enable/i })
-    ).toBeInTheDocument()
+    const enable = await screen.findByRole("menuitem", { name: /enable/i })
     expect(
       screen.queryByRole("menuitem", { name: /reset to inherited/i })
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("menuitem", { name: /enable/i }))
+    await user.click(enable)
 
     // Re-enabling the inherited-off rule records an explicit `disabled: false`.
     expect(
@@ -1189,10 +1187,11 @@ describe("MigEditor", () => {
       within(panel).getByRole("button", { name: /constraint actions/i })
     )
     // No "Reset to inherited" — the toggle handles reverting to the baseline.
+    const enable = await screen.findByRole("menuitem", { name: /enable/i })
     expect(
       screen.queryByRole("menuitem", { name: /reset to inherited/i })
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("menuitem", { name: /enable/i }))
+    await user.click(enable)
 
     // Enabling returns to the ISO baseline, so the override is dropped entirely.
     expect(
@@ -1500,7 +1499,7 @@ describe("MigEditor", () => {
       await user.click(
         within(panel).getByRole("button", { name: /constraint actions/i })
       )
-      await user.click(screen.getByRole("menuitem", { name: /delete/i }))
+      await user.click(await screen.findByRole("menuitem", { name: /delete/i }))
     }
 
     // Cancelling the confirm leaves the constraint in place.
