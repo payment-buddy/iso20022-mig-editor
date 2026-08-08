@@ -274,7 +274,7 @@ describe("MigHome", () => {
     )
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /^skip$/i })
+      await screen.findByRole("button", { name: /^skip existing$/i })
     )
 
     // The new one lands; the existing duplicate is untouched.
@@ -292,7 +292,7 @@ describe("MigHome", () => {
     )
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /^skip$/i })
+      await screen.findByRole("button", { name: /^skip existing$/i })
     )
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())

@@ -54,7 +54,7 @@ export function ImportDuplicateDialog({
         </ul>
         <p className="text-xs/relaxed text-muted-foreground">
           {onMerge
-            ? "Skip, merge changes, upload as a new version, or overwrite?"
+            ? "Skip them, merge changes, upload as a new version, or overwrite?"
             : null}
           {!onMerge
             ? "Skip them, upload as a new version, or overwrite the stored ones?"
@@ -64,8 +64,10 @@ export function ImportDuplicateDialog({
         {/* Every button here dismisses the dialog, so all of them are
             `AlertDialogCancel` — the wrapper around Base UI's `Close`, which is
             what makes the choice dismiss. (`AlertDialogAction` is a plain
-            button and would leave the dialog open.) The variants carry which
-            one is the recommended and which the destructive choice. */}
+            button and would leave the dialog open.) Only Overwrite is
+            variant-marked: which resolution is right depends on what the user
+            meant by the import, so none of the others is recommended over the
+            rest — but one of them destroys stored work. */}
         <AlertDialogFooter className="flex-wrap">
           <AlertDialogCancel variant="ghost" size="sm">
             Cancel
@@ -75,7 +77,10 @@ export function ImportDuplicateDialog({
             size="sm"
             onClick={() => onResolve("skip")}
           >
-            Skip
+            {/* "Skip existing", not "Skip": next to Cancel, a bare "Skip"
+                reads as skipping the import, when it in fact proceeds with
+                everything that *isn't* a duplicate. */}
+            Skip existing
           </AlertDialogCancel>
           {onMerge && (
             <AlertDialogCancel variant="outline" size="sm" onClick={onMerge}>
@@ -83,7 +88,7 @@ export function ImportDuplicateDialog({
             </AlertDialogCancel>
           )}
           <AlertDialogCancel
-            variant="default"
+            variant="outline"
             size="sm"
             onClick={() => onResolve("new")}
           >
