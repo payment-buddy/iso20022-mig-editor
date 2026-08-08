@@ -2718,7 +2718,10 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: "Document" })
 
     const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
-    expect(bar).toHaveTextContent("ISO")
+    // The ISO segment shows the bare message code and names itself "ISO …".
+    expect(
+      within(bar).getByRole("link", { name: /ISO pacs\.008\.001\.10/ })
+    ).toHaveAttribute("href", "#pacs.008.001.10")
     expect(
       within(bar).getByRole("link", { name: /Base 1\.0/ })
     ).toHaveAttribute("href", "#mig/Base%3A1.0")

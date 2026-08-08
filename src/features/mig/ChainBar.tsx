@@ -17,7 +17,7 @@ import {
 
 /**
  * The editor's chain bar (spec §3.3):
- * `⓪ ISO pacs.008.001.08 → ① EPC 2023 → ★ this MIG`.
+ * `⓪ pacs.008.001.08 → ① EPC 2023 → ★ this MIG`.
  *
  * Every segment navigates to the layer it names: the ISO baseline opens the
  * read-only explorer for the message this MIG targets (that view is the same
@@ -56,10 +56,14 @@ export function ChainBar({
           render={
             <a
               href={hashFor({ name: "message", code: messageIdentifier })}
+              // The ⓪ chip already says "the ISO baseline", so the visible
+              // label is just the message code — but the glyph carries nothing
+              // to a screen reader, so the word stays in the accessible name.
+              aria-label={`ISO ${messageIdentifier}`}
               className={cn(shared, "text-muted-foreground hover:bg-muted")}
             >
               <LayerChip identity={ISO_IDENTITY} title={null} />
-              ISO {messageIdentifier}
+              {messageIdentifier}
             </a>
           }
         />
