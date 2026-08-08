@@ -522,7 +522,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
   )
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-base font-semibold tracking-tight">
           Message Implementation Guides

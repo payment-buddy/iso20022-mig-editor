@@ -99,7 +99,7 @@ function MessageView({
   }, [selectPath])
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-0.5">
           <p className="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">

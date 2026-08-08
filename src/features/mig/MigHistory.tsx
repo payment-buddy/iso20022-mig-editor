@@ -124,7 +124,7 @@ export function MigHistory({
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl">
+    <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="space-y-0.5">
         <p className="flex items-center gap-1.5 text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
           <ClockCounterClockwiseIcon className="size-3.5" aria-hidden />
