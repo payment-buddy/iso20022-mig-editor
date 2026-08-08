@@ -545,7 +545,7 @@ function TreeRowItem({
               e.stopPropagation()
               onToggle()
             }}
-            className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted-foreground/10"
+            className="shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-muted-foreground/10"
           >
             <CaretRightIcon
               className={cn("size-3.5", row.expanded && "rotate-90")}
@@ -560,9 +560,15 @@ function TreeRowItem({
         ) : (
           <span className="inline-block size-4 shrink-0" aria-hidden />
         )}
+        {/* The one elastic cell in the row: a long element or rule name
+            truncates rather than pushing the provenance chips past the pane's
+            edge, since *which layers touched this row* is the tree's whole
+            point and a clipped name is still recoverable (title, detail
+            panel). `min-w-0` is what lets a flex item shrink below its text. */}
         <span
+          title={label}
           className={cn(
-            "shrink-0",
+            "min-w-0 truncate",
             row.kind === "element" && "font-medium",
             muted && "text-muted-foreground line-through"
           )}
