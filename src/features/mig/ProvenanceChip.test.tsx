@@ -95,6 +95,6 @@ describe("ProvenanceChip", () => {
     const trigger = screen.getByRole("button", {
       name: "Max length provenance: Inherited from EPC 2023: 140",
     })
-    expect(trigger).toHaveTextContent("①")
+    expect(trigger).toHaveTextContent("1")
   })
 })

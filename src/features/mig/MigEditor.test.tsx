@@ -1071,12 +1071,12 @@ describe("MigEditor", () => {
     )
     const panel = screen.getByRole("region", { name: /constraint details/i })
 
-    // Expression is inherited from the parent's overlay → the parent's ①
-    // layer chip, its tooltip naming the contributing MIG.
+    // Expression is inherited from the parent's overlay → the parent's
+    // layer-1 chip, its tooltip naming the contributing MIG.
     const inheritedChip = within(panel).getByLabelText(
       /inherited from Base 1\.0: x > 0/i
     )
-    expect(inheritedChip).toHaveTextContent("①")
+    expect(inheritedChip).toHaveTextContent("1")
 
     // Override it here → the ★ (this MIG) chip, baseline still the inherited value.
     await user.click(
@@ -1365,8 +1365,8 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: /Document/ })
 
     const item = screen.getByRole("treeitem", { name: /GrpHdr/ })
-    // The parent's ① chip — and no ★, it isn't this MIG's own override.
-    expect(within(item).getByTitle("Base 1.0")).toHaveTextContent("①")
+    // The parent's layer-1 chip — and no ★, it isn't this MIG's own override.
+    expect(within(item).getByTitle("Base 1.0")).toHaveTextContent("1")
     expect(within(item).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
   })
 
@@ -1582,12 +1582,12 @@ describe("MigEditor", () => {
     const panel = screen.getByRole("region", { name: /element details/i })
 
     // Max length inherits the parent's 20 (not the ISO 35), flagged with the
-    // parent's ① layer chip whose tooltip names the contributing MIG.
+    // parent's layer-1 chip whose tooltip names the contributing MIG.
     const inheritedChip = within(panel).getByLabelText(
       /inherited from Base 1: 20/i
     )
     expect(inheritedChip).toBeInTheDocument()
-    expect(inheritedChip).toHaveTextContent("①")
+    expect(inheritedChip).toHaveTextContent("1")
     await user.click(
       within(panel).getByRole("button", { name: "Edit Max length" })
     )
@@ -2282,12 +2282,12 @@ describe("MigEditor", () => {
       })
     ).toHaveTextContent("★")
     expect(within(panel).getByText("mine")).toBeInTheDocument()
-    // Usage is inherited from the parent → the parent's ① chip, value shown.
+    // Usage is inherited from the parent → the parent's layer-1 chip, value shown.
     expect(
       within(panel).getByLabelText("Inherited from Base 1.0: credit", {
         exact: false,
       })
-    ).toHaveTextContent("①")
+    ).toHaveTextContent("1")
     expect(within(panel).getByText("credit")).toBeInTheDocument()
     // "Extra" is declared only by the parent — the child doesn't list it, so its
     // field (and inherited value) are hidden.
@@ -2333,13 +2333,13 @@ describe("MigEditor", () => {
       name: /constraint details/i,
     })
 
-    // Severity is inherited from the parent → the parent's ① chip naming the
+    // Severity is inherited from the parent → the parent's layer-1 chip naming the
     // declaring MIG, value shown.
     expect(
       within(panel).getByLabelText("Inherited from Base 1.0: high", {
         exact: false,
       })
-    ).toHaveTextContent("①")
+    ).toHaveTextContent("1")
     expect(within(panel).getByText("high")).toBeInTheDocument()
 
     // Override it for this MIG — stored on the constraint overlay's annotations.

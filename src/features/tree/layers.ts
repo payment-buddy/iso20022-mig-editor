@@ -1,7 +1,9 @@
 // Layer identity — the stable visual identity of every chain layer
 // (FUNCTIONAL_SPEC §3.3): a palette colour assigned by chain depth plus a
-// numbered chip glyph (⓪ ISO, ①②③… ancestors, ★ = the edited MIG), so colour
-// is never the only cue. Chains deeper than the palette fall back to neutral
+// numbered ordinal (0 = ISO, 1 2 3 … ancestors, ★ = the edited MIG), so colour
+// is never the only cue. Each identity carries that ordinal twice: bare, for
+// the circle `LayerChip` draws, and circled (⓪①★), for running text that has
+// no circle of its own. Chains deeper than the palette fall back to neutral
 // chips + names (REFACTORING_PLAN §4). Pure — no React.
 
 import type { Layer } from "@/core/mig/projectMig"
@@ -9,8 +11,19 @@ import type { Layer } from "@/core/mig/projectMig"
 export interface LayerIdentity {
   /** 0 = the ISO baseline; 1..n = chain depth (n = the edited MIG). */
   depth: number
-  /** Chip glyph: "⓪" for ISO, "①"… for ancestors, "★" for the leaf MIG. */
+  /**
+   * Inline glyph for running text — "⓪" for ISO, "①"… for ancestors, "★" for
+   * the leaf MIG. In prose the circle has to be part of the character; inside
+   * a chip use `ordinal`, which doesn't.
+   */
   glyph: string
+  /**
+   * The same ordinal for use *inside* `LayerChip` — a bare "0"/"1"/… or "★".
+   * The chip already draws the circle, and a CIRCLED DIGIT nested in it spends
+   * most of its em on a second ring, leaving a numeral only a few pixels tall.
+   * A plain digit gets the whole chip and stays legible at 14px.
+   */
+  ordinal: string
   /** Human name: "ISO" or the MIG's `name`. */
   name: string
   /** `name version` (or "ISO") — tooltips and the chain bar. */
@@ -24,7 +37,7 @@ export interface LayerIdentity {
 
 const CIRCLED = "⓪①②③④⑤⑥⑦⑧⑨"
 
-/** ①… for depths 1–9; "(12)" beyond the circled range. */
+/** ①… for depths 1–9; "(12)" beyond the circled range. Running text only. */
 export function ordinalGlyph(depth: number): string {
   return depth < CIRCLED.length ? CIRCLED[depth] : `(${depth})`
 }
@@ -63,6 +76,7 @@ const LEAF_HIGHLIGHT = "bg-provenance-own/10"
 export const ISO_IDENTITY: LayerIdentity = {
   depth: 0,
   glyph: ordinalGlyph(0),
+  ordinal: "0",
   name: "ISO",
   label: "ISO",
   role: "iso",
@@ -87,6 +101,7 @@ export function layerIdentities(layers: Layer[]): LayerIdentity[] {
       return {
         depth: layer.depth,
         glyph: isLeaf ? "★" : ordinalGlyph(layer.depth),
+        ordinal: isLeaf ? "★" : String(layer.depth),
         name: layer.name,
         label: `${layer.name} ${layer.version}`,
         role: isLeaf ? "leaf" : "ancestor",
@@ -108,6 +123,7 @@ export function ownIdentity(label = "This MIG"): LayerIdentity {
   return {
     depth: 0,
     glyph: "★",
+    ordinal: "★",
     name: label,
     label,
     role: "leaf",

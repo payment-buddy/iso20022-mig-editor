@@ -2,9 +2,12 @@ import { cn } from "@/lib/utils"
 import type { LayerIdentity } from "./layers"
 
 /**
- * The layer-identity chip: the layer's ordinal glyph (⓪①…★) in its palette
- * colour. Colour is never the only cue — the glyph disambiguates, and the
+ * The layer-identity chip: the layer's ordinal (0, 1… or ★) in its palette
+ * colour. Colour is never the only cue — the ordinal disambiguates, and the
  * title/label names the layer. Sized for tree rows and field labels alike.
+ *
+ * The chip draws the circle itself and fills it with a *bare* ordinal — see
+ * `LayerIdentity.ordinal`. Running text uses the circled `glyph` instead.
  */
 export function LayerChip({
   identity,
@@ -26,12 +29,12 @@ export function LayerChip({
       aria-label={title === null ? undefined : (title ?? identity.label)}
       aria-hidden={title === null ? true : undefined}
       className={cn(
-        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[0.625rem] leading-none font-medium",
+        "inline-flex size-4 shrink-0 items-center justify-center rounded-full text-[0.6875rem] leading-none font-semibold tabular-nums",
         identity.chipClass,
         className
       )}
     >
-      <span aria-hidden>{identity.glyph}</span>
+      <span aria-hidden>{identity.ordinal}</span>
     </span>
   )
 }

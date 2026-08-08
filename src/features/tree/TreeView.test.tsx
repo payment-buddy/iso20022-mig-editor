@@ -82,10 +82,10 @@ afterEach(cleanup)
 describe("TreeView on a two-layer projection", () => {
   it("chips own vs inherited element contributions, named per layer", () => {
     renderTree()
-    // Leaf touches D (★); only Parent touches A (①). Chips carry the layer
+    // Leaf touches D (★); only Parent touches A (layer 1). Chips carry the layer
     // name in the tooltip — never colour alone.
     expect(within(row("D")).getByTitle("Leaf 1")).toHaveTextContent("★")
-    expect(within(row("A")).getByTitle("Parent 1")).toHaveTextContent("①")
+    expect(within(row("A")).getByTitle("Parent 1")).toHaveTextContent("1")
     expect(within(row("A")).queryByTitle("Leaf 1")).not.toBeInTheDocument()
     // Doc itself is untouched → no chips.
     expect(within(row(/^Doc/)).queryByTitle("Parent 1")).not.toBeInTheDocument()
@@ -138,13 +138,13 @@ describe("TreeView on a two-layer projection", () => {
     expect(within(iso).queryByText("disabled")).not.toBeInTheDocument()
     expect(within(iso).getByText("enabled")).toBeInTheDocument()
     // Both layers touched the rule → both chips.
-    expect(within(iso).getByTitle("Parent 1")).toHaveTextContent("①")
+    expect(within(iso).getByTitle("Parent 1")).toHaveTextContent("1")
     expect(within(iso).getByTitle("Leaf 1")).toHaveTextContent("★")
 
-    // Parent's added rule renders with the inherited badge and the ① chip.
+    // Parent's added rule renders with the inherited badge and the layer-1 chip.
     const added = row(/constraint prule/i)
     expect(within(added).getByText("inherited")).toBeInTheDocument()
-    expect(within(added).getByTitle("Parent 1")).toHaveTextContent("①")
+    expect(within(added).getByTitle("Parent 1")).toHaveTextContent("1")
   })
 
   it("filters to changes only, keeping ancestors of matches", async () => {
