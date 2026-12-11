@@ -54,8 +54,7 @@ import sax from "sax"
 import { parseExpression } from "./parser"
 
 export type TranspileResult =
-  | { ok: true; dsl: string }
-  | { ok: false; reason: string }
+  { ok: true; dsl: string } | { ok: false; reason: string }
 
 export interface TranspileOptions {
   /**

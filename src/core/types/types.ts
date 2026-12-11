@@ -221,8 +221,7 @@ export interface MigDocument {
  * as the parent shows up.
  */
 export type ParentRef =
-  | { kind: "id"; id: string }
-  | { kind: "key"; key: string }
+  { kind: "id"; id: string } | { kind: "key"; key: string }
 
 /**
  * A MIG as the app **stores** it: `id` is the identity (the `mig` store's key,

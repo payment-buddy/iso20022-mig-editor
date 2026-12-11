@@ -130,12 +130,10 @@ export function useKeymap(bindings: KeyBinding[]): void {
   })
   useEffect(() => {
     // Delegate through the ref so each keydown sees the latest handlers.
-    const delegates = ref.current.map(
-      (b, i): KeyBinding => ({
-        ...b,
-        onTrigger: (e) => ref.current[i]?.onTrigger(e),
-      })
-    )
+    const delegates = ref.current.map((b, i): KeyBinding => ({
+      ...b,
+      onTrigger: (e) => ref.current[i]?.onTrigger(e),
+    }))
     return registerBindings(delegates)
   }, [])
 }

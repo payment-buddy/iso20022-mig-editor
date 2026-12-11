@@ -60,10 +60,7 @@ export type ChangeRef =
   | { type: "constraintOverride"; name: string }
 
 export type SideValue =
-  | FieldValue
-  | AdditionalConstraint
-  | ConstraintOverride
-  | undefined
+  FieldValue | AdditionalConstraint | ConstraintOverride | undefined
 
 /**
  * How one side stands on a field:

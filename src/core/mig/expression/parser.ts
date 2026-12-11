@@ -27,8 +27,7 @@ export interface ExprError {
 }
 
 export type ParseResult =
-  | { ok: true; ast: ExprNode }
-  | { ok: false; error: ExprError }
+  { ok: true; ast: ExprNode } | { ok: false; error: ExprError }
 
 const COMPARE_OPS = new Set<string>(["=", "!=", "<", "<=", ">", ">="])
 

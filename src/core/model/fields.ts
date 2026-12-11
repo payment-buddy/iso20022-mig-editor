@@ -25,17 +25,11 @@ export type NumericFieldKey =
   | "maxLength"
 
 export type FieldKey =
-  | "definition"
-  | NumericFieldKey
-  | "pattern"
-  | "allowedValues"
-  | "examples"
+  "definition" | NumericFieldKey | "pattern" | "allowedValues" | "examples"
 
 /** The composite (non-scalar) override keys that live outside this registry. */
 export type CompositeKey =
-  | "annotations"
-  | "additionalConstraints"
-  | "constraintOverrides"
+  "annotations" | "additionalConstraints" | "constraintOverrides"
 
 // Compile-time exhaustiveness: every `ElementOverride` key is either a
 // registry field or a composite, and vice versa. Adding a field to one side
