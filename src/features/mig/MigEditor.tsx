@@ -7,6 +7,7 @@ import {
   useState,
 } from "react"
 import {
+  ArrowLeftIcon,
   ArrowUUpLeftIcon,
   ArrowUUpRightIcon,
   DownloadSimpleIcon,
@@ -480,11 +481,21 @@ export function MigEditor({
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1 space-y-0.5">
+          {/* Only the way back up: the crumb for this page would repeat the
+              title on the next line. Alone, a bare "MIGs" reads as a stray
+              label, so it says what it does. */}
           <PageBreadcrumb
             className="px-2"
             crumbs={[
-              { label: "MIGs", href: hashFor({ name: "home" }) },
-              { label: `${mig.name} ${mig.version}` },
+              {
+                label: (
+                  <span className="inline-flex items-center gap-1">
+                    <ArrowLeftIcon className="size-3" aria-hidden />
+                    Back to MIGs
+                  </span>
+                ),
+                href: hashFor({ name: "home" }),
+              },
             ]}
           />
           {/* The title line is the MIG's human identity, `name` + `version`:
