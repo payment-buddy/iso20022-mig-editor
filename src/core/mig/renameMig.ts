@@ -1,4 +1,4 @@
-import { getMigKey } from "./migKey"
+import { getMigKey, migNameProblem } from "./migKey"
 import type { MessageImplementationGuide } from "@/core/types/types"
 
 export type RenameResult =
@@ -26,9 +26,8 @@ export function renameMig(
 ): RenameResult {
   const trimmedName = name.trim()
   const trimmedVersion = version.trim()
-  if (!trimmedName || !trimmedVersion) {
-    return { ok: false, error: "Name and version are both required." }
-  }
+  const problem = migNameProblem(trimmedName, trimmedVersion)
+  if (problem) return { ok: false, error: problem }
 
   const mig = allMigs.find((m) => m.id === id)
   if (!mig) return { ok: false, error: "This MIG could not be found." }

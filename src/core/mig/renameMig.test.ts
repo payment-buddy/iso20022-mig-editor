@@ -59,3 +59,25 @@ describe("renameMig", () => {
     })
   })
 })
+
+describe("renameMig — the name rule", () => {
+  const stored: MessageImplementationGuide = {
+    id: "id-1",
+    name: "A",
+    version: "1",
+    messageIdentifier: "pacs.008.001.08",
+    elementOverrides: {},
+  }
+
+  it("rejects a colon in the new name", () => {
+    const result = renameMig([stored], "id-1", "A:B", "1")
+    expect(result).toEqual({
+      ok: false,
+      error: expect.stringContaining('":"') as string,
+    })
+  })
+
+  it("allows a colon in the version", () => {
+    expect(renameMig([stored], "id-1", "A", "2024:rev1").ok).toBe(true)
+  })
+})

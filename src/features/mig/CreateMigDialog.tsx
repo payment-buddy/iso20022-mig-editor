@@ -18,7 +18,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { getMigKey, newMigId } from "@/core/mig/migKey"
+import { getMigKey, migNameProblem, newMigId } from "@/core/mig/migKey"
 import { findMessages } from "@/core/search/findMessages"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
 import type { ERepository, MessageDefinition } from "@/core/types/types"
@@ -301,8 +301,9 @@ function CreateMigForm({
     e.preventDefault()
     const trimmedName = name.trim()
     const trimmedVersion = version.trim()
-    if (!trimmedName || !trimmedVersion) {
-      setError("Name and version are both required.")
+    const problem = migNameProblem(trimmedName, trimmedVersion)
+    if (problem) {
+      setError(problem)
       return
     }
     const key = getMigKey({ name: trimmedName, version: trimmedVersion })

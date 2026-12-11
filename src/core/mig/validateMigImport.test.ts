@@ -98,3 +98,65 @@ describe("validateMigImport", () => {
     expect(validateMigImport(42).ok).toBe(false)
   })
 })
+
+describe("validateMigImport — values the shape alone would let through", () => {
+  const errorsOf = (value: unknown) => {
+    const result = validateMigImport(value)
+    return result.ok ? [] : result.errors
+  }
+  const withOverride = (override: Record<string, unknown>) => ({
+    ...base,
+    elementOverrides: { "/Doc/Amt": override },
+  })
+
+  it("rejects an empty or blank name and version", () => {
+    expect(errorsOf({ ...base, name: "" })[0]).toMatch(/^name: /)
+    expect(errorsOf({ ...base, name: "  " })[0]).toMatch(/^name: /)
+    expect(errorsOf({ ...base, version: "" })[0]).toMatch(/^version: /)
+  })
+
+  it("rejects a colon in the name, which would make name:version ambiguous", () => {
+    // "A:B" + "1" and "A" + "B:1" would both be the key "A:B:1".
+    expect(errorsOf({ ...base, name: "A:B" })[0]).toMatch(/^name: .*":"/)
+    // The version is everything after the first colon, so it may hold one.
+    expect(validateMigImport({ ...base, version: "2024:rev1" }).ok).toBe(true)
+  })
+
+  it("rejects negative and fractional counts", () => {
+    for (const field of [
+      "minOccurs",
+      "maxOccurs",
+      "totalDigits",
+      "fractionDigits",
+      "minLength",
+      "maxLength",
+    ]) {
+      expect(errorsOf(withOverride({ [field]: -1 })), field).toHaveLength(1)
+      expect(errorsOf(withOverride({ [field]: 1.5 })), field).toHaveLength(1)
+      expect(validateMigImport(withOverride({ [field]: 0 })).ok).toBe(true)
+      expect(validateMigImport(withOverride({ [field]: null })).ok).toBe(true)
+    }
+  })
+
+  it("leaves value bounds free to be negative or fractional", () => {
+    const mig = withOverride({ minInclusive: -0.5, maxInclusive: 99.99 })
+    expect(validateMigImport(mig)).toEqual({ ok: true, doc: mig })
+  })
+
+  it("reads an empty list as absent, not as a key holding undefined", () => {
+    const result = validateMigImport(
+      withOverride({ allowedValues: [], examples: [], maxLength: 5 })
+    )
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    const override = result.doc.elementOverrides["/Doc/Amt"]
+    expect(override).toEqual({ maxLength: 5 })
+    // Merges go by key presence, so the keys themselves must be gone.
+    expect(Object.keys(override)).toEqual(["maxLength"])
+  })
+
+  it("drops an override left empty by that", () => {
+    const result = validateMigImport(withOverride({ allowedValues: [] }))
+    expect(result.ok && result.doc.elementOverrides).toEqual({})
+  })
+})

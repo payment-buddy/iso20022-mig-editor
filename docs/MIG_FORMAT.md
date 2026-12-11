@@ -73,6 +73,14 @@ elementOverrides:
 files may omit it), `1` is accepted (and not stored — it's re-emitted on export), and any other value is a
 clear "unsupported format" error rather than a silently mis-read newer file.
 
+Import also checks the values, not only the shape, and rejects a document that breaks one of these:
+
+- `name` and `version` are not empty or blank.
+- `name` holds no `:`. The key `name:version` is split at its first colon, so a colon in the name would let two
+  different MIGs spell the same key. The version may hold one.
+- Occurrence, length and digit counts (`minOccurs`, `maxOccurs`, `minLength`, `maxLength`, `totalDigits`,
+  `fractionDigits`) are non-negative integers. `minInclusive` / `maxInclusive` are any number.
+
 ## 4. ElementOverride structure & field order
 
 Keyed by full XML path from the root (e.g. `/Document/FIToFICstmrCdtTrf/GrpHdr/CreDtTm`). Field order:
@@ -196,8 +204,8 @@ element and its subtree, so they only mean something against a real instance.
 - **Cardinality:** `maxOccurs: null` → **unbounded**; `minOccurs: null` → **0**. Structural — normally set explicit
   values rather than `null`.
 - **Empty array `[]` is coerced to absent, not preserved.** To remove a list restriction (`allowedValues`, `examples`)
-  use `null`; an empty array is *not* rejected on import but is silently treated as absent (inherit) on the next
-  serialize, since an empty allow-list ("nothing permitted") isn't a meaningful MIG statement.
+  use `null`; an empty array is *not* rejected on import but is read as absent (inherit) there and then, since an
+  empty allow-list ("nothing permitted") isn't a meaningful MIG statement.
 - **Avoid redundant overrides.** The editor and serializer prune *empty* overrides (an override object, list, or
   annotations map with no entries → dropped). They do **not** compare a set value against the inherited chain, so a
   field whose value happens to equal its inherited value is still written; keeping such values out of the file is the

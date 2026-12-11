@@ -13,6 +13,26 @@ export function getMigKey(
 }
 
 /**
+ * Why this name and version can't identify a MIG, or `undefined` when they
+ * can. The key is `name:version` and is read back by its *first* colon, so a
+ * name holding one would make two different MIGs spell the same key ("A:B" +
+ * "1" and "A" + "B:1"); the version is free to. Create and rename apply this
+ * to trimmed input; the import schema states the same rule per field.
+ */
+export function migNameProblem(
+  name: string,
+  version: string
+): string | undefined {
+  if (!name.trim() || !version.trim()) {
+    return "Name and version are both required."
+  }
+  if (name.includes(":")) {
+    return 'The name can\'t contain ":" — it separates the name from the version.'
+  }
+  return undefined
+}
+
+/**
  * Mint a stable MIG id (a v4 UUID). `crypto.randomUUID` is unavailable in
  * non-secure contexts (a plain `http://` host), where `getRandomValues` still
  * is — so fall back to building the UUID from raw bytes rather than losing
