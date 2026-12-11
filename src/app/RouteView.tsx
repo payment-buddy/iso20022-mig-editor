@@ -1,3 +1,4 @@
+import { useEffect } from "react"
 import { ERepositoryBrowser } from "@/features/repository/ERepositoryBrowser"
 import { MessageExplorer } from "@/features/repository/MessageExplorer"
 import { MigHome } from "@/features/mig/MigHome"
@@ -9,6 +10,7 @@ import { MigTrash } from "@/features/mig/MigTrash"
 import type { ERepository } from "@/core/types/types"
 import { NotFoundScreen } from "./NotFoundScreen"
 import type { Route } from "./routes"
+import { titleFor } from "./titleFor"
 
 /** Maps the current route to its screen. */
 export function RouteView({
@@ -20,6 +22,13 @@ export function RouteView({
   repo: ERepository
   onUpdateRepository: () => void
 }) {
+  // One title per route, so tabs, history entries and bookmarks say where they
+  // lead instead of all reading the app's name.
+  const title = titleFor(route, repo)
+  useEffect(() => {
+    document.title = title
+  }, [title])
+
   switch (route.name) {
     case "home":
       return <MigHome repo={repo} />
