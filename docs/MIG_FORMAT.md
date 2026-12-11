@@ -78,6 +78,8 @@ Import also checks the values, not only the shape, and rejects a document that b
 - `name` and `version` are not empty or blank.
 - `name` holds no `:`. The key `name:version` is split at its first colon, so a colon in the name would let two
   different MIGs spell the same key. The version may hold one.
+- A `name:version` occurs once per upload. Two documents with the same key — in one stream, or in two files
+  selected together — are both refused.
 - Occurrence, length and digit counts (`minOccurs`, `maxOccurs`, `minLength`, `maxLength`, `totalDigits`,
   `fractionDigits`) are non-negative integers. `minInclusive` / `maxInclusive` are any number.
 

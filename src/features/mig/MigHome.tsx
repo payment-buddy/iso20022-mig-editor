@@ -42,6 +42,8 @@ import {
   duplicateKeysOf,
   type DuplicateResolution,
   migsForResolution,
+  rejectRepeatedKeys,
+  type SourcedDocument,
 } from "@/core/mig/importDuplicates"
 import { adoptMigDocuments } from "@/core/mig/migDocument"
 import { normalizeMig } from "@/core/mig/normalizeMig"
@@ -250,13 +252,18 @@ export function MigHome({ repo }: { repo: ERepository }) {
 
   const handleFiles = useCallback(
     async (files: FileList) => {
-      const incoming: MigDocument[] = []
+      const parsedDocs: SourcedDocument[] = []
       const problems: string[] = []
       for (const file of Array.from(files)) {
         const { migs: parsed, errors } = parseMigYaml(await file.text())
-        incoming.push(...parsed)
+        for (const doc of parsed) parsedDocs.push({ doc, source: file.name })
         for (const error of errors) problems.push(`${file.name}: ${error}`)
       }
+      // A key repeated within the upload would be stored twice under one
+      // name:version; refuse those before anything else looks at the batch.
+      const { docs: incoming, errors: repeated } =
+        rejectRepeatedKeys(parsedDocs)
+      problems.push(...repeated)
       // Defer the import to the user when any incoming MIG collides with a stored
       // one; otherwise save straight away.
       const duplicateKeys = duplicateKeysOf(incoming, migs.map(getMigKey))

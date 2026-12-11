@@ -282,6 +282,52 @@ describe("MigHome", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("refuses a name:version that occurs twice in one upload", async () => {
+    renderHome()
+    await userEvent.upload(
+      screen.getByLabelText("MIG YAML file"),
+      migStreamFile([
+        ["A", "1", "first"],
+        ["B", "1"],
+        ["A", "1", "second"],
+      ])
+    )
+
+    // Neither copy is stored — there is no telling which was meant — and the
+    // rest of the file still comes in.
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(/batch\.yaml: "A:1" appears 2 times/)
+    expect(await screen.findByRole("link", { name: "B" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "A" })).not.toBeInTheDocument()
+    expect((await loadAllMigs()).map((m) => m.name)).toEqual(["B"])
+  })
+
+  it("Upload as new keeps a child under the parent it was uploaded with", async () => {
+    const user = userEvent.setup()
+    await renderWith(migObj("P", "1"))
+    const yaml =
+      "---\n" +
+      migYaml("P", "1", "incoming") +
+      "---\n" +
+      migYaml("C", "1") +
+      "parentMIG: P:1\n"
+    await user.upload(
+      screen.getByLabelText("MIG YAML file"),
+      new File([yaml], "batch.yaml", { type: "text/yaml" })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: /as new/i }))
+
+    await screen.findByRole("link", { name: "C" })
+    const stored = await loadAllMigs()
+    const copy = stored.find((m) => m.description === "incoming")!
+    expect(copy.id).not.toBe("P:1") // a fresh identity beside the stored P
+    expect(stored.find((m) => m.name === "C")?.parent).toEqual({
+      kind: "id",
+      id: copy.id,
+    })
+  })
+
   it("prompts to resolve a duplicate import", async () => {
     await renderWith(migObj("EPC", "1.0"))
     await userEvent.upload(
