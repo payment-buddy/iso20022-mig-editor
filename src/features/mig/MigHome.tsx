@@ -13,9 +13,9 @@ import {
   DownloadSimpleIcon,
   FilesIcon,
   GitDiffIcon,
+  PlusIcon,
   TableIcon,
   TrashIcon,
-  TreeStructureIcon,
   UploadSimpleIcon,
   WarningIcon,
   XIcon,
@@ -68,6 +68,7 @@ import {
 import { hashFor, navigate } from "@/app/routes"
 import { formatLocalDateTime } from "@/lib/datetime"
 import { cn } from "@/lib/utils"
+import { CreateMigDialog } from "./CreateMigDialog"
 import { parseMigYaml } from "./parseMigYaml"
 import { ImportDuplicateDialog } from "./ImportDuplicateDialog"
 import { setPendingMerge } from "./pendingMerge"
@@ -129,6 +130,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
   const [focusedId, setFocusedId] = useState<string | null>(null)
   const [anchorId, setAnchorId] = useState<string | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
   const [trashCount, setTrashCount] = useState(0)
   const [importErrors, setImportErrors] = useState<string[]>([])
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null)
@@ -534,19 +536,28 @@ export function MigHome({ repo }: { repo: ERepository }) {
           <TrashIcon data-icon="inline-start" aria-hidden />
           Trash{trashCount > 0 ? ` (${trashCount})` : ""}
         </a>
-        <a
-          href={hashFor({ name: "browse" })}
-          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        {/* The e-Repository is a header destination now; what belongs here
+            are the two ways a MIG comes to exist. */}
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => inputRef.current?.click()}
         >
-          <TreeStructureIcon data-icon="inline-start" aria-hidden />
-          Browse e-Repository
-        </a>
-        <Button size="sm" onClick={() => inputRef.current?.click()}>
           <UploadSimpleIcon data-icon="inline-start" aria-hidden />
           Upload MIG
         </Button>
+        <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <PlusIcon data-icon="inline-start" aria-hidden />
+          New MIG
+        </Button>
         {hiddenFileInput}
       </div>
+
+      <CreateMigDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        repo={repo}
+      />
 
       {importErrors.length > 0 && (
         <Alert variant="destructive">
@@ -582,24 +593,25 @@ export function MigHome({ repo }: { repo: ERepository }) {
             </EmptyMedia>
             <EmptyTitle>No MIGs yet</EmptyTitle>
             <EmptyDescription>
-              Upload a MIG YAML, or browse the e-Repository to create one.
+              Start a new MIG for a message, or upload a MIG YAML.
             </EmptyDescription>
           </EmptyHeader>
           {/* The header's actions repeated where the eye already is: this is
               the first screen after a repository loads, and the toolbar above
-              is easy to miss. Same hidden file input — one `inputRef`. */}
+              is easy to miss. Same dialog and hidden file input as up there. */}
           <EmptyContent className="flex-row justify-center">
-            <Button size="sm" onClick={() => inputRef.current?.click()}>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <PlusIcon data-icon="inline-start" aria-hidden />
+              New MIG
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => inputRef.current?.click()}
+            >
               <UploadSimpleIcon data-icon="inline-start" aria-hidden />
               Upload MIG
             </Button>
-            <a
-              href={hashFor({ name: "browse" })}
-              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-            >
-              <TreeStructureIcon data-icon="inline-start" aria-hidden />
-              Browse e-Repository
-            </a>
           </EmptyContent>
         </Empty>
       ) : (

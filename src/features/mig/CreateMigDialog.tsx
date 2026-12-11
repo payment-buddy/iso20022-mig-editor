@@ -1,4 +1,11 @@
-import { useId, useState, type SyntheticEvent } from "react"
+import {
+  useId,
+  useMemo,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type SyntheticEvent,
+} from "react"
+import { CodeBadge } from "@/components/badges"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -10,46 +17,224 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { getMigKey, newMigId } from "@/core/mig/migKey"
+import { findMessages } from "@/core/search/findMessages"
 import { loadAllMigs, saveMig } from "@/core/storage/migStore"
+import type { ERepository, MessageDefinition } from "@/core/types/types"
 import { navigate } from "@/app/routes"
 
 const inputClass =
   "h-8 rounded-md border border-border bg-transparent px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
 
+/** The message version a new MIG implements. */
+interface Target {
+  messageIdentifier: string
+  /** Message family code (e.g. `pacs.008`) used for the default MIG name. */
+  shortCode: string
+}
+
 /**
  * Create an empty MIG for a message. Defaults Name to `MIG-<shortCode>` (e.g.
  * `MIG-pacs.008`) and Version to `1.0-DRAFT`; on save persists (storing the exact
  * `messageIdentifier`) and navigates to the new MIG's editor.
+ *
+ * Opened from a message page the message is given. Opened from the MIG list it
+ * isn't, so the dialog starts on a picker over `repo` instead — creating a MIG
+ * shouldn't require knowing to browse to its message first.
  */
 export function CreateMigDialog({
   open,
   onOpenChange,
-  messageIdentifier,
-  shortCode,
+  ...source
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  messageIdentifier: string
-  /** Message family code (e.g. `pacs.008`) used for the default MIG name. */
-  shortCode: string
-}) {
+} & (Target | { repo: ERepository })) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>New Message Implementation Guide</DialogTitle>
-          <DialogDescription>
-            For <code>{messageIdentifier}</code>
-          </DialogDescription>
-        </DialogHeader>
-        {/* Content unmounts on close, so the form seeds fresh defaults each open. */}
-        <CreateMigForm
-          messageIdentifier={messageIdentifier}
-          shortCode={shortCode}
-          onClose={() => onOpenChange(false)}
-        />
+        {/* Content unmounts on close, so each open starts from fresh defaults
+            (and, without a given message, back on the picker). */}
+        <CreateMigBody source={source} onClose={() => onOpenChange(false)} />
       </DialogContent>
     </Dialog>
+  )
+}
+
+function CreateMigBody({
+  source,
+  onClose,
+}: {
+  source: Target | { repo: ERepository }
+  onClose: () => void
+}) {
+  const repo = "repo" in source ? source.repo : null
+  const [target, setTarget] = useState<Target | null>(
+    "repo" in source ? null : source
+  )
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>New Message Implementation Guide</DialogTitle>
+        <DialogDescription>
+          {target ? (
+            <>
+              For <code>{target.messageIdentifier}</code>
+              {repo && (
+                <>
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={() => setTarget(null)}
+                    className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
+                  >
+                    Change message
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            "Choose the message this MIG implements."
+          )}
+        </DialogDescription>
+      </DialogHeader>
+      {target ? (
+        <CreateMigForm
+          messageIdentifier={target.messageIdentifier}
+          shortCode={target.shortCode}
+          onClose={onClose}
+        />
+      ) : (
+        repo && (
+          <MessagePicker
+            repo={repo}
+            onPick={(message) =>
+              setTarget({
+                messageIdentifier: message.identifier,
+                shortCode: message.shortCode,
+              })
+            }
+          />
+        )
+      )}
+    </>
+  )
+}
+
+/** How many matches the picker lists before asking for a narrower query. */
+const PICKER_LIMIT = 50
+
+/**
+ * A filter box over every message version (the combobox-with-listbox pattern:
+ * focus stays in the input, arrows move the active option, Enter takes it).
+ */
+function MessagePicker({
+  repo,
+  onPick,
+}: {
+  repo: ERepository
+  onPick: (message: MessageDefinition) => void
+}) {
+  const [query, setQuery] = useState("")
+  const [active, setActive] = useState(0)
+  const inputId = useId()
+  const listId = useId()
+  const optionId = (i: number) => `${listId}-${i}`
+
+  const choices = useMemo(
+    () => findMessages(repo, query, PICKER_LIMIT),
+    [repo, query]
+  )
+
+  const moveTo = (i: number) => {
+    const next = Math.max(0, Math.min(choices.length - 1, i))
+    setActive(next)
+    // Optional call: jsdom has no layout, and so no `scrollIntoView`.
+    document
+      .getElementById(optionId(next))
+      ?.scrollIntoView?.({ block: "nearest" })
+  }
+
+  const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault()
+        moveTo(active + 1)
+        break
+      case "ArrowUp":
+        e.preventDefault()
+        moveTo(active - 1)
+        break
+      case "Enter":
+        e.preventDefault()
+        if (choices[active]) onPick(choices[active].message)
+        break
+    }
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex flex-col gap-1">
+        <label htmlFor={inputId} className="text-xs font-medium">
+          Message
+        </label>
+        <input
+          id={inputId}
+          role="combobox"
+          aria-expanded
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={choices[active] ? optionId(active) : undefined}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={handleKeyDown}
+          placeholder="Name or code, e.g. pacs.008"
+          autoComplete="off"
+          autoFocus
+          className={inputClass}
+        />
+      </div>
+      {choices.length === 0 ? (
+        <p className="py-4 text-center text-xs text-muted-foreground">
+          No message matches “{query}”.
+        </p>
+      ) : (
+        <ul
+          id={listId}
+          role="listbox"
+          aria-label="Messages"
+          className="max-h-64 overflow-y-auto rounded-md border border-border p-1"
+        >
+          {choices.map(({ message, areaName }, i) => (
+            <li
+              key={message.identifier}
+              id={optionId(i)}
+              role="option"
+              aria-selected={i === active}
+              onClick={() => onPick(message)}
+              onPointerMove={() => setActive(i)}
+              className="flex cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 aria-selected:bg-muted"
+            >
+              <span className="min-w-0 truncate font-mono text-xs">
+                {message.name}
+              </span>
+              <CodeBadge className="shrink-0">{message.identifier}</CodeBadge>
+              <span className="ml-auto hidden shrink-0 text-xs text-muted-foreground sm:inline">
+                {areaName}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {choices.length === PICKER_LIMIT && (
+        <p className="text-xs text-muted-foreground">
+          Showing the first {PICKER_LIMIT} — type to narrow it down.
+        </p>
+      )}
+    </div>
   )
 }
 

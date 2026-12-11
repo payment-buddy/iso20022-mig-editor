@@ -138,9 +138,52 @@ describe("MigHome", () => {
       within(empty).getByRole("button", { name: /upload mig/i })
     )
     expect(open).toHaveBeenCalled()
+    // …and the same dialog the header's New MIG button does.
+    await userEvent.click(
+      within(empty).getByRole("button", { name: /new mig/i })
+    )
     expect(
-      within(empty).getByRole("link", { name: /browse e-repository/i })
-    ).toHaveAttribute("href", "#browse")
+      screen.getByRole("dialog", { name: /new message implementation guide/i })
+    ).toBeInTheDocument()
+  })
+
+  it("creates a MIG from the list by picking its message", async () => {
+    const repo: ERepository = {
+      businessAreas: [
+        {
+          name: "Payments Clearing",
+          code: "pacs",
+          definition: "",
+          messages: [
+            {
+              name: "CreditTransferV10",
+              identifier: "pacs.008.001.10",
+              shortCode: "pacs.008",
+              rootElement: {} as never,
+            },
+          ],
+        },
+      ],
+    }
+    await saveMig(migObj("A", "1.0"))
+    render(
+      <Toaster>
+        <MigHome repo={repo} />
+      </Toaster>
+    )
+    await screen.findByRole("grid")
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole("button", { name: /new mig/i }))
+    await user.click(screen.getByRole("option", { name: /pacs\.008\.001\.10/ }))
+    await user.click(screen.getByRole("button", { name: "Create" }))
+
+    await waitFor(() =>
+      expect(window.location.hash).toBe("#mig/MIG-pacs.008%3A1.0-DRAFT")
+    )
+    expect(await loadMigByKey("MIG-pacs.008:1.0-DRAFT")).toMatchObject({
+      messageIdentifier: "pacs.008.001.10",
+    })
   })
 
   it("uploads a single new MIG, persists it, and opens its editor", async () => {
