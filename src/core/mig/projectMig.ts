@@ -36,6 +36,7 @@ import {
   type Layer,
   type PathFold,
 } from "./overrideFold"
+import { byString } from "@/core/utils/compare"
 import type {
   AdditionalConstraint,
   ElementOverride,
@@ -292,8 +293,6 @@ function unionNames(
   }
   return out
 }
-
-const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /**
  * Project a message and a resolved chain (ancestor-first, e.g. from

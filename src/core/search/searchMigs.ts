@@ -9,35 +9,22 @@
 
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { getMigKey } from "@/core/mig/migKey"
-import { constraintPath, parseNodeRef } from "@/core/model/path"
+import { constraintPath, lastStep, parseNodeRef } from "@/core/model/path"
 import type {
   ERepository,
-  MessageDefinition,
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { makeSnippet } from "./snippet"
 import {
   constraintText,
   FIELD_RANK,
-  lastSegment,
   matchesQuery,
+  messageLookup,
   MIN_QUERY,
   normalizeQuery,
   type HitField,
   type MigHit,
 } from "./search"
-
-/** Find a message definition by exact identifier, scanning every business area. */
-function findMessage(
-  repo: ERepository,
-  identifier: string
-): MessageDefinition | undefined {
-  for (const area of repo.businessAreas) {
-    const msg = area.messages.find((m) => m.identifier === identifier)
-    if (msg) return msg
-  }
-  return undefined
-}
 
 /**
  * Search the authored content of every MIG for `query`. Returns `[]` for queries
@@ -54,13 +41,7 @@ export function searchMigs(
   const q = normalizeQuery(query)
   if (q.trim().length < MIN_QUERY) return []
 
-  // Resolve each target message once per call (multiple MIGs may share one).
-  const messageCache = new Map<string, MessageDefinition | undefined>()
-  const messageFor = (identifier: string) => {
-    if (!messageCache.has(identifier))
-      messageCache.set(identifier, findMessage(repo, identifier))
-    return messageCache.get(identifier)
-  }
+  const messageFor = messageLookup(repo)
 
   const hits: MigHit[] = []
   for (const mig of migs) {
@@ -72,7 +53,7 @@ export function searchMigs(
       const node = parseNodeRef(ref)
       if (node.kind === "constraint") return node.name
       return (
-        (root && elementAtPath(root, node.path)?.name) || lastSegment(node.path)
+        (root && elementAtPath(root, node.path)?.name) || lastStep(node.path)
       )
     }
 

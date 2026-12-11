@@ -14,6 +14,7 @@
 //   - `isAttribute` / `isChoice` are emitted only when `true`.
 
 import { stringify } from "yaml"
+import { byString } from "@/core/utils/compare"
 import type {
   Code,
   Constraint,
@@ -26,8 +27,6 @@ const STRINGIFY_OPTIONS = {
   aliasDuplicateObjects: false,
   indent: 2,
 } as const
-
-const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** Scalar facet keys, emitted verbatim in this order when non-null. */
 const FACET_KEYS = [

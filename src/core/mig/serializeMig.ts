@@ -30,6 +30,7 @@ import {
   MIG_PROPERTY_ORDER,
 } from "@/core/mig/migConstants"
 import { getMigKey } from "@/core/mig/migKey"
+import { byString } from "@/core/utils/compare"
 import type {
   AdditionalConstraint,
   ConstraintOverride,
@@ -67,8 +68,6 @@ export function buildPathOrder(root: MessageElement): Map<string, number> {
   walk(root, paths.root)
   return order
 }
-
-const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** Order an annotations map alphabetically by name; empty map = omit. */
 function canonicalAnnotations(

@@ -12,7 +12,11 @@
 // only the query matchers below are shared with it.
 
 import { constraintPath } from "@/core/model/path"
-import type { Constraint } from "@/core/types/types"
+import type {
+  Constraint,
+  ERepository,
+  MessageDefinition,
+} from "@/core/types/types"
 import type { Snippet } from "./snippet"
 
 /**
@@ -80,12 +84,6 @@ export function fieldLabel(field: HitField, detail?: string): string {
     case "description":
       return "Description"
   }
-}
-
-/** The last `/`-segment of an xmlPath (a readable element name fallback). */
-export function lastSegment(xmlPath: string): string {
-  const i = xmlPath.lastIndexOf("/")
-  return i === -1 ? xmlPath : xmlPath.slice(i + 1)
 }
 
 /** Flatten a constraint into one searchable line: name, definition, expression. */
@@ -181,4 +179,25 @@ export interface MigHit {
   field: HitField
   detail?: string
   snippet: Snippet
+}
+
+/**
+ * A lookup of message definitions by exact identifier that scans the business
+ * areas at most once per identifier — several MIGs usually share a message.
+ */
+export function messageLookup(
+  repo: ERepository
+): (identifier: string) => MessageDefinition | undefined {
+  const cache = new Map<string, MessageDefinition | undefined>()
+  return (identifier) => {
+    if (!cache.has(identifier)) {
+      let found: MessageDefinition | undefined
+      for (const area of repo.businessAreas) {
+        found = area.messages.find((m) => m.identifier === identifier)
+        if (found) break
+      }
+      cache.set(identifier, found)
+    }
+    return cache.get(identifier)
+  }
 }

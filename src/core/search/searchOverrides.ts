@@ -18,12 +18,17 @@
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { getMigKey } from "@/core/mig/migKey"
 import { FIELDS, FIELD_KEYS, type FieldKey } from "@/core/model/fields"
+import { lastStep } from "@/core/model/path"
 import type {
   ERepository,
-  MessageDefinition,
   MessageImplementationGuide,
 } from "@/core/types/types"
-import { lastSegment, matchesQuery, MIN_QUERY, normalizeQuery } from "./search"
+import {
+  matchesQuery,
+  messageLookup,
+  MIN_QUERY,
+  normalizeQuery,
+} from "./search"
 
 /** One overridden field on one MIG. */
 export interface OverrideHit {
@@ -41,18 +46,6 @@ export interface OverrideHit {
   value: string
 }
 
-/** Find a message definition by exact identifier, scanning every business area. */
-function findMessage(
-  repo: ERepository,
-  identifier: string
-): MessageDefinition | undefined {
-  for (const area of repo.businessAreas) {
-    const msg = area.messages.find((m) => m.identifier === identifier)
-    if (msg) return msg
-  }
-  return undefined
-}
-
 /**
  * Every declared override field across `migs` whose field or element matches
  * `query`. Returns `[]` for queries shorter than `MIN_QUERY`. Ordered by MIG
@@ -67,12 +60,7 @@ export function searchOverrides(
   const q = normalizeQuery(query)
   if (q.trim().length < MIN_QUERY) return []
 
-  const messageCache = new Map<string, MessageDefinition | undefined>()
-  const messageFor = (identifier: string) => {
-    if (!messageCache.has(identifier))
-      messageCache.set(identifier, findMessage(repo, identifier))
-    return messageCache.get(identifier)
-  }
+  const messageFor = messageLookup(repo)
 
   // Which registry fields the query names at all — computed once, not per path.
   const namedFields = FIELD_KEYS.filter(
@@ -88,7 +76,7 @@ export function searchOverrides(
 
     for (const [xmlPath, ov] of Object.entries(mig.elementOverrides)) {
       const element = root ? elementAtPath(root, xmlPath) : null
-      const elementName = element?.name ?? lastSegment(xmlPath)
+      const elementName = element?.name ?? lastStep(xmlPath)
       // Naming the element brings every field it overrides; naming a field
       // brings that field wherever it is overridden.
       const byElement =

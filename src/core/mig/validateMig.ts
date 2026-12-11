@@ -16,6 +16,7 @@ import {
   type FieldValue,
   type NumericFieldKey,
 } from "@/core/model/fields"
+import { lastStep } from "@/core/model/path"
 import {
   effectiveOverrideAt,
   flattenOverridesBelow,
@@ -188,8 +189,6 @@ function elementDiagnostics(
 
   return out
 }
-
-const lastStep = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 /**
  * Validate the chain's leaf MIG against its inherited baseline and the ISO

@@ -12,9 +12,9 @@
 //     on-disk override key — which is exactly why the attribute/element kind
 //     has to ride along structurally rather than in the spelling.
 //   - a constraint ref — a rule *at* an element, in its own namespace
-//     (`<element>#<name>`, built by `constraintPath`). `#` can't occur in an XML tag, so no element path
-//     can spell a constraint ref, and `parseNodeRef` splits the two apart
-//     without consulting the message.
+//     (`<element>#<name>`, built by `constraintPath`). `#` can't occur in an
+//     XML tag, so no element path can spell a constraint ref, and
+//     `parseNodeRef` splits the two apart without consulting the message.
 //
 // Paths are built once per message by a `PathIndex` and interned: a walker
 // extends its parent's path instead of re-deriving it, repeated visits to the
@@ -90,6 +90,14 @@ export function createPathIndex(root: MessageElement): PathIndex {
       return path
     },
   }
+}
+
+/**
+ * The last step of a canonical path string — the node's own XML tag, and the
+ * readable fallback for an element the message doesn't have.
+ */
+export function lastStep(canonical: string): string {
+  return canonical.slice(canonical.lastIndexOf("/") + 1)
 }
 
 /**

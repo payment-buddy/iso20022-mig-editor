@@ -29,6 +29,7 @@ import {
   type FieldKey,
   type FieldValue,
 } from "@/core/model/fields"
+import { lastStep } from "@/core/model/path"
 import { flattenFold, type PathFold } from "./overrideFold"
 import type { Layer, MigNode, MigProjection } from "./projectMig"
 import type {
@@ -124,7 +125,6 @@ export interface PathDiff {
 
 const ABSENT: DiffSide = { state: "absent", value: null }
 const UNSET: DiffSide = { state: "unset", value: null }
-const lastStep = (path: string) => path.slice(path.lastIndexOf("/") + 1)
 
 // ---------------------------------------------------------------- comparison
 
