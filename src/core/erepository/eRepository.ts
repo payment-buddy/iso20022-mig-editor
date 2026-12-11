@@ -17,6 +17,10 @@ import type {
  * Parse an uploaded e-Repository file. `onProgress` is called after each chunk
  * with the fraction of the file consumed so far (0–1), or `null` when the total
  * isn't known (a ZIP64 archive).
+ *
+ * Rejects when the file yields no business areas: any well-formed XML gets
+ * through the SAX pass, and an empty result stored as the repository would
+ * replace a good one and strand every MIG that targets it.
  */
 export async function parseRepository(
   file: File,
@@ -415,6 +419,12 @@ export async function parseRepository(
     }))
     .filter((s) => s.messageIdentifiers.length > 0)
     .sort((a, b) => a.name.localeCompare(b.name))
+
+  if (businessAreas.length === 0) {
+    throw new Error(
+      "The file holds no ISO 20022 business areas — it doesn't look like an e-Repository."
+    )
+  }
 
   return { businessAreas, codeSets, messageSets }
 }

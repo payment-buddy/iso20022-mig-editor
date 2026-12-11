@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { ERepository } from "@/core/types/types"
 import {
   isLoadCancelled,
+  isSaveFailure,
   loadRepositoryFile,
   type LoaderEvent,
   type LoaderRequest,
@@ -67,10 +68,35 @@ describe("loadRepositoryFile", () => {
 
   it("rejects with the worker's error message", async () => {
     const loading = loadRepositoryFile(FILE)
-    FakeWorker.last.emit({ type: "error", message: "bad xml" })
+    FakeWorker.last.emit({ type: "error", stage: "parse", message: "bad xml" })
 
-    await expect(loading).rejects.toThrow("bad xml")
+    const err = await loading.catch((e: unknown) => e)
+    expect(err).toMatchObject({ message: "bad xml" })
+    expect(isSaveFailure(err)).toBe(false)
     expect(FakeWorker.last.terminated).toBe(true)
+  })
+
+  it("tells a failed save apart from a failed parse", async () => {
+    const loading = loadRepositoryFile(FILE)
+    FakeWorker.last.emit({ type: "parsed" })
+    FakeWorker.last.emit({
+      type: "error",
+      stage: "save",
+      message: "QuotaExceededError",
+    })
+
+    const err = await loading.catch((e: unknown) => e)
+    expect(err).toMatchObject({ message: "QuotaExceededError" })
+    expect(isSaveFailure(err)).toBe(true)
+    expect(isLoadCancelled(err)).toBe(false)
+  })
+
+  it("counts a worker that dies while saving as a failed save", async () => {
+    const loading = loadRepositoryFile(FILE)
+    FakeWorker.last.emit({ type: "parsed" })
+    FakeWorker.last.onerror?.({ message: "boom" })
+
+    expect(isSaveFailure(await loading.catch((e: unknown) => e))).toBe(true)
   })
 
   it("rejects when the worker itself fails", async () => {

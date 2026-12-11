@@ -305,11 +305,32 @@ describe("parseRepository", () => {
 
   it("filters out obsolete business areas", async () => {
     const xml = MINIMAL_XML.replace(
-      'registrationStatus="Registered">',
-      'registrationStatus="Obsolete">'
+      "</model>",
+      `<topLevelCatalogueEntry xsi:type="iso20022:BusinessArea" name="Retired"
+           code="old" definition="Gone" registrationStatus="Obsolete"/>
+</model>`
     )
     const repo = await parseRepository(makeFile(xml))
-    expect(repo.businessAreas).toEqual([])
+    expect(repo.businessAreas.map((ba) => ba.name)).toEqual([
+      "Payments Clearing and Settlement",
+    ])
+  })
+
+  it("refuses a well-formed file that holds no business areas", async () => {
+    // Any XML parses; storing the result would replace a good repository
+    // with an empty one.
+    for (const xml of [
+      "<model/>",
+      '<?xml version="1.0"?><html><body>Not a repository</body></html>',
+      MINIMAL_XML.replace(
+        'registrationStatus="Registered">',
+        'registrationStatus="Obsolete">'
+      ),
+    ]) {
+      await expect(parseRepository(makeFile(xml))).rejects.toThrow(
+        /no ISO 20022 business areas/
+      )
+    }
   })
 
   it("filters out obsolete message definitions", async () => {

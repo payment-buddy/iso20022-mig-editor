@@ -31,7 +31,7 @@ async function parse(file: File): Promise<void> {
     post({ type: "parsed" })
   } catch (err) {
     console.error("Failed to parse e-Repository:", err)
-    post({ type: "error", message: describe(err) })
+    post({ type: "error", stage: "parse", message: describe(err) })
   }
 }
 
@@ -42,7 +42,7 @@ async function save(): Promise<void> {
     post({ type: "done", repo: parsed })
   } catch (err) {
     console.error("Failed to store e-Repository:", err)
-    post({ type: "error", message: describe(err) })
+    post({ type: "error", stage: "save", message: describe(err) })
   }
 }
 

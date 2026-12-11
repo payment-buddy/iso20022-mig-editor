@@ -14,6 +14,8 @@ vi.mock("./repositoryLoader", () => ({
   loadRepositoryFile,
   isLoadCancelled: (err: unknown) =>
     err instanceof DOMException && err.name === "AbortError",
+  isSaveFailure: (err: unknown) =>
+    err instanceof Error && err.name === "RepositorySaveError",
 }))
 
 type LoadOptions = {
@@ -133,7 +135,28 @@ describe("RepositoryUpload", () => {
       makeFile("repo.zip")
     )
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/bad xml/i)
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Could not parse the file: bad xml"
+    )
+    expect(onLoaded).not.toHaveBeenCalled()
+  })
+
+  it("says so when the file was fine but storing it failed", async () => {
+    const failure = new Error("QuotaExceededError")
+    failure.name = "RepositorySaveError"
+    loadRepositoryFile.mockRejectedValue(failure)
+    const onLoaded = vi.fn()
+    render(<RepositoryUpload onLoaded={onLoaded} />)
+
+    await userEvent.upload(
+      screen.getByLabelText("e-Repository file"),
+      makeFile("repo.zip")
+    )
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(/could not be saved in this browser/i)
+    expect(alert).toHaveTextContent("QuotaExceededError")
+    expect(alert).not.toHaveTextContent(/could not parse/i)
     expect(onLoaded).not.toHaveBeenCalled()
   })
 

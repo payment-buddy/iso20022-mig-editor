@@ -23,7 +23,8 @@ export type LoaderEvent =
   | { type: "progress"; percent: number | null }
   | { type: "parsed" }
   | { type: "done"; repo: ERepository }
-  | { type: "error"; message: string }
+  /** `stage` says which step failed: reading the file, or storing the result. */
+  | { type: "error"; stage: "parse" | "save"; message: string }
 
 export interface LoadRepositoryOptions {
   onProgress?: (progress: LoadProgress) => void
@@ -40,6 +41,23 @@ const cancelled = () => new DOMException("Loading was cancelled.", "AbortError")
 /** Whether `err` is the rejection of a load cancelled through its signal. */
 export function isLoadCancelled(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError"
+}
+
+const SAVE_FAILED = "RepositorySaveError"
+
+/** A rejection for the write to IndexedDB, as opposed to reading the file. */
+function saveFailed(message: string): Error {
+  const error = new Error(message)
+  error.name = SAVE_FAILED
+  return error
+}
+
+/**
+ * Whether `err` is a load that read the file but could not store it — a full
+ * or blocked IndexedDB, not a bad file, so the user needs different advice.
+ */
+export function isSaveFailure(err: unknown): boolean {
+  return err instanceof Error && err.name === SAVE_FAILED
 }
 
 /** Parse `file` and store the result as the current e-Repository. */
@@ -82,14 +100,19 @@ export function loadRepositoryFile(
           return
         case "error":
           finish()
-          reject(new Error(data.message))
+          reject(
+            data.stage === "save"
+              ? saveFailed(data.message)
+              : new Error(data.message)
+          )
           return
       }
     }
     // The worker itself failed (it couldn't start, or threw outside a step).
     worker.onerror = (event) => {
       finish()
-      reject(new Error(event.message || "The repository loader failed."))
+      const message = event.message || "The repository loader failed."
+      reject(saving ? saveFailed(message) : new Error(message))
     }
 
     signal?.addEventListener("abort", handleAbort)

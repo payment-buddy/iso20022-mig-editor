@@ -10,6 +10,7 @@ import type { ERepository } from "@/core/types/types"
 import { cn } from "@/lib/utils"
 import {
   isLoadCancelled,
+  isSaveFailure,
   loadRepositoryFile,
   type LoadProgress,
 } from "./repositoryLoader"
@@ -72,11 +73,13 @@ export function RepositoryUpload({
         }
         console.error("Failed to load e-Repository:", err)
         setStatus("error")
-        setError(
-          err instanceof Error
-            ? `Could not parse the file: ${err.message}`
-            : "Could not parse the file."
-        )
+        // Two different problems with two different remedies: a file that
+        // can't be read wants another file; a store that can't be written
+        // wants space, or the browser's permission.
+        const what = isSaveFailure(err)
+          ? "The file was read, but the repository could not be saved in this browser"
+          : "Could not parse the file"
+        setError(err instanceof Error ? `${what}: ${err.message}` : `${what}.`)
       } finally {
         abortRef.current = null
       }
