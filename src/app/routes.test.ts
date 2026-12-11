@@ -98,15 +98,42 @@ describe("parseHash", () => {
     expect(parseHash("#history/")).toEqual({ name: "home" })
   })
 
-  it("treats anything else as a message code", () => {
+  it("reads a short code or a full identifier as a message", () => {
     expect(parseHash("#pacs.008.001.08")).toEqual({
       name: "message",
       code: "pacs.008.001.08",
     })
-    expect(parseHash("#FIToFICstmrCdtTrf")).toEqual({
+    expect(parseHash("#pacs.008")).toEqual({
       name: "message",
-      code: "FIToFICstmrCdtTrf",
+      code: "pacs.008",
     })
+  })
+
+  it("sends anything that is neither a route nor a message code to notFound", () => {
+    // A typo of a real route is not a missing message.
+    for (const hash of ["trsh", "migs/EPC%3A1.0", "browse/nope", "pacs"]) {
+      expect(parseHash("#" + hash)).toEqual({ name: "notFound", hash })
+    }
+    // The old skip link's target, which used to open as a message.
+    expect(parseHash("#main-content")).toEqual({
+      name: "notFound",
+      hash: "main-content",
+    })
+  })
+
+  it("survives a malformed percent-escape instead of throwing", () => {
+    for (const hash of [
+      "mig/100%",
+      "history/100%",
+      "merge/%E0%A4%A",
+      "compare/a%/b",
+      "pacs.008?path=%2FDoc%",
+      "mig/EPC%3A1.0?path=%",
+      "browse?area=%",
+      "100%",
+    ]) {
+      expect(parseHash("#" + hash)).toEqual({ name: "notFound", hash })
+    }
   })
 
   it("parses a deep-linked select path on message and mig routes", () => {
@@ -137,6 +164,7 @@ describe("hashFor", () => {
     expect(hashFor({ name: "browse", tab: "sets", open: "A & B" })).toBe(
       "#browse/sets?set=A%20%26%20B"
     )
+    expect(hashFor({ name: "notFound", hash: "trsh" })).toBe("#trsh")
     expect(hashFor({ name: "trash" })).toBe("#trash")
     expect(hashFor({ name: "reset" })).toBe("#reset")
     expect(hashFor({ name: "message", code: "pacs.008.001.08" })).toBe(
@@ -176,6 +204,7 @@ describe("round-trip", () => {
     { name: "browse", q: "credit transfer " },
     { name: "browse", tab: "sets" },
     { name: "browse", tab: "sets", open: "SEPA & Co = 100%", q: "a&b=c" },
+    { name: "notFound", hash: "trsh" },
     { name: "trash" },
     { name: "reset" },
     { name: "message", code: "pacs.008.001.08" },

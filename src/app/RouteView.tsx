@@ -7,6 +7,7 @@ import { MigCompare } from "@/features/mig/MigCompare"
 import { MigMerge } from "@/features/mig/MigMerge"
 import { MigTrash } from "@/features/mig/MigTrash"
 import type { ERepository } from "@/core/types/types"
+import { NotFoundScreen } from "./NotFoundScreen"
 import type { Route } from "./routes"
 
 /** Maps the current route to its screen. */
@@ -59,5 +60,7 @@ export function RouteView({
     case "reset":
       // Intercepted in App before the repo gate; never rendered here.
       return null
+    case "notFound":
+      return <NotFoundScreen hash={route.hash} />
   }
 }

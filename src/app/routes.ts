@@ -29,6 +29,9 @@ export type Route =
   // "Secret" maintenance page to wipe local storage (#reset). Intentionally not
   // linked anywhere in the UI — reachable only by typing the URL.
   | { name: "reset" }
+  // A hash that is no route at all: a typo of a real one, or a percent-escape
+  // that can't be decoded. `hash` is the raw text after `#`, kept for display.
+  | { name: "notFound"; hash: string }
 
 const BROWSE = "browse"
 const BROWSE_SETS = "browse/sets"
@@ -93,6 +96,14 @@ function parseBrowse(raw: string): Route | null {
   )
 }
 
+/**
+ * What a message route's code can look like: a short code (`pacs.008`) or a
+ * full identifier (`pacs.008.001.08`) — a business area, then dot-separated
+ * numbers. Every definition in the e-Repository has this shape, so anything
+ * else in the catch-all position is a mistyped route, not a missing message.
+ */
+const MESSAGE_CODE = /^[a-z]+(\.\d+)+$/i
+
 function parse(raw: string): Route {
   if (raw === "" || raw === "/") return { name: "home" }
   if (raw === "trash") return { name: "trash" }
@@ -130,17 +141,25 @@ function parse(raw: string): Route {
     return key ? { name: "merge", key } : { name: "home" }
   }
 
-  // Anything else is a message short-code or identifier; the page resolves it
-  // against the e-Repository.
+  // What is left is a message short-code or identifier, which the page resolves
+  // against the e-Repository — or nothing the app knows.
   const { base, path } = splitSelectPath(raw)
   const code = decodeURIComponent(base)
+  if (!MESSAGE_CODE.test(code)) return { name: "notFound", hash: raw }
   return path ? { name: "message", code, path } : { name: "message", code }
 }
 
 /** Parse a raw `location.hash` (with or without the leading `#`) into a Route. */
 export function parseHash(hash: string): Route {
   const raw = hash.startsWith("#") ? hash.slice(1) : hash
-  return parse(raw)
+  try {
+    return parse(raw)
+  } catch (err) {
+    // A malformed percent-escape (`#mig/100%`, a truncated `?path=` deep link)
+    // makes `decodeURIComponent` throw. That is a bad link, not a crash.
+    if (err instanceof URIError) return { name: "notFound", hash: raw }
+    throw err
+  }
 }
 
 /** Serialize a Route to a hash string including the leading `#` (for anchor hrefs). */
@@ -186,6 +205,8 @@ export function hashFor(route: Route): string {
       )
     case "merge":
       return "#" + MERGE_PREFIX + encodeURIComponent(route.key)
+    case "notFound":
+      return "#" + route.hash
   }
 }
 
