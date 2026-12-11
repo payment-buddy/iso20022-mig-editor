@@ -9,7 +9,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react"
-import { CaretRightIcon, CheckIcon } from "@phosphor-icons/react"
+import { CaretRightIcon, GavelIcon } from "@phosphor-icons/react"
 import { useDefaultLayout } from "react-resizable-panels"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
@@ -553,7 +553,8 @@ function TreeRowItem({
             />
           </span>
         ) : row.kind === "constraint" ? (
-          <CheckIcon
+          // A rule glyph, not a check: a ✓ reads as "passed".
+          <GavelIcon
             className="size-3 shrink-0 text-muted-foreground"
             aria-hidden
           />
@@ -580,6 +581,9 @@ function TreeRowItem({
             {cardinality(row.minOccurs, row.maxOccurs)}
           </span>
         )}
+        {/* Says what the row is, so a rule named like its element (`IBAN`
+            under `IBAN`) doesn't read as a duplicate element row. */}
+        {row.kind === "constraint" && <MutedBadge>rule</MutedBadge>}
         {row.excluded && <MutedBadge>excluded</MutedBadge>}
         {row.kind === "element" && row.node.element.isChoice && (
           <MutedBadge>choice</MutedBadge>

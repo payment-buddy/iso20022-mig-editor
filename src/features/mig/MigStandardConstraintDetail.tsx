@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import {
   ArrowCounterClockwiseIcon,
   CheckIcon,
+  GavelIcon,
   ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
@@ -137,7 +138,7 @@ export function MigStandardConstraintDetail({
   return (
     <DetailPanel label="Constraint details">
       <div className="flex items-center gap-1.5 font-medium">
-        <CheckIcon
+        <GavelIcon
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />

@@ -126,6 +126,18 @@ describe("TreeView on a two-layer projection", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("badges constraint rows as rules, and element rows not", async () => {
+    const user = userEvent.setup()
+    renderTree()
+    await user.click(row("A"))
+    await user.keyboard("{ArrowRight}")
+
+    expect(
+      within(row(/constraint isorule/i)).getByText("rule")
+    ).toBeInTheDocument()
+    expect(within(row("A")).queryByText("rule")).not.toBeInTheDocument()
+  })
+
   it("marks a re-enabled inherited disable with the enabled badge", async () => {
     const user = userEvent.setup()
     renderTree()

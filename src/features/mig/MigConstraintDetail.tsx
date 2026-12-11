@@ -1,6 +1,7 @@
 import { useState } from "react"
 import {
   CheckIcon,
+  GavelIcon,
   ProhibitIcon,
   TrashIcon,
   WarningIcon,
@@ -91,7 +92,7 @@ export function MigConstraintDetail({
   return (
     <DetailPanel label="Constraint details">
       <div className="flex items-center gap-1.5">
-        <CheckIcon
+        <GavelIcon
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
