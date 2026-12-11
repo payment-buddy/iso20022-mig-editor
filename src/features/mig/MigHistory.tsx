@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   ArrowCounterClockwiseIcon,
-  ArrowLeftIcon,
   ClockCounterClockwiseIcon,
 } from "@phosphor-icons/react"
 import { diffOverrides, renderSide, type PathDiff } from "@/core/mig/diff"
@@ -16,6 +15,7 @@ import type {
   MessageImplementationGuide,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
+import { PageBreadcrumb } from "@/components/page-breadcrumb"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Empty,
@@ -126,18 +126,23 @@ export function MigHistory({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="space-y-0.5">
-        <p className="flex items-center gap-1.5 text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
-          <ClockCounterClockwiseIcon className="size-3.5" aria-hidden />
+        <PageBreadcrumb
+          crumbs={[
+            { label: "MIGs", href: hashFor({ name: "home" }) },
+            {
+              label: `${mig.name} ${mig.version}`,
+              href: hashFor({ name: "mig", key: migKey }),
+            },
+            { label: "History" },
+          ]}
+        />
+        <h1 className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <ClockCounterClockwiseIcon
+            className="size-5 text-muted-foreground"
+            aria-hidden
+          />
           Revision history
-        </p>
-        <h1 className="text-base font-semibold tracking-tight">{mig.name}</h1>
-        <a
-          href={hashFor({ name: "mig", key: migKey })}
-          className="inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
-        >
-          <ArrowLeftIcon className="size-3" aria-hidden />
-          Back to editor
-        </a>
+        </h1>
       </div>
 
       {revisions.length === 0 ? (

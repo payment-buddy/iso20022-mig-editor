@@ -22,6 +22,7 @@ import {
 } from "@/core/storage/trashStore"
 import { subscribeStorage } from "@/core/storage/sync"
 import { hashFor } from "@/app/routes"
+import { PageBreadcrumb } from "@/components/page-breadcrumb"
 import { formatLocalDateTime } from "@/lib/datetime"
 import { undoToast } from "./undoToast"
 
@@ -120,7 +121,13 @@ export function MigTrash() {
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4 p-6 xl:max-w-4xl 2xl:max-w-5xl">
-      <div className="flex flex-wrap items-center gap-2">
+      <PageBreadcrumb
+        crumbs={[
+          { label: "MIGs", href: hashFor({ name: "home" }) },
+          { label: "Trash" },
+        ]}
+      />
+      <div className="-mt-3 flex flex-wrap items-center gap-2">
         <h1 className="mr-auto text-base font-semibold tracking-tight">
           Trash
         </h1>

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import {
-  ArrowLeftIcon,
   CaretDoubleLeftIcon,
   FloppyDiskIcon,
   GitMergeIcon,
@@ -22,8 +21,8 @@ import type {
   MigDocument,
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
-import { Button, buttonVariants } from "@/components/ui/button"
-import { cn } from "@/lib/utils"
+import { PageBreadcrumb } from "@/components/page-breadcrumb"
+import { Button } from "@/components/ui/button"
 import { parseMigYaml } from "./parseMigYaml"
 import { peekPendingMerge, takePendingMerge } from "./pendingMerge"
 import { useDiffCardNav } from "./useDiffCardNav"
@@ -166,18 +165,30 @@ export function MigMerge({
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight">
-          <GitMergeIcon
-            className="size-5 shrink-0 text-muted-foreground"
-            aria-hidden
+        <div className="min-w-0 space-y-0.5">
+          <PageBreadcrumb
+            crumbs={[
+              { label: "MIGs", href: hashFor({ name: "home" }) },
+              {
+                label: `${draft.name} ${draft.version}`,
+                href: hashFor({ name: "mig", key: targetKey }),
+              },
+              { label: "Merge" },
+            ]}
           />
-          <span className="truncate">
-            Merge {draft.name}{" "}
-            <span className="font-medium text-muted-foreground">
-              {draft.version}
+          <h1 className="flex min-w-0 items-center gap-2 text-base font-semibold tracking-tight">
+            <GitMergeIcon
+              className="size-5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <span className="truncate">
+              Merge {draft.name}{" "}
+              <span className="font-medium text-muted-foreground">
+                {draft.version}
+              </span>
             </span>
-          </span>
-        </h1>
+          </h1>
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           {dirty && (
             <span className="text-xs text-amber-700 dark:text-amber-500">
@@ -195,13 +206,6 @@ export function MigMerge({
               Save
             </Button>
           )}
-          <a
-            href={hashFor({ name: "home" })}
-            className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-          >
-            <ArrowLeftIcon data-icon="inline-start" aria-hidden />
-            Back
-          </a>
         </div>
       </div>
 

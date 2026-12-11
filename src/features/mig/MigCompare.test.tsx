@@ -238,7 +238,7 @@ describe("MigCompare", () => {
     ).toBe(12)
   })
 
-  it("guards the Back link when there are unsaved changes", async () => {
+  it("guards the way back to the MIG list when there are unsaved changes", async () => {
     window.location.hash = "compare/A%3A1.0/B%3A1.0"
     const a = mig("A", { "/Doc/Amt": { maxLength: 18 } })
     const b = mig("B", { "/Doc/Amt": { maxLength: 12 } })
@@ -249,7 +249,7 @@ describe("MigCompare", () => {
       within(card).getByRole("button", { name: /Copy Max length to B 1\.0/i })
     )
 
-    await userEvent.click(screen.getByRole("link", { name: /back/i }))
+    await userEvent.click(screen.getByRole("link", { name: "MIGs" }))
 
     // Confirm dialog appears and navigation is blocked (still on the compare hash).
     expect(
@@ -263,13 +263,13 @@ describe("MigCompare", () => {
     expect(window.location.hash).not.toContain("compare")
   })
 
-  it("lets the Back link through when there are no unsaved changes", async () => {
+  it("lets the MIGs crumb through when there are no unsaved changes", async () => {
     const a = mig("A", { "/Doc/Amt": { maxLength: 18 } })
     const b = mig("B", { "/Doc/Amt": { maxLength: 12 } })
     await renderCompare(a, b)
 
     await screen.findByRole("region", { name: /Amt/ })
-    await userEvent.click(screen.getByRole("link", { name: /back/i }))
+    await userEvent.click(screen.getByRole("link", { name: "MIGs" }))
     expect(
       screen.queryByText(/discard unsaved changes/i)
     ).not.toBeInTheDocument()
