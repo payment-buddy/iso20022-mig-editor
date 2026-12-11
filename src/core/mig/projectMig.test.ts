@@ -304,8 +304,48 @@ describe("projectMig — provenance", () => {
 
   it("lists orphan override paths and keeps them out of byPath", () => {
     const proj = projection()
-    expect(proj.orphanPaths).toEqual(["/Not/In/Schema"])
+    expect(proj.orphans.map((o) => o.path)).toEqual(["/Not/In/Schema"])
+    expect(proj.orphans[0].override).toEqual({ definition: "orphan" })
     expect(proj.byPath.has("/Not/In/Schema")).toBe(false)
+  })
+
+  it("names the layers behind an orphan path's added rules", () => {
+    const layer = (
+      id: string,
+      override: MessageImplementationGuide["elementOverrides"][string]
+    ): MessageImplementationGuide => ({
+      id,
+      name: id,
+      version: "1",
+      messageIdentifier: "pacs.008.001.08",
+      elementOverrides: { "/Gone": override },
+    })
+    const proj = projectMig(MESSAGE, [
+      layer("A", { additionalConstraints: { R: { definition: "first" } } }),
+      layer("B", { additionalConstraints: { R: { definition: "second" } } }),
+      layer("C", { constraintOverrides: { R: { disabled: true } } }),
+    ])
+    const [orphan] = proj.orphans
+    expect(orphan.override.additionalConstraints?.R.definition).toBe("second")
+    // The declaration in force (B's), then the overlaying layer.
+    expect(orphan.constraintLayers.R.map((l) => l.name)).toEqual(["B", "C"])
+  })
+
+  it("records which layers overlay a rule, an empty entry included", () => {
+    const proj = projectMig(MESSAGE, [
+      {
+        id: "a",
+        name: "A",
+        version: "1",
+        messageIdentifier: "pacs.008.001.08",
+        elementOverrides: {
+          [P.ustrd]: { constraintOverrides: { IsoRule: {} } },
+        },
+      },
+    ])
+    const [iso] = proj.byPath.get(P.ustrd)!.constraints
+    expect(iso.overlaidBy.map((l) => l.name)).toEqual(["A"])
+    expect(proj.byPath.get(P.msgId)!.constraints).toEqual([])
   })
 
   it("gives DAG-shared elements a distinct node per path", () => {

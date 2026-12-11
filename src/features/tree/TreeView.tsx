@@ -211,7 +211,9 @@ export function TreeView({
 
   const excludedCount = useMemo(() => countExcluded(projection), [projection])
   // Whether to show the changes controls (only in a MIG with overrides).
-  const hasOverrides = leafDepth > 0 && projection.fold.size > 0
+  const hasOverrides =
+    leafDepth > 0 &&
+    projection.chain.some((m) => Object.keys(m.elementOverrides).length > 0)
   // Ignore a lingering "changes only" toggle once there's nothing to filter on.
   const changesActive = changesOnly && hasOverrides
   // Raw (trimmed, original-case) — an uppercase letter opts into CamelHumps

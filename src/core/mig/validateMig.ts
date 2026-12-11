@@ -282,11 +282,8 @@ export function validateMigConsistency(
       // Disabling a rule drops a restriction — looser, unless an ancestor
       // already disabled it (then this MIG adds nothing).
       if (co.disabled !== true) continue
-      const stack =
-        projection.fold.get(path)?.overrides.get(name)?.disabled ?? []
-      const inheritedDisabled = stack
-        .filter((t) => t.layer.depth < leafDepth)
-        .at(-1)?.value
+      const inheritedDisabled =
+        inherited[path]?.constraintOverrides?.[name]?.disabled
       if (inheritedDisabled !== true)
         out.push({
           path,

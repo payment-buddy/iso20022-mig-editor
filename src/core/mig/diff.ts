@@ -30,8 +30,12 @@ import {
   type FieldValue,
 } from "@/core/model/fields"
 import { lastStep } from "@/core/model/path"
-import { flattenFold, type PathFold } from "./overrideFold"
-import type { Layer, MigNode, MigProjection } from "./projectMig"
+import type {
+  Layer,
+  MigNode,
+  MigProjection,
+  ProjectedOrphan,
+} from "./projectMig"
 import type {
   AdditionalConstraint,
   ConstraintOverride,
@@ -513,13 +517,10 @@ function deepestLayer(...layers: (Layer | null | undefined)[]): Layer | null {
  * standard rule the chain overlays (a changed definition/expression, a disable,
  * an annotation — or even an empty overlay entry, which v1 also reported).
  */
-function constraintReports(
-  node: MigNode,
-  fold: PathFold | undefined
-): ConstraintReport[] {
+function constraintReports(node: MigNode): ConstraintReport[] {
   const out: ConstraintReport[] = []
   for (const pc of node.constraints) {
-    if (pc.origin === "standard" && !fold?.overrides.has(pc.name)) continue
+    if (pc.origin === "standard" && pc.overlaidBy.length === 0) continue
     const annotationSources = Object.values(pc.annotations).map((p) => p.source)
     out.push({
       name: pc.name,
@@ -544,7 +545,7 @@ function constraintReports(
   return out
 }
 
-function diffNode(node: MigNode, fold: PathFold | undefined): PathDiff | null {
+function diffNode(node: MigNode): PathDiff | null {
   // Excluded *here* (a layer set `maxOccurs: 0`), not merely under an excluded
   // ancestor — an ancestor's exclusion is reported on the ancestor's own row.
   const excluded = node.excluded.source !== null
@@ -590,7 +591,7 @@ function diffNode(node: MigNode, fold: PathFold | undefined): PathDiff | null {
     )
   }
 
-  const constraints = constraintReports(node, fold)
+  const constraints = constraintReports(node)
   if (fields.length === 0 && constraints.length === 0) return null
   return { ...base, fields, constraints }
 }
@@ -604,14 +605,12 @@ function diffNode(node: MigNode, fold: PathFold | undefined): PathDiff | null {
  * annotations accumulate, and `disabled` is the OR (an overlay cannot re-enable
  * a rule its own declaration switched off).
  */
-function orphanConstraints(
-  ov: ElementOverride,
-  fold: PathFold | undefined
-): ConstraintReport[] {
+function orphanConstraints({
+  override: ov,
+  constraintLayers,
+}: ProjectedOrphan): ConstraintReport[] {
   return Object.entries(ov.additionalConstraints ?? {}).map(([name, c]) => {
     const overlay = ov.constraintOverrides?.[name]
-    const declarations = fold?.added.get(name)
-    const overlaidBy = fold?.overrides.get(name)?.touchedBy ?? []
     const expression =
       overlay && "expression" in overlay ? overlay.expression : c.expression
     return {
@@ -629,10 +628,7 @@ function orphanConstraints(
         .filter(([, v]) => v != null && v !== "")
         .map(([n, v]) => ({ name: n, value: v as string })),
       disabled: c.enabled === false || overlay?.disabled === true,
-      layer: deepestLayer(
-        declarations?.[declarations.length - 1]?.layer,
-        ...overlaidBy
-      ),
+      layer: deepestLayer(...(constraintLayers[name] ?? [])),
     }
   })
 }
@@ -643,11 +639,8 @@ function orphanConstraints(
  * nothing carries a direction. An overlay on a rule this path doesn't declare
  * stays a field row — there is no rule here for it to be folded into.
  */
-function diffOrphanPath(
-  path: string,
-  ov: ElementOverride,
-  fold: PathFold | undefined
-): PathDiff {
+function diffOrphanPath(orphan: ProjectedOrphan): PathDiff {
+  const { path, override: ov } = orphan
   const excluded = ov.maxOccurs === 0
   const declared = new Set(Object.keys(ov.additionalConstraints ?? {}))
   return {
@@ -663,7 +656,7 @@ function diffOrphanPath(
             c.ref.type !== "constraint" &&
             !(c.ref.type === "constraintOverride" && declared.has(c.ref.name))
         ),
-    constraints: excluded ? [] : orphanConstraints(ov, fold),
+    constraints: excluded ? [] : orphanConstraints(orphan),
   }
 }
 
@@ -676,21 +669,14 @@ export function diffProjection(projection: MigProjection): PathDiff[] {
   const out: PathDiff[] = []
   // `byPath` is built during the document-order walk, so iteration is that order.
   for (const node of projection.byPath.values()) {
-    const d = diffNode(node, projection.fold.get(node.path))
+    const d = diffNode(node)
     if (d) out.push(d)
   }
 
-  if (projection.orphanPaths.length > 0) {
-    const orphanFold = new Map<string, PathFold>()
-    for (const path of projection.orphanPaths) {
-      const pf = projection.fold.get(path)
-      if (pf) orphanFold.set(path, pf)
-    }
-    const flattened = flattenFold(orphanFold)
-    for (const path of projection.orphanPaths) {
-      const ov = flattened[path]
-      if (ov) out.push(diffOrphanPath(path, ov, orphanFold.get(path)))
-    }
+  for (const orphan of projection.orphans) {
+    // A path whose chain-wide merge is empty declares nothing to report.
+    if (Object.keys(orphan.override).length > 0)
+      out.push(diffOrphanPath(orphan))
   }
 
   return out

@@ -73,6 +73,11 @@ export interface ProjectedConstraint {
   declaredBy: Layer | null
   /** The raw declaration in force (origin "additional" only) — un-overlaid. */
   declaration?: AdditionalConstraint
+  /**
+   * Every layer that carries a `constraintOverrides` entry for this rule,
+   * ancestor-first — an empty entry counts, it is still declared.
+   */
+  overlaidBy: Layer[]
   definition: Projected<string>
   expression: Projected<string>
   /** Normalized disable state (see header). `iso`/base carries the declaration's `enabled: false`. */
@@ -122,10 +127,30 @@ export interface MigProjection {
   elementAnnotationNames: string[]
   constraintAnnotationNames: string[]
   /** Override paths that don't exist in this message version (document order n/a; sorted). */
-  orphanPaths: string[]
-  /** @internal The shared fold the flatten helpers read. */
-  fold: Map<string, PathFold>
+  orphans: ProjectedOrphan[]
 }
+
+/**
+ * What the chain declares at a path this message version doesn't have. There
+ * is no element, so no node and no ISO baseline — only the chain's own words.
+ */
+export interface ProjectedOrphan {
+  path: string
+  /** The chain's overrides at the path, merged (the classic effective shape). */
+  override: ElementOverride
+  /**
+   * Per added rule: the layer whose declaration is in force, then every layer
+   * that overlays the rule.
+   */
+  constraintLayers: Record<string, Layer[]>
+}
+
+/**
+ * The fold each projection was built from, for the helpers below that need a
+ * prefix of the chain. Kept off the projection itself: consumers read nodes,
+ * never touch stacks by path.
+ */
+const folds = new WeakMap<MigProjection, Map<string, PathFold>>()
 
 function project<T>(
   iso: T | null,
@@ -155,6 +180,7 @@ function projectConstraints(
       name: c.name,
       origin: "standard",
       declaredBy: null,
+      overlaidBy: overlay?.touchedBy ?? [],
       definition: project(c.definition, overlay?.definition),
       expression: project(c.expression ?? null, overlay?.expression),
       disabled: project<boolean>(false, overlay?.disabled),
@@ -255,6 +281,7 @@ function projectAddedConstraint(
     origin: "additional",
     declaredBy: winning.layer,
     declaration: winning.constraint,
+    overlaidBy: overlay?.touchedBy ?? [],
     definition,
     expression,
     disabled,
@@ -373,11 +400,28 @@ export function projectMig(
 
   const root = walk(message.rootElement, paths.root, false)
 
-  const orphanPaths = [...fold.keys()]
-    .filter((p) => !byPath.has(p))
-    .sort(byString)
+  const orphanFold = new Map<string, PathFold>()
+  for (const path of [...fold.keys()].sort(byString)) {
+    if (!byPath.has(path)) orphanFold.set(path, fold.get(path)!)
+  }
+  const orphanOverrides = flattenFold(orphanFold)
+  const orphans: ProjectedOrphan[] = []
+  for (const [path, pf] of orphanFold) {
+    const constraintLayers: Record<string, Layer[]> = {}
+    for (const [name, declarations] of pf.added)
+      constraintLayers[name] = [
+        declarations[declarations.length - 1].layer,
+        ...(pf.overrides.get(name)?.touchedBy ?? []),
+      ]
+    orphans.push({
+      path,
+      // A path whose merge comes out empty still is an orphan path.
+      override: orphanOverrides[path] ?? {},
+      constraintLayers,
+    })
+  }
 
-  return {
+  const projection: MigProjection = {
     root,
     byPath,
     layers,
@@ -389,9 +433,10 @@ export function projectMig(
       chain,
       (m) => m.constraintAnnotationNames
     ),
-    orphanPaths,
-    fold,
+    orphans,
   }
+  folds.set(projection, fold)
+  return projection
 }
 
 /**
@@ -451,7 +496,7 @@ export function flattenOverridesBelow(
   const filtered = new Map<string, PathFold>()
   const below = <T>(stack: FieldTouch<T>[]) =>
     stack.filter((t) => t.layer.depth < depth)
-  for (const [path, pf] of projection.fold) {
+  for (const [path, pf] of folds.get(projection) ?? []) {
     const fields = new Map<FieldKey, FieldTouch<FieldValue>[]>()
     for (const [k, stack] of pf.fields) {
       const s = below(stack)
