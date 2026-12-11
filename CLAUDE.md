@@ -30,9 +30,9 @@ conventions/commands in this file.
 ```bash
 npm run dev        # Vite dev server
 npm run build      # tsc -b && vite build  (production typecheck + bundle)
-npm run typecheck  # tsc --noEmit
+npm run typecheck  # tsc -b  (the app and the Vite config; nothing is emitted)
 npm run lint       # eslint .
-npm run format     # prettier --write
+npm run format     # prettier --write, on *.ts and *.tsx only
 npm test           # vitest --run (single pass, CI-style)
 
 npx vitest path/to/file.test.ts          # run one test file (watch)
@@ -189,7 +189,7 @@ cells carry a glyph plus a screen-reader word.
 
 - Prettier: no semicolons, double quotes, 2-space, width 80, `es5` trailing
   commas. `cn`/`cva` are registered as Tailwind functions for class sorting.
-- TS is strict (`strict: true`, target ES2022) with `noUnusedLocals`,
+- TS is strict (`strict: true`, target ES2023) with `noUnusedLocals`,
   `noUnusedParameters`, `noFallthroughCasesInSwitch`,
   `noUncheckedSideEffectImports`, and `verbatimModuleSyntax` (use `import type` —
   inline `type` specifiers are fine, e.g. `import { useState, type SyntheticEvent }`).

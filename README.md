@@ -56,7 +56,7 @@ The build output is a single self-contained HTML file (via `vite-plugin-singlefi
 | `npm run build`     | Typecheck and bundle (single-file HTML) |
 | `npm run preview`   | Preview the production build            |
 | `npm test`          | Run the test suite once (Vitest)        |
-| `npm run typecheck` | `tsc --noEmit`                          |
+| `npm run typecheck` | `tsc -b`                                |
 | `npm run lint`      | ESLint                                  |
 | `npm run format`    | Prettier                                |
 
