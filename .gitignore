@@ -27,4 +27,4 @@ tools/errata/out/
 *.sw?
 
 # Local working folder with downloaded repositories/rulebooks (not project data)
-eRepository/
+/eRepository/
