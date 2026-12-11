@@ -11,8 +11,8 @@
 //     v1 (`/` + the root tag, then `/` + each child tag) because it is the
 //     on-disk override key — which is exactly why the attribute/element kind
 //     has to ride along structurally rather than in the spelling.
-//   - `ConstraintRef` — a rule *at* an element, in its own namespace
-//     (`<element>#<name>`). `#` can't occur in an XML tag, so no element path
+//   - a constraint ref — a rule *at* an element, in its own namespace
+//     (`<element>#<name>`, built by `constraintPath`). `#` can't occur in an XML tag, so no element path
 //     can spell a constraint ref, and `parseNodeRef` splits the two apart
 //     without consulting the message.
 //
@@ -55,8 +55,6 @@ export interface PathIndex {
   readonly root: ElementPath
   /** `parent` extended by `element` — the same object on every repeat visit. */
   child(parent: ElementPath, element: MessageElement): ElementPath
-  /** A path this index has already built, or `undefined`. */
-  lookup(canonical: string): ElementPath | undefined
 }
 
 /** Create a `PathIndex` seeded with `root`'s own path (`/${root.xmlTag}`). */
@@ -91,7 +89,6 @@ export function createPathIndex(root: MessageElement): PathIndex {
       interned.set(canonical, path)
       return path
     },
-    lookup: (canonical) => interned.get(canonical),
   }
 }
 
@@ -102,28 +99,9 @@ export function createPathIndex(root: MessageElement): PathIndex {
  */
 export const CONSTRAINT_SEPARATOR = "#"
 
-/** A rule at an element — the deep link, the diagnostic target. */
-export interface ConstraintRef {
-  readonly element: ElementPath
-  readonly name: string
-  readonly canonical: string
-}
-
 /** The canonical string naming constraint `name` at the element path `path`. */
 export function constraintPath(path: string, name: string): string {
   return path + CONSTRAINT_SEPARATOR + name
-}
-
-/** A `ConstraintRef` for `name` at `element`. */
-export function constraintRef(
-  element: ElementPath,
-  name: string
-): ConstraintRef {
-  return {
-    element,
-    name,
-    canonical: constraintPath(element.canonical, name),
-  }
 }
 
 /** What a canonical string names: an element, or a constraint at one. */

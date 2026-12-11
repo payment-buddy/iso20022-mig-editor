@@ -2,12 +2,7 @@ import "fake-indexeddb/auto"
 import { afterEach, describe, expect, it } from "vitest"
 import type { ERepository } from "@/core/types/types"
 import { deleteDatabase } from "./db"
-import {
-  clearERepository,
-  hasERepository,
-  loadERepository,
-  saveERepository,
-} from "./eRepositoryStore"
+import { loadERepository, saveERepository } from "./eRepositoryStore"
 
 function makeRepository(areaCode: string): ERepository {
   return {
@@ -27,16 +22,14 @@ afterEach(async () => {
 })
 
 describe("eRepository persistence", () => {
-  it("returns null / false before anything is stored", async () => {
+  it("returns null before anything is stored", async () => {
     expect(await loadERepository()).toBeNull()
-    expect(await hasERepository()).toBe(false)
   })
 
   it("saves and loads an e-Repository round-trip", async () => {
     const repo = makeRepository("pacs")
     await saveERepository(repo)
 
-    expect(await hasERepository()).toBe(true)
     expect(await loadERepository()).toEqual(repo)
   })
 
@@ -56,18 +49,5 @@ describe("eRepository persistence", () => {
     const loaded = await loadERepository()
     expect(loaded?.businessAreas).toHaveLength(1)
     expect(loaded?.businessAreas[0].code).toBe("camt")
-  })
-
-  it("clears the stored e-Repository", async () => {
-    await saveERepository(makeRepository("pacs"))
-    await clearERepository()
-
-    expect(await hasERepository()).toBe(false)
-    expect(await loadERepository()).toBeNull()
-  })
-
-  it("clearing when empty is a no-op", async () => {
-    await expect(clearERepository()).resolves.toBeUndefined()
-    expect(await hasERepository()).toBe(false)
   })
 })

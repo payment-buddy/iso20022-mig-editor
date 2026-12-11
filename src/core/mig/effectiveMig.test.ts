@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { MessageImplementationGuide } from "@/core/types/types"
-import {
-  effectiveOverrides,
-  mergeOverrides,
-  resolveParentChain,
-} from "./effectiveMig"
+import { mergeOverrides, resolveParentChain } from "./effectiveMig"
 
 function mig(
   name: string,
@@ -149,7 +145,12 @@ describe("mergeOverrides (key-presence, tri-state)", () => {
   })
 })
 
-describe("effectiveOverrides", () => {
+describe("mergeOverrides over a resolved chain", () => {
+  const effectiveOverrides = (
+    leaf: MessageImplementationGuide,
+    all: MessageImplementationGuide[]
+  ) => mergeOverrides(resolveParentChain(leaf, all).chain)
+
   it("flattens the whole chain, the leaf winning", () => {
     const parent = mig("P", {
       elementOverrides: { "/Doc/Amt": { maxLength: 35, minOccurs: 1 } },

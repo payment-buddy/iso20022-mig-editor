@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { MessageElement } from "@/core/types/types"
-import {
-  constraintPath,
-  constraintRef,
-  createPathIndex,
-  parseNodeRef,
-} from "./path"
+import { constraintPath, createPathIndex, parseNodeRef } from "./path"
 
 function el(
   xmlTag: string,
@@ -72,18 +67,16 @@ describe("ElementPath", () => {
     const paths = createPathIndex(ROOT)
     const first = paths.child(paths.root, AMT)
     expect(paths.child(paths.root, AMT)).toBe(first)
-    expect(paths.lookup("/Document/Amt")).toBe(first)
-    expect(paths.lookup("/Document/Nope")).toBeUndefined()
   })
 })
 
 describe("constraint refs", () => {
   it("names a rule in its own namespace, not the element's", () => {
     const paths = createPathIndex(ROOT)
-    const ref = constraintRef(paths.child(paths.root, AMT), "AmtRule")
-    expect(ref.canonical).toBe("/Document/Amt#AmtRule")
-    expect(ref.element.canonical).toBe("/Document/Amt")
-    expect(ref.name).toBe("AmtRule")
+    const amt = paths.child(paths.root, AMT)
+    expect(constraintPath(amt.canonical, "AmtRule")).toBe(
+      "/Document/Amt#AmtRule"
+    )
   })
 
   it("a rule named like a sibling element no longer collides with it", () => {

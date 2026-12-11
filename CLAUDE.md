@@ -60,8 +60,9 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`core/model/`** — the model vocabulary shared across layers: `fields.ts` is
   the field registry (one spec per overridable field: label, applicability, ISO
   baseline, classification, rendering) that every field list derives from;
-  `path.ts` is the structured `ElementPath` / `ConstraintRef` and the per-message
-  `PathIndex` that builds and interns them.
+  `path.ts` is the structured `ElementPath`, the constraint-ref spelling
+  (`<element>#<rule>`) and the per-message `PathIndex` that builds and interns
+  paths.
 - **`core/erepository/`** — parses the uploaded `.iso20022` repository (a zip of
   XMI) via a streaming SAX parser (`eRepository.ts`), and resolves a message's
   element tree (`resolveMessage.ts`, `elementPath.ts`).

@@ -272,10 +272,6 @@ export type NumericFieldSpec = FieldSpec & {
 export const NUMERIC_FIELD_SPECS: readonly NumericFieldSpec[] =
   FIELD_SPECS.filter((s): s is NumericFieldSpec => s.kind === "number")
 
-/** Numeric facet keys (baseline is a `number | null`). */
-export const NUMERIC_FIELD_KEYS: readonly NumericFieldKey[] =
-  NUMERIC_FIELD_SPECS.map((s) => s.key)
-
 /** Fields that describe the data type (the Excel export's "Type" row). */
 export const TYPE_FACET_KEYS: readonly FieldKey[] = FIELD_SPECS.filter(
   (s) => s.typeFacet

@@ -45,19 +45,6 @@ const atPosition = (message: string, start: number) =>
   `${message} (at position ${start + 1})`
 
 /**
- * Validate a constraint expression's syntax for display. Returns `null` when the
- * field is empty (optional) or parses cleanly, otherwise a one-line message with
- * the 1-based character position, e.g. `Expected ")" (at position 24)`. Advisory
- * only — never blocks editing or export.
- */
-export function validateExpressionSyntax(src: string): string | null {
-  if (src.trim() === "") return null
-  const result = parseExpression(src)
-  if (result.ok) return null
-  return atPosition(result.error.message, result.error.start)
-}
-
-/**
  * Validate a constraint expression for display: first its syntax, then — when it
  * parses and an `owner` element is given — that each location path resolves to a
  * nested element/attribute of that owner. Returns one advisory message per issue

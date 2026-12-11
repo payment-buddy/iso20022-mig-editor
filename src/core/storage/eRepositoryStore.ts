@@ -23,16 +23,3 @@ export async function loadERepository(): Promise<ERepository | null> {
   )
   return result ?? null
 }
-
-/** Whether an e-Repository is stored (drives first-run routing without loading the payload). */
-export async function hasERepository(): Promise<boolean> {
-  const count = await withStore<number>(STORE_EREPOSITORY, (s) =>
-    s.count(RECORD_KEY)
-  )
-  return count > 0
-}
-
-/** Remove the stored e-Repository (e.g. before re-uploading a newer file). */
-export async function clearERepository(): Promise<void> {
-  await withStore(STORE_EREPOSITORY, (s) => s.delete(RECORD_KEY), "readwrite")
-}

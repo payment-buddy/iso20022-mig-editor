@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { Binary, Compare, ExprNode, Path } from "./ast"
 import { parseExpression } from "./parser"
-import { validateExpressionSyntax } from "./index"
+import { validateConstraintExpression } from "./index"
 
 /** Parse and assert success, returning the AST. */
 function ast(src: string): ExprNode {
@@ -196,16 +196,16 @@ describe("parseExpression — function argument checks", () => {
   })
 })
 
-describe("validateExpressionSyntax", () => {
-  it("returns null for empty and valid input", () => {
-    expect(validateExpressionSyntax("")).toBeNull()
-    expect(validateExpressionSyntax("  ")).toBeNull()
-    expect(validateExpressionSyntax("not(Amt = 0)")).toBeNull()
+describe("validateConstraintExpression, syntax only (no owner)", () => {
+  it("reports nothing for empty and valid input", () => {
+    expect(validateConstraintExpression("", null)).toEqual([])
+    expect(validateConstraintExpression("  ", null)).toEqual([])
+    expect(validateConstraintExpression("not(Amt = 0)", null)).toEqual([])
   })
 
-  it("returns a one-line message with a 1-based position", () => {
-    expect(validateExpressionSyntax("not(A = 1")).toMatch(
-      /Expected "\)" \(at position \d+\)/
-    )
+  it("reports a one-line message with a 1-based position", () => {
+    expect(validateConstraintExpression("not(A = 1", null)).toEqual([
+      expect.stringMatching(/Expected "\)" \(at position \d+\)/),
+    ])
   })
 })

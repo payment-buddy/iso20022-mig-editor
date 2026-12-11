@@ -72,14 +72,3 @@ export function resolveParentChain(
   chain.reverse()
   return { chain, missingParent }
 }
-
-/**
- * `mig`'s whole chain flattened — its ancestors and itself, leaf-last. Used as
- * the inherited baseline when normalizing a MIG that names this one as parent.
- */
-export function effectiveOverrides(
-  mig: MessageImplementationGuide,
-  allMigs: MessageImplementationGuide[]
-): ElementOverrides {
-  return mergeOverrides(resolveParentChain(mig, allMigs).chain)
-}

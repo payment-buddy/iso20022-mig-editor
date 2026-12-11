@@ -72,11 +72,6 @@ export function eligibleParents(
   )
 }
 
-/** A parent link pointing at `mig` — what the parent picker commits. */
-export function parentRefTo(mig: MessageImplementationGuide): ParentRef {
-  return { kind: "id", id: mig.id }
-}
-
 /** The `name:version` a parent link names, when it can be worked out. */
 export function parentKeyOf(
   ref: ParentRef | undefined,

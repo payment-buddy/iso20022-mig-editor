@@ -105,8 +105,8 @@ function isTextEditing(target: EventTarget | null): boolean {
 
 /**
  * MIG Editor. Loads the MIG by key, resolves its message in
- * the e-Repository, and shows the editable metadata block plus the element tree.
- * The inline-edit detail panel lands in a later slice.
+ * the e-Repository, and shows the editable metadata block, the element tree
+ * and the selected element's inline-edit detail panel.
  */
 export function MigEditor({
   migKey,
