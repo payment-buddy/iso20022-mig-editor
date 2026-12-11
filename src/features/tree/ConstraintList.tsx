@@ -59,7 +59,10 @@ export function ConstraintList({
   const allOpen = names.every((name) => open.includes(name))
 
   return (
-    <div className="flex flex-col gap-2 border-t border-border pt-3">
+    // No divider line above the list: its heading and frame already set it
+    // apart, and the top padding alone marks the step from the element's own
+    // fields.
+    <div className="flex flex-col gap-2 pt-3">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
           Constraints ({constraints.length})
