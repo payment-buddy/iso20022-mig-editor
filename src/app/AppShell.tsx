@@ -53,7 +53,7 @@ export function AppShell({
   /** Extra controls for the header's right cluster (e.g. global search). */
   headerExtra?: ReactNode
   /** The current route — marks the primary nav. */
-  route?: Route
+  route?: Route | undefined
 }) {
   const mainRef = useRef<HTMLElement>(null)
 

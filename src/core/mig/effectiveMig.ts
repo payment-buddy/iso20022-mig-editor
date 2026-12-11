@@ -38,7 +38,7 @@ export function mergeOverrides(
 export type ResolvedChain = {
   chain: MessageImplementationGuide[]
   /** A parent link that couldn't be resolved (not loaded) — chain stops below it. */
-  missingParent?: ParentRef
+  missingParent?: ParentRef | undefined
 }
 
 /**

@@ -27,7 +27,7 @@ export function ImportDuplicateDialog({
   duplicates: string[]
   onResolve: (resolution: DuplicateResolution) => void
   /** Provided only when a single same-family duplicate can be merged. */
-  onMerge?: () => void
+  onMerge?: (() => void) | undefined
 }) {
   const n = duplicates.length
   return (

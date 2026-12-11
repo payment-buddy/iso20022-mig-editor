@@ -116,7 +116,7 @@ export function MigEditor({
   migKey: string
   repo: ERepository
   /** xmlPath (or constraint-node path) to select once loaded — a search deep link. */
-  selectPath?: string
+  selectPath?: string | undefined
 }) {
   const [status, setStatus] = useState<Status>("loading")
   const [mig, setMig] = useState<MessageImplementationGuide | null>(null)

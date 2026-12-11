@@ -122,7 +122,7 @@ export interface MigProjection {
   leafDepth: number
   chain: MessageImplementationGuide[]
   /** A parent link that couldn't be resolved (chain stops below it). */
-  missingParent?: ParentRef
+  missingParent?: ParentRef | undefined
   /** Union of the chain's declared annotation-name lists, ancestor-first. */
   elementAnnotationNames: string[]
   constraintAnnotationNames: string[]
@@ -329,7 +329,7 @@ function unionNames(
 export function projectMig(
   message: MessageDefinition,
   chain: MessageImplementationGuide[],
-  missingParent?: ParentRef
+  missingParent?: ParentRef | undefined
 ): MigProjection {
   const layers = layersOf(chain)
   const fold = foldOverrides(chain, layers)

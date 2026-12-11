@@ -160,7 +160,7 @@ export interface MessageHit {
   xmlPath: string
   elementName: string
   field: HitField
-  detail?: string
+  detail?: string | undefined
   /** Identical values folded together; ordered newest-cluster first. */
   clusters: ValueCluster[]
   /** Newest identifier holding this hit — the default navigation target. */
@@ -177,7 +177,7 @@ export interface MigHit {
   xmlPath?: string
   elementName?: string
   field: HitField
-  detail?: string
+  detail?: string | undefined
   snippet: Snippet
 }
 

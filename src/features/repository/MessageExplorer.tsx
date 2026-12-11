@@ -38,7 +38,7 @@ export function MessageExplorer({
   repo: ERepository
   code: string
   /** xmlPath to select on mount — a deep link from global search. */
-  selectPath?: string
+  selectPath?: string | undefined
 }) {
   const resolved = resolveMessage(repo, code)
 
@@ -83,7 +83,7 @@ function MessageView({
 }: {
   repo: ERepository
   resolved: ResolvedMessage
-  selectPath?: string
+  selectPath?: string | undefined
 }) {
   const { area, current, versions } = resolved
   // The explorer is a zero-layer projection — same tree as the MIG editor,

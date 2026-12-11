@@ -44,7 +44,7 @@ const TABS: { id: Tab; label: string }[] = [
  * what is on screen and Back from a message restores it.
  */
 interface ViewState {
-  open?: string
+  open?: string | undefined
   q: string
   onChange: (open: string | undefined, q: string) => void
 }

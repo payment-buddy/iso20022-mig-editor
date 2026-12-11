@@ -22,7 +22,7 @@ export function undoToast({
   /** Names what just happened, e.g. "Moved EPC 1.0 to the Trash". */
   title: string
   /** Detail when the title can't carry it all, e.g. the names behind a count. */
-  description?: string
+  description?: string | undefined
   /** Reverses it. Runs after the toast closes itself. */
   onUndo: () => void
 }): void {

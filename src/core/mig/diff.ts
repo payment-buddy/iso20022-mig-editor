@@ -318,9 +318,9 @@ export function renderSide(
 
 export interface DeclaredDiffOptions {
   /** Path → schema index (from `buildPathOrder`); unknown paths sort last, alphabetically. */
-  order?: Map<string, number>
+  order?: Map<string, number> | undefined
   /** Resolve a path to its element's human name; falls back to the last path step. */
-  nameFor?: (path: string) => string | undefined
+  nameFor?: ((path: string) => string | undefined) | undefined
 }
 
 /** One side of a declared diff: key-presence decides, a stored `null` is "cleared". */

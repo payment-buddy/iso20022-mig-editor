@@ -19,9 +19,9 @@ export type Route =
   | { name: "home" } // MIG list
   | BrowseRoute
   // read-only explorer (#<shortCode|identifier>); `path` deep-links an element
-  | { name: "message"; code: string; path?: string }
+  | { name: "message"; code: string; path?: string | undefined }
   // editor (#mig/<name:version>); `path` deep-links an element/constraint node
-  | { name: "mig"; key: string; path?: string }
+  | { name: "mig"; key: string; path?: string | undefined }
   | { name: "history"; key: string } // revision history (#history/<name:version>)
   | { name: "compare"; a: string; b: string } // compare two MIGs
   | { name: "merge"; key: string } // merge an uploaded MIG into this one (#merge/<name:version>)
@@ -46,7 +46,10 @@ const MERGE_PREFIX = "merge/"
 // (encodeURIComponent'd) code/key before it, so it's an unambiguous delimiter.
 const SELECT_PATH_PARAM = "?path="
 
-function splitSelectPath(s: string): { base: string; path?: string } {
+function splitSelectPath(s: string): {
+  base: string
+  path?: string | undefined
+} {
   const i = s.indexOf(SELECT_PATH_PARAM)
   if (i === -1) return { base: s }
   const path = decodeURIComponent(s.slice(i + SELECT_PATH_PARAM.length))

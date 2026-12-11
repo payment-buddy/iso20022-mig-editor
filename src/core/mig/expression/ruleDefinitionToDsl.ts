@@ -62,7 +62,7 @@ export interface TranspileOptions {
    * member wire values. Without it — or when it returns `undefined` — membership
    * rules are skipped (fail closed). See `buildCodeListResolver`.
    */
-  resolveCodeList?: (codeSetName: string) => string[] | undefined
+  resolveCodeList?: ((codeSetName: string) => string[] | undefined) | undefined
 }
 
 interface XmlNode {

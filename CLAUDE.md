@@ -191,7 +191,11 @@ cells carry a glyph plus a screen-reader word.
   commas. `cn`/`cva` are registered as Tailwind functions for class sorting.
 - TS is strict (`strict: true`, target ES2023) with `noUnusedLocals`,
   `noUnusedParameters`, `noFallthroughCasesInSwitch`,
-  `noUncheckedSideEffectImports`, and `verbatimModuleSyntax` (use `import type` —
+  `noUncheckedSideEffectImports`, `exactOptionalPropertyTypes` (an optional
+  property is absent or a value, never an explicit `undefined` — the compile-time
+  half of the tri-state rule; a prop or option that really may be passed
+  `undefined` says so: `onCancel?: (() => void) | undefined`), and
+  `verbatimModuleSyntax` (use `import type` —
   inline `type` specifiers are fine, e.g. `import { useState, type SyntheticEvent }`).
 - Import from `@/...` (the `src` alias), not deep relative paths; group external
   packages before internal modules.

@@ -48,9 +48,9 @@ export function ConstraintList({
   /** The body of an open rule. */
   renderDetail: (constraint: ConstraintEntry) => ReactNode
   /** A rule's actions (its kebab menu), shown in its header open or closed. */
-  renderActions?: (constraint: ConstraintEntry) => ReactNode
+  renderActions?: ((constraint: ConstraintEntry) => ReactNode) | undefined
   /** Add a rule to the element (editor only); omitted, the list is read-only. */
-  onAdd?: () => void
+  onAdd?: (() => void) | undefined
 }) {
   // Read-only and nothing to list: no empty section.
   if (constraints.length === 0 && !onAdd) return null

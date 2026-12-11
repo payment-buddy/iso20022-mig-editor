@@ -59,7 +59,7 @@ interface MessageIndex {
 /** One field of one element that matched the query (derived lazily on a hit). */
 interface FieldMatch {
   field: HitField
-  detail?: string
+  detail?: string | undefined
   value: string
 }
 
@@ -372,7 +372,7 @@ export function searchMessages(
   const candidates: {
     record: ElementRecord
     field: HitField
-    detail?: string
+    detail?: string | undefined
     /** Precomputed sort score (lower first): field rank, name-prefix boost. */
     score: number
   }[] = []

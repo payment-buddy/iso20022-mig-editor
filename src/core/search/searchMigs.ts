@@ -66,7 +66,7 @@ export function searchMigs(
     const add = (
       field: HitField,
       value: string,
-      where?: { xmlPath: string; detail?: string }
+      where?: { xmlPath: string; detail?: string | undefined }
     ) => {
       if (!value || !matchesQuery(value.toLowerCase(), q)) return
       hits.push({

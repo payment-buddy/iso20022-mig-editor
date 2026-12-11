@@ -36,7 +36,7 @@ export function RepositoryUpload({
   /** Called after the file is parsed and persisted. */
   onLoaded: (repo: ERepository) => void
   /** When provided, renders a "Cancel" affordance (used in re-upload mode). */
-  onCancel?: () => void
+  onCancel?: (() => void) | undefined
 }) {
   const [status, setStatus] = useState<Status>("idle")
   const [error, setError] = useState<string | null>(null)
