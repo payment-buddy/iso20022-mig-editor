@@ -102,7 +102,7 @@ export function createPathIndex(root: MessageElement): PathIndex {
  */
 export const CONSTRAINT_SEPARATOR = "#"
 
-/** A rule at an element — the tree row, the deep link, the diagnostic target. */
+/** A rule at an element — the deep link, the diagnostic target. */
 export interface ConstraintRef {
   readonly element: ElementPath
   readonly name: string

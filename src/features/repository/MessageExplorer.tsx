@@ -1,10 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import {
-  CheckIcon,
-  ExportIcon,
-  FileDashedIcon,
-  PlusIcon,
-} from "@phosphor-icons/react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { ExportIcon, FileDashedIcon, PlusIcon } from "@phosphor-icons/react"
 import { CodeBadge } from "@/components/badges"
 import { PageBreadcrumb } from "@/components/page-breadcrumb"
 import { Button } from "@/components/ui/button"
@@ -28,10 +23,9 @@ import type {
   MessageElement,
 } from "@/core/types/types"
 import { projectMig } from "@/core/mig/projectMig"
-import { parseNodeRef } from "@/core/model/path"
 import { browseRoute, hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
-import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { DetailPanel, DetailSection, Field } from "@/components/ui/detail-panel"
 import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { downloadMessageYaml } from "./downloadMessage"
 
@@ -199,11 +193,15 @@ function MessageView({
         ref={treeRef}
         projection={projection}
         ariaLabel={`${current.name} structure`}
-        renderDetail={(sel) =>
+        renderDetail={(sel, _actions, constraints) =>
           sel?.kind === "constraint" ? (
-            <ConstraintDetail constraint={sel.constraint} path={sel.path} />
+            <ConstraintDetail constraint={sel.constraint} />
           ) : sel ? (
-            <ElementDetail element={sel.element} path={sel.path} />
+            <ElementDetail
+              element={sel.element}
+              path={sel.path}
+              constraints={constraints}
+            />
           ) : null
         }
       />
@@ -211,23 +209,10 @@ function MessageView({
   )
 }
 
-function ConstraintDetail({
-  constraint,
-  path,
-}: {
-  constraint: Constraint
-  path: string
-}) {
+/** The body of an open rule — its header (in the list) carries the name. */
+function ConstraintDetail({ constraint }: { constraint: Constraint }) {
   return (
-    <DetailPanel label="Constraint details">
-      <div className="flex items-center gap-1.5 font-medium">
-        <CheckIcon className="size-3.5 text-muted-foreground" aria-hidden />
-        {constraint.name}
-      </div>
-      <Field label="Kind">Constraint (rule)</Field>
-      <Field label="XML path">
-        <code className="text-xs">{parseNodeRef(path).path}</code>
-      </Field>
+    <DetailSection label="Constraint details">
       {constraint.definition && (
         <Field label="Definition">
           <span className="whitespace-pre-wrap">{constraint.definition}</span>
@@ -247,16 +232,19 @@ function ConstraintDetail({
           </code>
         </Field>
       )}
-    </DetailPanel>
+    </DetailSection>
   )
 }
 
 function ElementDetail({
   element,
   path,
+  constraints,
 }: {
   element: MessageElement
   path: string
+  /** The element's rule list, rendered at the bottom of the panel. */
+  constraints?: ReactNode
 }) {
   const e = element
   const range = (lo: number | null, hi: number | null) =>
@@ -319,6 +307,7 @@ function ElementDetail({
       {e.examples.length > 0 && (
         <Field label="Examples">{e.examples.join(", ")}</Field>
       )}
+      {constraints}
     </DetailPanel>
   )
 }

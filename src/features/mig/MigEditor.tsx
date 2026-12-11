@@ -60,8 +60,11 @@ import { ChangesPanel } from "./ChangesPanel"
 import { editorHistory, moveEditorHistory } from "./editorHistory"
 import { MigMetadata } from "./MigMetadata"
 import { MigElementDetail } from "./MigElementDetail"
-import { MigConstraintDetail } from "./MigConstraintDetail"
-import { MigStandardConstraintDetail } from "./MigStandardConstraintDetail"
+import { ConstraintActions, MigConstraintDetail } from "./MigConstraintDetail"
+import {
+  MigStandardConstraintDetail,
+  StandardConstraintActions,
+} from "./MigStandardConstraintDetail"
 import { useRevisionSnapshots } from "./useRevisionSnapshots"
 import { MigDiagnostics } from "./MigDiagnostics"
 import { SaveIndicator, type SaveState } from "./SaveIndicator"
@@ -653,7 +656,78 @@ export function MigEditor({
         onSelectionChange={(sel) => {
           selectedPathRef.current = sel?.path ?? null
         }}
-        renderDetail={(sel, actions) => {
+        renderConstraintActions={(sel, actions) => {
+          const elementPath = sel.parentPath
+          const name = sel.constraint.name
+          // Standard (ISO) and inherited rules can only be switched off — an
+          // overlay; this MIG's own can also be deleted.
+          if (sel.origin !== "own") {
+            return (
+              <StandardConstraintActions
+                projected={projection!.byPath
+                  .get(elementPath)!
+                  .constraints.find((c) => c.name === name)!}
+                leafDepth={projection!.leafDepth}
+                onSetDisabled={(disabled) =>
+                  persist(
+                    setConstraintOverrideField(
+                      mig,
+                      elementPath,
+                      name,
+                      "disabled",
+                      disabled
+                    )
+                  )
+                }
+                onClearDisabled={() =>
+                  persist(
+                    clearConstraintOverrideField(
+                      mig,
+                      elementPath,
+                      name,
+                      "disabled"
+                    )
+                  )
+                }
+              />
+            )
+          }
+          return (
+            <ConstraintActions
+              name={name}
+              disabled={
+                mig.elementOverrides[elementPath]?.additionalConstraints?.[name]
+                  ?.enabled === false
+              }
+              onToggleDisabled={(value) =>
+                // The off switch lives on the added constraint itself; enabling
+                // sets `enabled: true`, which `updateConstraint` prunes away.
+                persist(
+                  updateConstraint(mig, elementPath, name, { enabled: !value })
+                )
+              }
+              onDelete={() => {
+                persist(removeConstraint(mig, elementPath, name))
+                // The constraint is gone; fall back to selecting its element.
+                actions.select(elementPath)
+              }}
+            />
+          )
+        }}
+        onAddConstraint={(sel, actions) => {
+          // Unique within the element across standard + already-added.
+          const existing = [
+            ...sel.element.constraints.map((c) => c.name),
+            ...Object.keys(
+              mig.elementOverrides[sel.path]?.additionalConstraints ?? {}
+            ),
+          ]
+          const name = nextConstraintName(existing)
+          persist(addConstraint(mig, sel.path, name, { definition: "" }))
+          // Open the new constraint in the element's rule list.
+          actions.select(constraintPath(sel.path, name))
+        }}
+        renderDetail={(sel, actions, constraints) => {
           if (sel?.kind === "element") {
             return (
               // Keyed by path so navigating elements resets any in-progress edit.
@@ -669,22 +743,7 @@ export function MigEditor({
                 onClear={(field) =>
                   persist(clearOverrideField(mig, sel.path, field))
                 }
-                onAddConstraint={() => {
-                  // Unique within the element across standard + already-added.
-                  const existing = [
-                    ...sel.element.constraints.map((c) => c.name),
-                    ...Object.keys(
-                      mig.elementOverrides[sel.path]?.additionalConstraints ??
-                        {}
-                    ),
-                  ]
-                  const name = nextConstraintName(existing)
-                  persist(
-                    addConstraint(mig, sel.path, name, { definition: "" })
-                  )
-                  // Reveal and select the new constraint under its element.
-                  actions.select(constraintPath(sel.path, name))
-                }}
+                constraints={constraints}
               />
             )
           }
@@ -698,15 +757,12 @@ export function MigEditor({
               return (
                 <MigStandardConstraintDetail
                   key={sel.path}
-                  projected={
-                    projection!.byPath
-                      .get(elementPath)!
-                      .constraints.find((c) => c.name === name)!
-                  }
+                  projected={projection!.byPath
+                    .get(elementPath)!
+                    .constraints.find((c) => c.name === name)!}
                   leafDepth={projection!.leafDepth}
                   layers={projection!.layers}
                   element={elementAtPath(root, elementPath)}
-                  path={sel.path}
                   annotationNames={mig.constraintAnnotationNames ?? []}
                   onSetAnnotation={(annName, value) => {
                     const cur =
@@ -775,27 +831,6 @@ export function MigEditor({
                       )
                     )
                   }
-                  onSetDisabled={(disabled) =>
-                    persist(
-                      setConstraintOverrideField(
-                        mig,
-                        elementPath,
-                        name,
-                        "disabled",
-                        disabled
-                      )
-                    )
-                  }
-                  onClearDisabled={() =>
-                    persist(
-                      clearConstraintOverrideField(
-                        mig,
-                        elementPath,
-                        name,
-                        "disabled"
-                      )
-                    )
-                  }
                 />
               )
             }
@@ -814,14 +849,8 @@ export function MigEditor({
                 key={sel.path}
                 constraint={sel.constraint}
                 element={owner}
-                path={sel.path}
                 takenNames={takenNames}
                 annotationNames={mig.constraintAnnotationNames ?? []}
-                disabled={
-                  mig.elementOverrides[elementPath]?.additionalConstraints?.[
-                    current
-                  ]?.enabled === false
-                }
                 onRename={(name) => {
                   persist(updateConstraint(mig, elementPath, current, { name }))
                   // The path changed; keep the renamed constraint selected.
@@ -842,20 +871,6 @@ export function MigEditor({
                     updateConstraint(mig, elementPath, current, { annotations })
                   )
                 }
-                onToggleDisabled={(value) =>
-                  // The off switch lives on the added constraint itself; enabling
-                  // sets `enabled: true`, which `updateConstraint` prunes away.
-                  persist(
-                    updateConstraint(mig, elementPath, current, {
-                      enabled: !value,
-                    })
-                  )
-                }
-                onDelete={() => {
-                  persist(removeConstraint(mig, elementPath, current))
-                  // The constraint is gone; fall back to selecting its element.
-                  actions.select(elementPath)
-                }}
               />
             )
           }

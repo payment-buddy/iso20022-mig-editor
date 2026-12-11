@@ -145,6 +145,22 @@ async function clickMenuItem(
   await user.click(await screen.findByRole("menuitem", { name }))
 }
 
+type User = ReturnType<typeof userEvent.setup>
+
+/** A rule's header in the constraint list at the bottom of the element panel. */
+const ruleHeader = (name: RegExp | string) =>
+  screen.getByRole("button", { name })
+
+/** Open one of the selected element's rules → its constraint detail panel. */
+async function openRule(user: User, name: RegExp | string) {
+  await user.click(ruleHeader(name))
+}
+
+/** Add a rule to the selected element; it opens in the element panel. */
+async function addConstraint(user: User) {
+  await user.click(screen.getByRole("button", { name: /add constraint/i }))
+}
+
 afterEach(async () => {
   cleanup()
   window.location.hash = ""
@@ -686,8 +702,7 @@ describe("MigEditor", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("counts and hides disabled constraints via 'Hide excluded'", async () => {
-    const user = userEvent.setup()
+  it("lists a disabled constraint struck through, outside 'Hide excluded'", async () => {
     await saveMig({
       ...MIG,
       elementOverrides: {
@@ -701,37 +716,41 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    // The disabled rule is visible and feeds the toggle's count.
-    const rule = screen.getByRole("treeitem", { name: /constraint Off Rule$/i })
+    // The disabled rule is listed with its element, badged…
+    const rule = ruleHeader(/constraint Off Rule$/i)
     expect(within(rule).getByText("disabled")).toBeInTheDocument()
-    const toggle = screen.getByLabelText(/hide excluded \(1\)/i)
-    expect(toggle).toBeEnabled()
-
-    // Toggling on drops the disabled constraint from the tree.
-    await user.click(toggle)
-    expect(
-      screen.queryByRole("treeitem", { name: /constraint Off Rule$/i })
-    ).not.toBeInTheDocument()
+    // …but it is not a tree row, so the tree's toggle has nothing to hide.
+    expect(screen.getByLabelText(/hide excluded \(0\)/i)).toBeDisabled()
   })
 
-  it("adds a MIG-specific constraint, revealing and selecting it in the tree", async () => {
+  it("adds a MIG-specific constraint, opening it in the element panel", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    const panel = screen.getByRole("region", { name: /element details/i })
 
     // Root (Document) is selected by default; add a constraint to it.
-    await user.click(
-      within(panel).getByRole("button", { name: /add constraint/i })
-    )
+    await addConstraint(user)
 
-    // The constraint appears in the tree, tagged "added", and is now selected.
-    const node = await screen.findByRole("treeitem", {
+    // The constraint is listed, tagged "added", and is open with focus on it —
+    // its detail panel is right there to fill in.
+    const node = await screen.findByRole("button", {
       name: /constraint new constraint$/i,
     })
     expect(within(node).getByText("added")).toBeInTheDocument()
-    expect(node).toHaveAttribute("aria-selected", "true")
+    expect(node).toHaveAttribute("aria-expanded", "true")
+    expect(node).toHaveFocus()
+    expect(
+      screen.getByRole("region", { name: /constraint details/i })
+    ).toBeInTheDocument()
+    // It is not a tree row; its element stays the tree's selection.
+    expect(
+      screen.queryByRole("treeitem", { name: /new constraint/i })
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("treeitem", { name: "Document" })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
 
     // Persisted as a MIG-specific (additional) constraint on the root path.
     expect(
@@ -740,23 +759,45 @@ describe("MigEditor", () => {
     ).toEqual({ "New constraint": { definition: "" } })
   })
 
+  it("opens a deep-linked constraint in its element's panel", async () => {
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag/CdtTrfTxInfTag/AmtTag": {
+          additionalConstraints: { Mine: { definition: "Deep rule" } },
+        },
+      },
+    })
+    render(
+      <MigEditor
+        migKey={getMigKey(MIG)}
+        repo={REPO}
+        selectPath="/DocumentTag/CdtTrfTxInfTag/AmtTag#Mine"
+      />
+    )
+
+    // The owning element is revealed and selected in the tree…
+    expect(
+      await screen.findByRole("treeitem", { name: "Amt" })
+    ).toHaveAttribute("aria-selected", "true")
+    // …and the rule is open beside it.
+    expect(ruleHeader(/constraint mine/i)).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    )
+    const panel = screen.getByRole("region", { name: /constraint details/i })
+    expect(within(panel).getByText("Deep rule")).toBeInTheDocument()
+  })
+
   it("gives each added constraint a non-duplicate name", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    // Add once (selection moves to the new constraint), re-select the element,
-    // then add again — the second name must not collide with the first.
-    const add = async () => {
-      const panel = screen.getByRole("region", { name: /element details/i })
-      await user.click(
-        within(panel).getByRole("button", { name: /add constraint/i })
-      )
-    }
-    await add()
-    await user.click(screen.getByRole("treeitem", { name: "Document" }))
-    await add()
+    // Add twice — the second name must not collide with the first.
+    await addConstraint(user)
+    await addConstraint(user)
 
     const names = Object.keys(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
@@ -771,13 +812,8 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    // Add a constraint (selection moves to it → constraint detail panel).
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
-    await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
     const panel = await screen.findByRole("region", {
       name: /constraint details/i,
     })
@@ -807,12 +843,8 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
-    await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
     const panel = await screen.findByRole("region", {
       name: /constraint details/i,
     })
@@ -841,17 +873,10 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
     await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
-    const panel = await screen.findByRole("region", {
-      name: /constraint details/i,
-    })
-    await user.click(
-      within(panel).getByRole("button", { name: /constraint actions/i })
+      screen.getByRole("button", { name: /constraint actions/i })
     )
     await user.click(await screen.findByRole("menuitem", { name: /disable/i }))
 
@@ -878,14 +903,14 @@ describe("MigEditor", () => {
     await saveMig(guide)
     render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    await user.click(screen.getByRole("treeitem", { name: /constraint mine/i }))
-
-    const panel = screen.getByRole("region", { name: /constraint details/i })
-    expect(within(panel).getByText("disabled")).toBeInTheDocument()
+    // The header says so, open or not — and the menu is there too.
+    expect(
+      within(ruleHeader(/constraint mine/i)).getByText("disabled")
+    ).toBeInTheDocument()
 
     // The menu offers Enable (not Disable) while the rule is off.
     await user.click(
-      within(panel).getByRole("button", { name: /constraint actions/i })
+      screen.getByRole("button", { name: /constraint actions/i })
     )
     await user.click(await screen.findByRole("menuitem", { name: /enable/i }))
 
@@ -896,18 +921,14 @@ describe("MigEditor", () => {
     ).toEqual({ Mine: { definition: "" } })
   })
 
-  it("renames an added constraint, keeping it selected in the tree", async () => {
+  it("renames an added constraint, keeping it open", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
-    await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
     const panel = await screen.findByRole("region", {
       name: /constraint details/i,
     })
@@ -922,15 +943,15 @@ describe("MigEditor", () => {
     await user.type(input, "Settlement rule")
     await user.tab() // blur commits
 
-    // Renamed in storage and re-selected in the tree under its new path.
+    // Renamed in storage and still open under its new name.
     expect(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
         ?.additionalConstraints
     ).toEqual({ "Settlement rule": { definition: "" } })
-    const node = await screen.findByRole("treeitem", {
+    const node = await screen.findByRole("button", {
       name: /constraint settlement rule$/i,
     })
-    expect(node).toHaveAttribute("aria-selected", "true")
+    expect(node).toHaveAttribute("aria-expanded", "true")
   })
 
   it("rejects a rename that duplicates a sibling constraint name", async () => {
@@ -939,19 +960,14 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    // Two constraints on the root; the second stays selected.
-    const add = async () => {
-      const p = screen.getByRole("region", { name: /element details/i })
-      await user.click(
-        within(p).getByRole("button", { name: /add constraint/i })
-      )
-    }
-    await add()
-    await user.click(screen.getByRole("treeitem", { name: "Document" }))
-    await add()
+    // Two constraints on the root; both stay open, the second last.
+    await addConstraint(user)
+    await addConstraint(user)
 
     // Try to rename "New constraint 2" → "New constraint" (taken): no change.
-    const panel = screen.getByRole("region", { name: /constraint details/i })
+    const panel = screen
+      .getAllByRole("region", { name: /constraint details/i })
+      .at(-1)!
     await user.click(
       within(panel).getByRole("button", { name: "Edit Constraint name" })
     )
@@ -994,13 +1010,12 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={repo} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    // Select the standard constraint (a child of the expanded root).
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    )
+    // Open the standard constraint of the (selected) root.
+    await openRule(user, /constraint stdrule/i)
 
     const panel = screen.getByRole("region", { name: /constraint details/i })
-    expect(within(panel).getByText("StdRule")).toBeInTheDocument()
+    // The name is the header's alone — the body doesn't repeat it.
+    expect(within(panel).queryByText("StdRule")).not.toBeInTheDocument()
     // Name stays read-only and a standard rule can't be deleted (definition and
     // expression are overlay-editable below).
     expect(
@@ -1066,9 +1081,7 @@ describe("MigEditor", () => {
     await saveMig(child)
     render(<MigEditor migKey={getMigKey(child)} repo={repo} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    )
+    await openRule(user, /constraint stdrule/i)
     const panel = screen.getByRole("region", { name: /constraint details/i })
 
     // Expression is inherited from the parent's overlay → the parent's
@@ -1119,13 +1132,10 @@ describe("MigEditor", () => {
     await saveMig(MIG)
     render(<MigEditor migKey={getMigKey(MIG)} repo={stdRuleRepo()} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    )
+    await openRule(user, /constraint stdrule/i)
 
-    const panel = screen.getByRole("region", { name: /constraint details/i })
     await user.click(
-      within(panel).getByRole("button", { name: /constraint actions/i })
+      screen.getByRole("button", { name: /constraint actions/i })
     )
     await user.click(await screen.findByRole("menuitem", { name: /disable/i }))
 
@@ -1156,17 +1166,15 @@ describe("MigEditor", () => {
     await saveMig(child)
     render(<MigEditor migKey={getMigKey(child)} repo={stdRuleRepo()} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    )
+    await openRule(user, /constraint stdrule/i)
 
-    const panel = screen.getByRole("region", { name: /constraint details/i })
+    const header = ruleHeader(/constraint stdrule/i)
     // The inherited disable is reflected as a badge.
-    expect(within(panel).getByText("disabled")).toBeInTheDocument()
+    expect(within(header).getByText("disabled")).toBeInTheDocument()
 
     // The rule is off, so the menu offers Enable (and no Reset — not own here).
     await user.click(
-      within(panel).getByRole("button", { name: /constraint actions/i })
+      screen.getByRole("button", { name: /constraint actions/i })
     )
     const enable = await screen.findByRole("menuitem", { name: /enable/i })
     expect(
@@ -1182,11 +1190,8 @@ describe("MigEditor", () => {
 
     // The re-enable shows an "enabled" badge in place of "disabled" (the override
     // has no field change, so this is the only signal for the green tint).
-    expect(within(panel).queryByText("disabled")).not.toBeInTheDocument()
-    expect(within(panel).getByText("enabled")).toBeInTheDocument()
-    // …and the tree node badges the re-enabled rule too.
-    const node = screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    expect(within(node).getByText("enabled")).toBeInTheDocument()
+    expect(within(header).queryByText("disabled")).not.toBeInTheDocument()
+    expect(within(header).getByText("enabled")).toBeInTheDocument()
   })
 
   it("re-enabling an own-disabled standard rule clears the override (no separate reset)", async () => {
@@ -1202,13 +1207,10 @@ describe("MigEditor", () => {
     await saveMig(guide)
     render(<MigEditor migKey={getMigKey(guide)} repo={stdRuleRepo()} />)
     await screen.findByRole("treeitem", { name: "Document" })
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint stdrule/i })
-    )
+    await openRule(user, /constraint stdrule/i)
 
-    const panel = screen.getByRole("region", { name: /constraint details/i })
     await user.click(
-      within(panel).getByRole("button", { name: /constraint actions/i })
+      screen.getByRole("button", { name: /constraint actions/i })
     )
     // No "Reset to inherited" — the toggle handles reverting to the baseline.
     const enable = await screen.findByRole("menuitem", { name: /enable/i })
@@ -1258,14 +1260,12 @@ describe("MigEditor", () => {
 
     await user.click(screen.getByRole("checkbox", { name: /only changes/i }))
 
-    // The changed element, its added constraint, and the ancestor remain…
+    // The changed element and its ancestor remain (its added constraint is in
+    // the detail pane, not a row)…
     expect(
       screen.getByRole("treeitem", { name: "Document" })
     ).toBeInTheDocument()
     expect(screen.getByRole("treeitem", { name: /GrpHdr/ })).toBeInTheDocument()
-    expect(
-      screen.getByRole("treeitem", { name: /constraint myrule/i })
-    ).toBeInTheDocument()
     // …while unchanged siblings are filtered out.
     expect(
       screen.queryByRole("treeitem", { name: /Rate/ })
@@ -1370,7 +1370,7 @@ describe("MigEditor", () => {
     expect(within(item).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
   })
 
-  it("does not tint an element that has only a constraint override, but tints the constraint", async () => {
+  it("chips an element whose only change is a constraint, and the constraint itself", async () => {
     const guide: MessageImplementationGuide = {
       ...MIG,
       elementOverrides: {
@@ -1383,15 +1383,16 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: /Document/ })
 
-    // The element itself carries no element-field override → no layer chip.
+    // The rule has no row of its own, so its element's row carries the ★ chip
+    // — the only place the tree can say this MIG changed something here.
     const doc = screen.getByRole("treeitem", { name: /Document/ })
-    expect(within(doc).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
-    // The added constraint row carries the ★ chip itself.
-    const con = screen.getByRole("treeitem", { name: /constraint mine/i })
+    expect(within(doc).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
+    // The added constraint carries it too, in the list.
+    const con = ruleHeader(/constraint mine/i)
     expect(within(con).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
   })
 
-  it("marks a disabled added constraint (`enabled: false`) in the tree", async () => {
+  it("marks a disabled added constraint (`enabled: false`) in the list", async () => {
     const guide: MessageImplementationGuide = {
       ...MIG,
       elementOverrides: {
@@ -1404,7 +1405,7 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(guide)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: /Document/ })
 
-    const con = screen.getByRole("treeitem", { name: /constraint mine/i })
+    const con = ruleHeader(/constraint mine/i)
     expect(within(con).getByText("disabled")).toBeInTheDocument()
     expect(con.querySelector(".line-through")?.textContent).toContain("Mine")
   })
@@ -1444,11 +1445,9 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(guide)} repo={repo} />)
     await screen.findByRole("treeitem", { name: /Document/ })
 
-    const overlaid = screen.getByRole("treeitem", {
-      name: /constraint stdrule/i,
-    })
+    const overlaid = ruleHeader(/constraint stdrule/i)
     expect(within(overlaid).getByTitle("EPC Guide 1.0")).toHaveTextContent("★")
-    const plain = screen.getByRole("treeitem", { name: /constraint plain/i })
+    const plain = ruleHeader(/constraint plain/i)
     expect(within(plain).queryByTitle("EPC Guide 1.0")).not.toBeInTheDocument()
   })
 
@@ -1475,9 +1474,7 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: "Document" })
 
     // The inherited constraint is visible (it isn't in this MIG's own overrides).
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint inhrule/i })
-    )
+    await openRule(user, /constraint inhrule/i)
     const panel = screen.getByRole("region", { name: /constraint details/i })
     // It uses the overlay panel: no rename/delete, but an editable expression.
     expect(
@@ -1509,19 +1506,12 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
-    await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
-    const panel = await screen.findByRole("region", {
-      name: /constraint details/i,
-    })
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
 
     const deleteFromMenu = async () => {
       await user.click(
-        within(panel).getByRole("button", { name: /constraint actions/i })
+        screen.getByRole("button", { name: /constraint actions/i })
       )
       await user.click(await screen.findByRole("menuitem", { name: /delete/i }))
     }
@@ -1533,11 +1523,10 @@ describe("MigEditor", () => {
         name: "Cancel",
       })
     )
-    expect(
-      screen.getByRole("treeitem", { name: /constraint new constraint$/i })
-    ).toBeInTheDocument()
+    expect(ruleHeader(/constraint new constraint$/i)).toBeInTheDocument()
 
-    // Confirming removes it and selection falls back to the owning element.
+    // Confirming removes it and selection falls back to the owning element,
+    // whose panel now lists none.
     await deleteFromMenu()
     await user.click(
       within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -1546,8 +1535,13 @@ describe("MigEditor", () => {
     )
 
     expect(
-      screen.queryByRole("treeitem", { name: /constraint new constraint$/i })
+      screen.queryByRole("button", { name: /constraint new constraint$/i })
     ).not.toBeInTheDocument()
+    expect(
+      within(
+        screen.getByRole("region", { name: /element details/i })
+      ).getByText("Constraints (0)")
+    ).toBeInTheDocument()
     expect(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
@@ -2328,7 +2322,7 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: "Document" })
 
     // Select the inherited constraint → the standard/inherited detail panel.
-    await user.click(screen.getByRole("treeitem", { name: "Constraint R1" }))
+    await openRule(user, "Constraint R1")
     const panel = await screen.findByRole("region", {
       name: /constraint details/i,
     })
@@ -2370,13 +2364,8 @@ describe("MigEditor", () => {
     await screen.findByRole("treeitem", { name: "Document" })
     const meta = screen.getByRole("region", { name: /mig metadata/i })
 
-    // Add a constraint (selection moves to it → constraint detail panel).
-    const elementPanel = screen.getByRole("region", {
-      name: /element details/i,
-    })
-    await user.click(
-      within(elementPanel).getByRole("button", { name: /add constraint/i })
-    )
+    // Add a constraint (it opens → constraint detail panel).
+    await addConstraint(user)
     const panel = await screen.findByRole("region", {
       name: /constraint details/i,
     })

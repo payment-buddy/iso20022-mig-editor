@@ -2,13 +2,11 @@ import type { ReactNode } from "react"
 import {
   ArrowCounterClockwiseIcon,
   CheckIcon,
-  GavelIcon,
   ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
 import type { MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
-import { parseNodeRef } from "@/core/model/path"
 import {
   projectedBelow,
   touchedAt,
@@ -16,15 +14,54 @@ import {
   type Projected,
   type ProjectedConstraint,
 } from "@/core/mig/projectMig"
-import { MutedBadge, OwnBadge } from "@/components/badges"
-import { DotsMenu, type DotsMenuItem } from "@/components/ui/dots-menu"
+import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { DetailSection } from "@/components/ui/detail-panel"
 import { ProvenanceChip } from "./ProvenanceChip"
 
 /**
- * Detail panel for a standard (ISO) or inherited constraint.
- * The name is read-only (the rule's identity), but the MIG can overlay its
+ * The kebab menu of a standard (ISO) or inherited constraint, shown in the
+ * rule's header in the constraint list. One action — Disable / Enable — and no
+ * Delete: a rule this MIG didn't add can't be removed. There's no separate
+ * "reset to inherited" either: the toggle is tri-state and drops the override
+ * when it returns to the inherited baseline.
+ */
+export function StandardConstraintActions({
+  projected,
+  leafDepth,
+  onSetDisabled,
+  onClearDisabled,
+}: {
+  projected: ProjectedConstraint
+  leafDepth: number
+  onSetDisabled: (value: boolean) => void
+  onClearDisabled: () => void
+}) {
+  // The rule is off when the effective override says so.
+  const disabledBaseline =
+    projectedBelow(projected.disabled, leafDepth).value === true
+  const disabledEffective = projected.disabled.effective === true
+  const toggleDisabled = () => {
+    const value = !disabledEffective
+    if (value === disabledBaseline) onClearDisabled()
+    else onSetDisabled(value)
+  }
+  return (
+    <DotsMenu
+      label="Constraint actions"
+      items={[
+        disabledEffective
+          ? { label: "Enable", icon: CheckIcon, onSelect: toggleDisabled }
+          : { label: "Disable", icon: ProhibitIcon, onSelect: toggleDisabled },
+      ]}
+    />
+  )
+}
+
+/**
+ * Body of a standard (ISO) or inherited constraint in the constraint list.
+ * The name is read-only (the rule's identity, shown in its header along with
+ * its state and `StandardConstraintActions`), but the MIG can overlay its
  * **definition** and a formal **expression** — tri-state like every other
  * override (absent = inherit, value = set), each with a "Reset to inherited"
  * affordance naming the MIG the baseline comes from, and the expression with
@@ -35,14 +72,11 @@ export function MigStandardConstraintDetail({
   leafDepth,
   layers,
   element,
-  path,
   annotationNames,
   onSetDefinition,
   onClearDefinition,
   onSetExpression,
   onClearExpression,
-  onSetDisabled,
-  onClearDisabled,
   onSetAnnotation,
 }: {
   /** The projected constraint — ISO/declared base plus every layer's touches. */
@@ -53,16 +87,12 @@ export function MigStandardConstraintDetail({
   layers: Layer[]
   /** The element this constraint is attached to — paths resolve against it. */
   element: MessageElement | null
-  /** Full xmlPath of the constraint (for display). */
-  path: string
   /** Declared constraint-annotation names of the **current** MIG (own list). */
   annotationNames: string[]
   onSetDefinition: (value: string | null) => void
   onClearDefinition: () => void
   onSetExpression: (value: string | null) => void
   onClearExpression: () => void
-  onSetDisabled: (value: boolean) => void
-  onClearDisabled: () => void
   /** Set/clear (empty value clears) one annotation overlay for the constraint. */
   onSetAnnotation: (name: string, value: string) => void
 }) {
@@ -108,49 +138,10 @@ export function MigStandardConstraintDetail({
     element
   )
 
-  // Disable toggle (tri-state): the rule is off when the effective override says
-  // so; toggling back to the inherited baseline drops the override.
-  const disabledBelow = projectedBelow(projected.disabled, leafDepth)
-  const disabledBaseline = disabledBelow.value === true
   const disabledEffective = projected.disabled.effective === true
-  const toggleDisabled = () => {
-    const value = !disabledEffective
-    if (value === disabledBaseline) onClearDisabled()
-    else onSetDisabled(value)
-  }
-
-  // Disabling/enabling lives in a kebab menu on the name row — like the
-  // added-constraint panel, but with no Delete (a standard/inherited rule can't
-  // be removed). There's no separate "reset to inherited": `toggleDisabled`
-  // already drops the override when it returns to the inherited baseline.
-  const actions: DotsMenuItem[] = [
-    disabledEffective
-      ? { label: "Enable", icon: CheckIcon, onSelect: toggleDisabled }
-      : { label: "Disable", icon: ProhibitIcon, onSelect: toggleDisabled },
-  ]
-
-  // This MIG explicitly turned a rule back on that an ancestor disabled — the one
-  // override with no visible field change, so it gets its own badge.
-  const reEnabled = projected.disabled.stack.some(
-    (t) => t.layer.depth === leafDepth && t.value === false
-  )
 
   return (
-    <DetailPanel label="Constraint details">
-      <div className="flex items-center gap-1.5 font-medium">
-        <GavelIcon
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-        <span className="min-w-0 flex-1 truncate">{projected.name}</span>
-        {disabledEffective && <MutedBadge>disabled</MutedBadge>}
-        {reEnabled && <OwnBadge>enabled</OwnBadge>}
-        <DotsMenu label="Constraint actions" items={actions} />
-      </div>
-      <Field label="XML path">
-        <code className="text-xs">{parseNodeRef(path).path}</code>
-      </Field>
-
+    <DetailSection label="Constraint details">
       <OverrideField
         label="Definition"
         overridden={definition.overridden}
@@ -239,7 +230,7 @@ export function MigStandardConstraintDetail({
           Disabling this rule is looser than the original.
         </p>
       )}
-    </DetailPanel>
+    </DetailSection>
   )
 }
 

@@ -95,7 +95,9 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   explorer: `treeModel.ts` (pure flatten/filter over `MigNode`),
   `treeKeymap.ts`, `TreeView.tsx`, `TreeToolbar.tsx`, `Breadcrumb.tsx`, and
   `layers.ts` (the per-depth layer identity: colour *and* ordinal glyph, never
-  colour alone).
+  colour alone). The tree's rows are **elements only**: an element's rules are
+  listed at the bottom of its detail panel (`ConstraintList.tsx`), and
+  selecting a rule ref selects its element and opens the rule there.
 - **`features/repository/`** — repository upload + read-only message explorer
   (which renders a zero-layer projection, so there is no second tree path).
 - **`features/mig/`** — the MIG editor and all MIG-related screens (history,
@@ -169,7 +171,8 @@ of truth (`app/routes.ts` `parseHash`/`hashFor`/`navigate`). `App.tsx` gates the
 whole app on a state machine — load repo → `upload` / `ready` / `updating` /
 `error` (recovery screen when IndexedDB can't be opened). Routes carrying a MIG
 name it by `name:version`; `#<code>` and `#mig/<key>` take an optional
-`?path=<node>` that deep-links a tree node (a rule spells `<element>#<rule>`).
+`?path=<node>` that deep-links a node (a rule spells `<element>#<rule>`, and
+opens in its element's detail panel).
 
 ### Keyboard & accessibility
 

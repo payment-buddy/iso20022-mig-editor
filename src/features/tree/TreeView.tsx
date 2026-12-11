@@ -15,7 +15,7 @@ import type { Constraint, MessageElement } from "@/core/types/types"
 import type { FieldKey } from "@/core/model/fields"
 import type { MigProjection } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
-import { MutedBadge, OwnBadge } from "@/components/badges"
+import { MutedBadge } from "@/components/badges"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import {
   ResizableHandle,
@@ -28,37 +28,57 @@ import {
   buildFilter,
   cardinality,
   collectExpandable,
+  constraintsAt,
   countExcluded,
   flattenTree,
   type ChangesScope,
+  type ConstraintEntry,
   type ConstraintOrigin,
   type TreeRow,
 } from "./treeModel"
 import { treeKeyAction, isTreeKey } from "./treeKeymap"
 import { identityAt, layerIdentities, type LayerIdentity } from "./layers"
 import { Breadcrumb } from "./Breadcrumb"
+import { ConstraintList } from "./ConstraintList"
 import { LayerChip } from "./LayerChip"
 import { TreeToolbar } from "./TreeToolbar"
 
-/** The focused/selected node, handed to the detail-panel renderer (selection follows focus). */
-export type SelectedNode =
-  | { kind: "element"; element: MessageElement; path: string }
-  | {
-      kind: "constraint"
-      constraint: Constraint
-      path: string
-      /** xmlPath of the owning element. */
-      parentPath: string
-      /** Standard (ISO), this MIG's own, or an inherited (parent-MIG) constraint. */
-      origin: ConstraintOrigin
-    }
+/** The selected tree row's element. */
+export type SelectedElement = {
+  kind: "element"
+  element: MessageElement
+  path: string
+}
+
+/**
+ * The selected node, handed to the detail-panel renderer. The tree selects
+ * elements (selection follows focus); a rule is selected *within* its element,
+ * by opening it in the constraint list at the bottom of the element's panel.
+ */
+export type SelectedNode = SelectedElement | SelectedConstraint
+
+/** One of the selected element's rules. */
+export type SelectedConstraint = {
+  kind: "constraint"
+  constraint: Constraint
+  path: string
+  /** xmlPath of the owning element. */
+  parentPath: string
+  /** Standard (ISO), this MIG's own, or an inherited (parent-MIG) constraint. */
+  origin: ConstraintOrigin
+}
 
 /** Imperative tree actions handed to the detail-panel renderer. */
 export type TreeActions = {
   /**
-   * Focus and select the node at `path`. If it isn't rendered yet (e.g. a
-   * constraint the detail panel just added to the MIG), focus lands on it once
-   * it next appears.
+   * Select the node at `path` — an element, or a rule (`<element>#<rule>`),
+   * which selects its element and opens the rule in its panel. If it
+   * isn't rendered yet (e.g. a constraint the detail panel just added to the
+   * MIG), focus lands on it once it next appears.
+   *
+   * Focus follows the caller: from the detail panel it stays there (on the
+   * rule's header, for a rule); from outside the tree (the handle) it goes to
+   * the element's row, so the tree's keys keep working after a jump.
    */
   select: (path: string) => void
 }
@@ -66,16 +86,21 @@ export type TreeActions = {
 /** Imperative handle for selecting a node from outside the tree (e.g. diagnostics). */
 export type TreeViewHandle = TreeActions
 
-function toSelected(row: TreeRow): SelectedNode {
-  return row.kind === "constraint"
-    ? {
-        kind: "constraint",
-        constraint: row.constraint,
-        path: row.path,
-        parentPath: row.parentPath ?? "",
-        origin: row.origin,
-      }
-    : { kind: "element", element: row.node.element, path: row.path }
+function toSelectedElement(row: TreeRow): SelectedElement {
+  return { kind: "element", element: row.node.element, path: row.path }
+}
+
+function toSelectedConstraint(
+  entry: ConstraintEntry,
+  elementPath: string
+): SelectedConstraint {
+  return {
+    kind: "constraint",
+    constraint: entry.constraint,
+    path: entry.path,
+    parentPath: elementPath,
+    origin: entry.origin,
+  }
 }
 
 /**
@@ -87,6 +112,12 @@ function toSelected(row: TreeRow): SelectedNode {
  * and the Changes overview. Shared by the read-only Message Explorer (a
  * zero-layer projection) and the MIG Editor.
  *
+ * The tree is elements only. An element's rules are listed at the bottom of
+ * its detail panel: `renderDetail` is handed that list (`constraints`) to
+ * place inside the element panel, and is called again, separately, for the
+ * body of each rule that is open in it. Several can be open; the one opened
+ * last is the *current* rule — the selection callers hear about.
+ *
  * Internal state (expansion, focus, filter) initializes from the projection's
  * root, so callers must remount (via `key`) when the message changes.
  */
@@ -94,6 +125,8 @@ export function TreeView({
   projection,
   ariaLabel,
   renderDetail,
+  renderConstraintActions,
+  onAddConstraint,
   onSelectionChange,
   highlightDepth = null,
   ref,
@@ -107,8 +140,26 @@ export function TreeView({
   ariaLabel: string
   renderDetail: (
     selected: SelectedNode | null,
+    actions: TreeActions,
+    /**
+     * The element's rule list — passed with an element selection only, for the
+     * caller to render at the bottom of its element panel.
+     */
+    constraints?: ReactNode
+  ) => ReactNode
+  /**
+   * A rule's actions (its kebab menu), shown in the rule's header whether it
+   * is open or not. Omit for a read-only tree.
+   */
+  renderConstraintActions?: (
+    constraint: SelectedConstraint,
     actions: TreeActions
   ) => ReactNode
+  /**
+   * Add a rule to the selected element — the constraint list's "Add
+   * constraint" button. Omit for a read-only tree (no button).
+   */
+  onAddConstraint?: (element: SelectedElement, actions: TreeActions) => void
   /** Fires when the selected node changes (e.g. for the editor's jump keys). */
   onSelectionChange?: (selected: SelectedNode | null) => void
   /** Chain depth to highlight (chain-bar hover): rows it touched get a wash. */
@@ -129,6 +180,16 @@ export function TreeView({
     () => new Set([root.path])
   )
   const [focusedPath, setFocusedPath] = useState<string | null>(null)
+  // The rules open in the detail panel, and which of them is current (the
+  // one opened last). Keyed by their element's path, so it lapses by itself
+  // when the selection moves on (however it moves — a click, a key, a filter
+  // dropping the row) and every newly selected element starts with its rules
+  // collapsed.
+  const [ruleView, setRuleView] = useState<{
+    path: string
+    open: string[]
+    current: string | null
+  } | null>(null)
   const [filter, setFilter] = useState("")
   const [hideExcluded, setHideExcluded] = useState(false)
   const [changesOnly, setChangesOnly] = useState(false)
@@ -183,8 +244,29 @@ export function TreeView({
       : (rows[0]?.path ?? null)
   const active = rows.find((n) => n.path === activeId) ?? rows[0]
 
-  // Surface selection changes to the caller (jump keys, breadcrumbs).
-  const selected = active ? toSelected(active) : null
+  // The selected element's rules, and what the detail pane shows of them.
+  const constraints = useMemo(
+    () => (active ? constraintsAt(active.node, leafDepth) : []),
+    [active, leafDepth]
+  )
+  // Guarded against rules that have since gone (deleted, renamed, undone).
+  const view = ruleView?.path === activeId ? ruleView : null
+  const openRules = constraints
+    .map((c) => c.constraint.name)
+    .filter((name) => view?.open.includes(name))
+  const currentConstraint =
+    (view?.current != null &&
+      openRules.includes(view.current) &&
+      constraints.find((c) => c.constraint.name === view.current)) ||
+    null
+
+  // Surface selection changes to the caller (jump keys, breadcrumbs): the
+  // current rule if there is one, else the element.
+  const selectedElement = active ? toSelectedElement(active) : null
+  const selected: SelectedNode | null =
+    active && currentConstraint
+      ? toSelectedConstraint(currentConstraint, active.path)
+      : selectedElement
   const selectedPath = selected?.path ?? null
   useEffect(() => {
     onSelectionChange?.(selected)
@@ -208,24 +290,29 @@ export function TreeView({
       return next
     })
 
+  // Picking a row in the tree (click or key) selects the *element*: it drops
+  // no rule is current any more, even when the row was already the selected
+  // one. Its open rules stay open — that is the user's reading layout.
+  const selectElement = (path: string) =>
+    setRuleView((prev) =>
+      prev?.path === path ? { ...prev, current: null } : null
+    )
   const focusNode = (path: string) => {
     setFocusedPath(path)
+    selectElement(path)
     nodeRefs.current.get(path)?.focus()
   }
 
-  // Open every ancestor of `ref` so the target is reachable (its parent may be
-  // collapsed). A constraint ref names its owning element, which must itself be
-  // open for the rule row to exist. Element paths are absolute, so parts[0] is
-  // "" and parts[1] is the root — the first real ancestor prefix is parts[0..2]
+  // Open every ancestor of `ref`'s element so its row is reachable (its parent
+  // may be collapsed). Element paths are absolute, so parts[0] is "" and
+  // parts[1] is the root — the first real ancestor prefix is parts[0..2]
   // (e.g. "/Document").
   const expandAncestors = (ref: string) => {
-    const node = parseNodeRef(ref)
-    const parts = node.path.split("/")
+    const parts = parseNodeRef(ref).path.split("/")
     setExpanded((prev) => {
       const next = new Set(prev)
       for (let i = 2; i < parts.length; i++)
         next.add(parts.slice(0, i).join("/"))
-      if (node.kind === "constraint") next.add(node.path)
       return next
     })
   }
@@ -233,12 +320,37 @@ export function TreeView({
   // A node requested by `select` that wasn't mounted yet (e.g. a constraint the
   // detail panel just added). The effect below focuses it once it renders.
   const pendingFocus = useRef<string | null>(null)
-  const select = (path: string) => {
-    expandAncestors(path)
-    setFocusedPath(path)
-    const node = nodeRefs.current.get(path)
-    if (node) node.focus()
-    else pendingFocus.current = path
+  const pendingReveal = useRef<string | null>(null)
+  // `focus` says where focus lands for a rule: its element's tree row, or the
+  // rule's own header in the detail pane. An element always takes its row.
+  const select = (ref: string, focus: "tree" | "detail" = "tree") => {
+    const node = parseNodeRef(ref)
+    expandAncestors(ref)
+    setFocusedPath(node.path)
+    if (node.kind === "constraint") {
+      const { path, name } = node
+      setRuleView((prev) => ({
+        path,
+        open: [
+          ...(prev?.path === path ? prev.open.filter((n) => n !== name) : []),
+          name,
+        ],
+        current: name,
+      }))
+    } else selectElement(node.path)
+    const target = focus === "detail" ? ref : node.path
+    const el = nodeRefs.current.get(target)
+    if (el) el.focus()
+    else pendingFocus.current = target
+    // The rule sits at the bottom of a long panel; when focus stays in the
+    // tree, bring it into view once it has rendered.
+    pendingReveal.current =
+      node.kind === "constraint" && focus === "tree" ? ref : null
+  }
+  // The detail panel's own `select`: the user is working in the pane, so a
+  // rule it selects (just added, just renamed) keeps focus there.
+  const detailActions: TreeActions = {
+    select: (ref) => select(ref, "detail"),
   }
   useEffect(() => {
     const path = pendingFocus.current
@@ -246,10 +358,18 @@ export function TreeView({
       pendingFocus.current = null
       nodeRefs.current.get(path)?.focus()
     }
+    const reveal = pendingReveal.current
+    const header = reveal ? nodeRefs.current.get(reveal) : undefined
+    if (header) {
+      pendingReveal.current = null
+      // Absent in layout-free environments (jsdom).
+      if (typeof header.scrollIntoView === "function")
+        header.scrollIntoView({ block: "nearest" })
+    }
   })
 
   // Expose `select` so the diagnostics drawer can jump to an element.
-  useImperativeHandle(ref, () => ({ select }))
+  useImperativeHandle(ref, () => ({ select: (path) => select(path) }))
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLUListElement>) => {
     if (!active) return
@@ -371,8 +491,52 @@ export function TreeView({
       {/* `select` reads refs but is only invoked from the breadcrumb's and the
           detail panel's event handlers (never during render), so the
           refs-in-render rule is moot. */}
-      {/* eslint-disable-next-line react-hooks/refs */}
-      {renderDetail(selected, { select })}
+      {/* eslint-disable react-hooks/refs */}
+      {active && selectedElement
+        ? renderDetail(
+            selectedElement,
+            detailActions,
+            <ConstraintList
+              constraints={constraints}
+              open={openRules}
+              onOpenChange={(open) =>
+                setRuleView({
+                  path: active.path,
+                  open,
+                  // A rule just opened becomes current; otherwise the current
+                  // one stays so while it is still open.
+                  current:
+                    open.find((name) => !openRules.includes(name)) ??
+                    (view?.current != null && open.includes(view.current)
+                      ? view.current
+                      : null),
+                })
+              }
+              identities={identities}
+              elementExcluded={active.excluded}
+              setRef={setRef}
+              renderDetail={(entry) =>
+                renderDetail(
+                  toSelectedConstraint(entry, active.path),
+                  detailActions
+                )
+              }
+              renderActions={
+                renderConstraintActions &&
+                ((entry) =>
+                  renderConstraintActions(
+                    toSelectedConstraint(entry, active.path),
+                    detailActions
+                  ))
+              }
+              onAdd={
+                onAddConstraint &&
+                (() => onAddConstraint(selectedElement, detailActions))
+              }
+            />
+          )
+        : renderDetail(null, detailActions)}
+      {/* eslint-enable react-hooks/refs */}
     </>
   )
 
@@ -472,12 +636,15 @@ function useSplitLayout() {
   )
 }
 
+const constraintCountLabel = (n: number) =>
+  n === 1 ? "1 constraint" : `${n} constraints`
+
 /**
  * A single visible tree row (`role="treeitem"`) — the whole row is the focus
  * target (roving tabindex). Selection follows focus, so `active` doubles as the
  * selected state. The caret is a mouse affordance; keyboard users expand via
  * Space / arrows on the focused row. Contribution chips sit at the row's end;
- * excluded elements / disabled rules keep the strikethrough + badge.
+ * excluded elements keep the strikethrough + badge.
  */
 function TreeRowItem({
   row,
@@ -500,15 +667,10 @@ function TreeRowItem({
   onToggle: () => void
   setRef: (el: HTMLElement | null) => void
 }) {
-  const label =
-    row.kind === "element"
-      ? showXmlTags
-        ? row.node.element.xmlTag
-        : row.node.element.name
-      : row.constraint.name
+  const label = showXmlTags ? row.node.element.xmlTag : row.node.element.name
 
-  // Excluded element / disabled constraint → muted strike-through (wins).
-  const muted = row.excluded || (row.kind === "constraint" && row.disabled)
+  // Excluded element → muted strike-through.
+  const muted = row.excluded
   const highlighted =
     highlightDepth !== null && row.layerDepths.includes(highlightDepth)
 
@@ -519,7 +681,7 @@ function TreeRowItem({
         aria-level={row.level + 1}
         aria-expanded={row.hasChildren ? row.expanded : undefined}
         aria-selected={active}
-        aria-label={row.kind === "constraint" ? `Constraint ${label}` : label}
+        aria-label={label}
         tabIndex={active ? 0 : -1}
         ref={setRef}
         onFocus={onFocus}
@@ -552,16 +714,10 @@ function TreeRowItem({
               aria-hidden
             />
           </span>
-        ) : row.kind === "constraint" ? (
-          // A rule glyph, not a check: a ✓ reads as "passed".
-          <GavelIcon
-            className="size-3 shrink-0 text-muted-foreground"
-            aria-hidden
-          />
         ) : (
           <span className="inline-block size-4 shrink-0" aria-hidden />
         )}
-        {/* The one elastic cell in the row: a long element or rule name
+        {/* The one elastic cell in the row: a long element name
             truncates rather than pushing the provenance chips past the pane's
             edge, since *which layers touched this row* is the tree's whole
             point and a clipped name is still recoverable (title, detail
@@ -569,36 +725,27 @@ function TreeRowItem({
         <span
           title={label}
           className={cn(
-            "min-w-0 truncate",
-            row.kind === "element" && "font-medium",
+            "min-w-0 truncate font-medium",
             muted && "text-muted-foreground line-through"
           )}
         >
           {label}
         </span>
-        {row.kind === "element" && (
-          <span className="shrink-0 text-xs text-muted-foreground">
-            {cardinality(row.minOccurs, row.maxOccurs)}
-          </span>
-        )}
-        {/* Says what the row is, so a rule named like its element (`IBAN`
-            under `IBAN`) doesn't read as a duplicate element row. */}
-        {row.kind === "constraint" && <MutedBadge>rule</MutedBadge>}
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {cardinality(row.minOccurs, row.maxOccurs)}
+        </span>
         {row.excluded && <MutedBadge>excluded</MutedBadge>}
-        {row.kind === "element" && row.node.element.isChoice && (
-          <MutedBadge>choice</MutedBadge>
-        )}
-        {row.kind === "constraint" && row.origin === "own" && (
-          <OwnBadge>added</OwnBadge>
-        )}
-        {row.kind === "constraint" && row.origin === "inherited" && (
-          <MutedBadge>inherited</MutedBadge>
-        )}
-        {row.kind === "constraint" && row.disabled && (
-          <MutedBadge>disabled</MutedBadge>
-        )}
-        {row.kind === "constraint" && row.reEnabled && (
-          <OwnBadge>enabled</OwnBadge>
+        {row.node.element.isChoice && <MutedBadge>choice</MutedBadge>}
+        {/* The element's rules live in the detail pane; the row only says
+            there are some, so they can be found from the tree. */}
+        {row.constraintCount > 0 && (
+          <span
+            title={constraintCountLabel(row.constraintCount)}
+            className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground tabular-nums"
+          >
+            <GavelIcon className="size-3" aria-hidden />
+            {row.constraintCount}
+          </span>
         )}
         {row.layerDepths.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1.5">

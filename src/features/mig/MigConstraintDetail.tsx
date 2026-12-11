@@ -1,66 +1,107 @@
 import { useState } from "react"
 import {
   CheckIcon,
-  GavelIcon,
   ProhibitIcon,
   TrashIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
-import { parseNodeRef } from "@/core/model/path"
-import { MutedBadge } from "@/components/badges"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { DetailPanel, Field } from "@/components/ui/detail-panel"
+import { DetailSection } from "@/components/ui/detail-panel"
 import { LayerChip } from "@/features/tree/LayerChip"
 import { ownIdentity } from "@/features/tree/layers"
 
 /**
- * Editable detail panel for a MIG-specific (additional) constraint:
- * inline-edit name, definition, expression and custom
- * properties. The name stays unique within the element — a rename that is blank,
- * unchanged, or already taken by a sibling constraint is rejected (the field
- * reverts). Standard, spec-inherited constraints use the read-only view instead.
- *
- * Disabling (kept in the MIG but not enforced) and deletion live in a kebab menu
- * on the name row; a disabled rule also shows a "disabled" badge there.
+ * The kebab menu of a MIG-specific (additional) constraint, shown in the
+ * rule's header in the constraint list: disable (kept in the MIG but not
+ * enforced) / enable, and delete behind a confirmation.
  */
-export function MigConstraintDetail({
-  constraint,
-  element,
-  path,
-  takenNames,
-  annotationNames,
+export function ConstraintActions({
+  name,
   disabled,
-  onRename,
-  onSetDefinition,
-  onSetExpression,
-  onSetAnnotations,
   onToggleDisabled,
   onDelete,
 }: {
-  constraint: Constraint
-  /** The element this constraint is attached to — paths resolve against it. */
-  element: MessageElement | null
-  /** Full xmlPath of the constraint (for display). */
-  path: string
-  /** Sibling constraint names (standard + other additional), excluding this one. */
-  takenNames: string[]
-  /** Declared MIG-level constraint-annotation names (managed in the metadata block). */
-  annotationNames: string[]
+  name: string
   /** Whether the rule is switched off (kept but not enforced). */
   disabled: boolean
-  onRename: (name: string) => void
-  onSetDefinition: (definition: string) => void
-  onSetExpression: (expression: string) => void
-  onSetAnnotations: (annotations: Record<string, string | null>) => void
   onToggleDisabled: (value: boolean) => void
   onDelete: () => void
 }) {
   const [confirmOpen, setConfirmOpen] = useState(false)
+  return (
+    <>
+      <DotsMenu
+        label="Constraint actions"
+        items={[
+          disabled
+            ? {
+                label: "Enable",
+                icon: CheckIcon,
+                onSelect: () => onToggleDisabled(false),
+              }
+            : {
+                label: "Disable",
+                icon: ProhibitIcon,
+                onSelect: () => onToggleDisabled(true),
+              },
+          {
+            label: "Delete",
+            icon: TrashIcon,
+            destructive: true,
+            onSelect: () => setConfirmOpen(true),
+          },
+        ]}
+      />
+      <ConfirmDialog
+        open={confirmOpen}
+        onOpenChange={setConfirmOpen}
+        title={`Delete “${name}”?`}
+        description="This removes the constraint from this MIG. This cannot be undone."
+        confirmLabel="Delete"
+        destructive
+        onConfirm={onDelete}
+      />
+    </>
+  )
+}
 
+/**
+ * Editable body of a MIG-specific (additional) constraint in the constraint
+ * list: inline-edit name, definition, expression and custom properties. The
+ * name stays unique within the element — a rename that is blank, unchanged, or
+ * already taken by a sibling constraint is rejected (the field reverts).
+ * Standard and inherited constraints use the overlay view instead.
+ *
+ * The rule's header (in the list) shows its name, state and actions
+ * (`ConstraintActions`); the name is repeated here only as the field that
+ * renames it.
+ */
+export function MigConstraintDetail({
+  constraint,
+  element,
+  takenNames,
+  annotationNames,
+  onRename,
+  onSetDefinition,
+  onSetExpression,
+  onSetAnnotations,
+}: {
+  constraint: Constraint
+  /** The element this constraint is attached to — paths resolve against it. */
+  element: MessageElement | null
+  /** Sibling constraint names (standard + other additional), excluding this one. */
+  takenNames: string[]
+  /** Declared MIG-level constraint-annotation names (managed in the metadata block). */
+  annotationNames: string[]
+  onRename: (name: string) => void
+  onSetDefinition: (definition: string) => void
+  onSetExpression: (expression: string) => void
+  onSetAnnotations: (annotations: Record<string, string | null>) => void
+}) {
   const commitName = (text: string) => {
     const name = text.trim()
     if (name === "" || name === constraint.name || takenNames.includes(name))
@@ -90,47 +131,18 @@ export function MigConstraintDetail({
   }
 
   return (
-    <DetailPanel label="Constraint details">
-      <div className="flex items-center gap-1.5">
-        <GavelIcon
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-        <div className="min-w-0 flex-1 font-medium">
-          <InlineEdit
-            value={constraint.name}
-            onCommit={commitName}
-            ariaLabel="Constraint name"
-            placeholder="Constraint name"
-          />
+    <DetailSection label="Constraint details">
+      <div>
+        <div className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
+          Name
         </div>
-        {disabled && <MutedBadge>disabled</MutedBadge>}
-        <DotsMenu
-          label="Constraint actions"
-          items={[
-            disabled
-              ? {
-                  label: "Enable",
-                  icon: CheckIcon,
-                  onSelect: () => onToggleDisabled(false),
-                }
-              : {
-                  label: "Disable",
-                  icon: ProhibitIcon,
-                  onSelect: () => onToggleDisabled(true),
-                },
-            {
-              label: "Delete",
-              icon: TrashIcon,
-              destructive: true,
-              onSelect: () => setConfirmOpen(true),
-            },
-          ]}
+        <InlineEdit
+          value={constraint.name}
+          onCommit={commitName}
+          ariaLabel="Constraint name"
+          placeholder="Constraint name"
         />
       </div>
-      <Field label="XML path">
-        <code className="text-xs">{parseNodeRef(path).path}</code>
-      </Field>
       <div>
         <div className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
           Definition
@@ -199,16 +211,6 @@ export function MigConstraintDetail({
           })}
         </div>
       )}
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title={`Delete “${constraint.name}”?`}
-        description="This removes the constraint from this MIG. This cannot be undone."
-        confirmLabel="Delete"
-        destructive
-        onConfirm={onDelete}
-      />
-    </DetailPanel>
+    </DetailSection>
   )
 }

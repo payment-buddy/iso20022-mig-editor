@@ -200,18 +200,29 @@ describe("MessageExplorer", () => {
     ).toBeInTheDocument()
   })
 
-  it("lists element constraints as nodes and shows their detail", async () => {
+  it("lists element constraints in the detail pane and shows their detail", async () => {
     render(<MessageExplorer repo={REPO} code="pacs.008.001.10" />)
-    // root constraint is visible (root expanded by default)
-    const node = screen.getByRole("treeitem", {
-      name: /constraint SupplementaryDataRule/i,
-    })
-    await userEvent.click(node)
+    // The root is selected by default; its rule is listed at the bottom of
+    // the element panel, not in the tree.
+    expect(
+      screen.queryByRole("treeitem", { name: /SupplementaryDataRule/i })
+    ).not.toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole("button", { name: /constraint SupplementaryDataRule/i })
+    )
+    // Read-only: nothing to add a rule with.
+    expect(
+      screen.queryByRole("button", { name: /add constraint/i })
+    ).not.toBeInTheDocument()
 
     const panel = screen.getByRole("region", { name: /constraint details/i })
     expect(within(panel).getByText("Must not be empty.")).toBeInTheDocument()
-    // The XML path points at the element that owns the rule, not the rule path.
-    expect(within(panel).getByText("/DocumentTag")).toBeInTheDocument()
+    // The rule sits inside its element's panel, which already says where it
+    // is — the rule's own panel doesn't repeat the XML path.
+    expect(within(panel).queryByText("XML path")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("region", { name: /element details/i })
+    ).toContainElement(panel)
     // The derived DSL expression and the raw ISO expression are both shown.
     expect(within(panel).getByText("GrpHdr/MsgId")).toBeInTheDocument()
     expect(
@@ -272,11 +283,7 @@ describe("MessageExplorer", () => {
     // Space again re-expands; End jumps to the last visible node.
     await user.keyboard(" ")
     await user.keyboard("{End}")
-    expect(
-      screen.getByRole("treeitem", {
-        name: /constraint SupplementaryDataRule/i,
-      })
-    ).toHaveFocus()
+    expect(screen.getByRole("treeitem", { name: "Reserved" })).toHaveFocus()
 
     // Home returns to the root.
     await user.keyboard("{Home}")
@@ -322,16 +329,15 @@ describe("MessageExplorer", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("keeps matching constraints and shows a no-matches message", async () => {
+  it("keeps the element of a matching constraint and shows a no-matches message", async () => {
     const user = userEvent.setup()
     render(<MessageExplorer repo={REPO} code="pacs.008.001.10" />)
     const box = screen.getByLabelText("Filter elements and constraints")
 
+    // The rule is Document's — the element stays, its siblings-to-be go.
     await user.type(box, "SupplementaryData")
     expect(
-      screen.getByRole("treeitem", {
-        name: /constraint SupplementaryDataRule/i,
-      })
+      screen.getByRole("treeitem", { name: "Document" })
     ).toBeInTheDocument()
     expect(
       screen.queryByRole("treeitem", { name: "GrpHdr" })

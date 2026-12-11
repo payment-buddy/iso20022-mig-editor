@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
 import "./__fixtures__/splitEnvironment"
-import { useState } from "react"
+import { createRef, useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   act,
@@ -19,7 +19,7 @@ import {
   messageOf,
 } from "@/core/mig/__fixtures__/messageFixture"
 import type { MessageImplementationGuide } from "@/core/types/types"
-import { TreeView } from "./TreeView"
+import { TreeView, type TreeViewHandle } from "./TreeView"
 
 // The tree's direct unit net (ported from the Stage 2 ElementTree baseline):
 // a hand-built two-layer projection — Parent → Leaf — over a small message.
@@ -70,23 +70,28 @@ function renderTree() {
     <TreeView
       projection={projectMig(MESSAGE, [PARENT, LEAF])}
       ariaLabel="test structure"
-      renderDetail={() => null}
+      // The element panel is the caller's; all it must do is place the list.
+      renderDetail={(_sel, _actions, constraints) => constraints}
     />
   )
 }
 
 const row = (name: string | RegExp) => screen.getByRole("treeitem", { name })
 
+/** A rule's header in the selected element's constraint list. */
+const rule = (name: RegExp) => screen.getByRole("button", { name })
+
 afterEach(cleanup)
 
 describe("TreeView on a two-layer projection", () => {
   it("chips own vs inherited element contributions, named per layer", () => {
     renderTree()
-    // Leaf touches D (★); only Parent touches A (layer 1). Chips carry the layer
+    // Leaf touches D (★); only Parent touches B (layer 1). Chips carry the layer
     // name in the tooltip — never colour alone.
     expect(within(row("D")).getByTitle("Leaf 1")).toHaveTextContent("★")
-    expect(within(row("A")).getByTitle("Parent 1")).toHaveTextContent("1")
-    expect(within(row("A")).queryByTitle("Leaf 1")).not.toBeInTheDocument()
+    expect(within(row("D")).queryByTitle("Parent 1")).not.toBeInTheDocument()
+    expect(within(row("B")).getByTitle("Parent 1")).toHaveTextContent("1")
+    expect(within(row("B")).queryByTitle("Leaf 1")).not.toBeInTheDocument()
     // Doc itself is untouched → no chips.
     expect(within(row(/^Doc/)).queryByTitle("Parent 1")).not.toBeInTheDocument()
     expect(within(row(/^Doc/)).queryByTitle("Leaf 1")).not.toBeInTheDocument()
@@ -126,26 +131,50 @@ describe("TreeView on a two-layer projection", () => {
     ).not.toBeInTheDocument()
   })
 
-  it("badges constraint rows as rules, and element rows not", async () => {
+  it("keeps rules out of the tree, counting them on their element's row", async () => {
     const user = userEvent.setup()
     renderTree()
     await user.click(row("A"))
-    await user.keyboard("{ArrowRight}")
 
+    // A carries two rules (IsoRule + the parent's PRule) but neither is a row,
+    // and they don't make A expandable.
     expect(
-      within(row(/constraint isorule/i)).getByText("rule")
-    ).toBeInTheDocument()
-    expect(within(row("A")).queryByText("rule")).not.toBeInTheDocument()
+      screen.queryByRole("treeitem", { name: /rule/i })
+    ).not.toBeInTheDocument()
+    expect(row("A")).not.toHaveAttribute("aria-expanded")
+    expect(within(row("A")).getByTitle("2 constraints")).toHaveTextContent("2")
+    expect(within(row("D")).queryByTitle(/constraint/)).not.toBeInTheDocument()
+  })
+
+  it("chips a row for its rules' layers — they have no row of their own", () => {
+    renderTree()
+    // Parent set A's maxLength; Leaf only re-enabled A's IsoRule.
+    expect(within(row("A")).getByTitle("Parent 1")).toHaveTextContent("1")
+    expect(within(row("A")).getByTitle("Leaf 1")).toHaveTextContent("★")
+  })
+
+  it("lists the selected element's rules in its detail panel", async () => {
+    const user = userEvent.setup()
+    renderTree()
+    await user.click(row("A"))
+
+    expect(screen.getByText("Constraints (2)")).toBeInTheDocument()
+    expect(rule(/constraint isorule/i)).toBeInTheDocument()
+    expect(rule(/constraint prule/i)).toBeInTheDocument()
+    // The tree's selection hasn't moved.
+    expect(row("A")).toHaveAttribute("aria-selected", "true")
+
+    // A read-only tree shows no empty section for an element without rules.
+    await user.click(row("D"))
+    expect(screen.queryByText(/^Constraints/)).not.toBeInTheDocument()
   })
 
   it("marks a re-enabled inherited disable with the enabled badge", async () => {
     const user = userEvent.setup()
     renderTree()
-    // Reveal A's constraint children.
     await user.click(row("A"))
-    await user.keyboard("{ArrowRight}")
 
-    const iso = row(/constraint isorule/i)
+    const iso = rule(/constraint isorule/i)
     // Parent disabled it, Leaf re-enabled: no "disabled" badge, "enabled" badge.
     expect(within(iso).queryByText("disabled")).not.toBeInTheDocument()
     expect(within(iso).getByText("enabled")).toBeInTheDocument()
@@ -154,7 +183,7 @@ describe("TreeView on a two-layer projection", () => {
     expect(within(iso).getByTitle("Leaf 1")).toHaveTextContent("★")
 
     // Parent's added rule renders with the inherited badge and the layer-1 chip.
-    const added = row(/constraint prule/i)
+    const added = rule(/constraint prule/i)
     expect(within(added).getByText("inherited")).toBeInTheDocument()
     expect(within(added).getByTitle("Parent 1")).toHaveTextContent("1")
   })
@@ -245,20 +274,150 @@ describe("TreeView breadcrumb", () => {
     expect(row("B")).toHaveAttribute("aria-selected", "true")
   })
 
-  it("trails a constraint node with its rule name", async () => {
+  it("trails an open rule with its name, and returns to the element", async () => {
     const user = userEvent.setup()
     renderTree()
     await user.click(row("A"))
-    await user.keyboard("{ArrowRight}")
-    await user.click(
-      screen.getByRole("treeitem", { name: /constraint isorule/i })
-    )
+    await user.click(rule(/constraint isorule/i))
 
-    expect(crumbs().getByRole("button", { name: "A" })).toBeInTheDocument()
     expect(crumbs().getByText("IsoRule")).toHaveAttribute(
       "aria-current",
       "true"
     )
+    // The element crumb is a way back to the element itself; the rule stays
+    // open, it just isn't the selection any more.
+    await user.click(crumbs().getByRole("button", { name: "A" }))
+    expect(rule(/constraint isorule/i)).toHaveAttribute("aria-expanded", "true")
+    expect(crumbs().getByText("A")).toHaveAttribute("aria-current", "true")
+  })
+})
+
+describe("TreeView rule selection", () => {
+  // A detail renderer that says what it was asked to render.
+  const renderWithDetail = () => {
+    const ref = createRef<TreeViewHandle>()
+    const onSelectionChange = vi.fn()
+    render(
+      <TreeView
+        ref={ref}
+        projection={projectMig(MESSAGE, [PARENT, LEAF])}
+        ariaLabel="test structure"
+        onSelectionChange={onSelectionChange}
+        renderDetail={(sel, _actions, constraints) =>
+          sel && (
+            <div>
+              <p data-testid={`shown-${sel.kind}`}>{sel.path}</p>
+              {constraints}
+            </div>
+          )
+        }
+      />
+    )
+    return { ref, onSelectionChange }
+  }
+  const shownElement = () => screen.getByTestId("shown-element")
+  const shownRules = () =>
+    screen.queryAllByTestId("shown-constraint").map((el) => el.textContent)
+
+  it("opens rules side by side, the one opened last being the selection", async () => {
+    const user = userEvent.setup()
+    const { onSelectionChange } = renderWithDetail()
+    const lastSelected = () => onSelectionChange.mock.lastCall?.[0]?.path
+    await user.click(row("A"))
+    expect(shownElement()).toHaveTextContent("/Doc/A")
+    expect(shownRules()).toEqual([])
+
+    await user.click(rule(/constraint isorule/i))
+    expect(rule(/constraint isorule/i)).toHaveAttribute("aria-expanded", "true")
+    // The rule's body opens inside the element's panel, which stays.
+    expect(shownRules()).toEqual(["/Doc/A#IsoRule"])
+    expect(shownElement().parentElement).toContainElement(
+      screen.getByTestId("shown-constraint")
+    )
+    expect(lastSelected()).toBe("/Doc/A#IsoRule")
+
+    // A second rule opens beside the first rather than replacing it.
+    await user.click(rule(/constraint prule/i))
+    expect(shownRules()).toEqual(["/Doc/A#IsoRule", "/Doc/A#PRule"])
+    expect(lastSelected()).toBe("/Doc/A#PRule")
+
+    // Closing the current rule hands the selection back to the element.
+    await user.click(rule(/constraint prule/i))
+    expect(shownRules()).toEqual(["/Doc/A#IsoRule"])
+    expect(lastSelected()).toBe("/Doc/A")
+  })
+
+  it("expands and collapses all of an element's rules at once", async () => {
+    const user = userEvent.setup()
+    renderWithDetail()
+    await user.click(row("A"))
+
+    await user.click(screen.getByRole("button", { name: "Expand all" }))
+    expect(shownRules()).toEqual(["/Doc/A#IsoRule", "/Doc/A#PRule"])
+
+    await user.click(screen.getByRole("button", { name: "Collapse all" }))
+    expect(shownRules()).toEqual([])
+  })
+
+  it("puts a rule's actions in its header, open or closed", async () => {
+    const user = userEvent.setup()
+    render(
+      <TreeView
+        projection={projectMig(MESSAGE, [PARENT, LEAF])}
+        ariaLabel="test structure"
+        renderDetail={(_sel, _actions, constraints) => constraints}
+        renderConstraintActions={(sel) => (
+          <button type="button">{`act on ${sel.constraint.name}`}</button>
+        )}
+      />
+    )
+    await user.click(row("A"))
+    // Both rules are closed, and both offer their actions.
+    expect(rule(/constraint isorule/i)).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    )
+    expect(
+      screen.getByRole("button", { name: "act on IsoRule" })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "act on PRule" })
+    ).toBeInTheDocument()
+  })
+
+  it("selects a rule ref from outside: its element's row, its rule open", () => {
+    const { ref } = renderWithDetail()
+    act(() => ref.current!.select("/Doc/B/C#Nope"))
+    // The ancestors opened to reveal the element, which is what the tree
+    // selects and focuses — a rule that doesn't exist just leaves none open.
+    expect(row("C")).toHaveAttribute("aria-selected", "true")
+    expect(row("C")).toHaveFocus()
+
+    act(() => ref.current!.select("/Doc/A#PRule"))
+    expect(row("A")).toHaveAttribute("aria-selected", "true")
+    expect(row("A")).toHaveFocus()
+    expect(rule(/constraint prule/i)).toHaveAttribute("aria-expanded", "true")
+    expect(shownRules()).toEqual(["/Doc/A#PRule"])
+  })
+
+  it("returns to the element when its row is picked in the tree", async () => {
+    const user = userEvent.setup()
+    const { ref, onSelectionChange } = renderWithDetail()
+    act(() => ref.current!.select("/Doc/A#PRule"))
+    expect(onSelectionChange.mock.lastCall?.[0]?.path).toBe("/Doc/A#PRule")
+
+    // Even though A is already the selected row: the element is the selection
+    // again, and the rule it had open stays open.
+    await user.click(row("A"))
+    expect(onSelectionChange.mock.lastCall?.[0]?.path).toBe("/Doc/A")
+    expect(shownRules()).toEqual(["/Doc/A#PRule"])
+
+    // And a rule opened on one element doesn't follow to the next.
+    act(() => ref.current!.select("/Doc/A#PRule"))
+    await user.keyboard("{ArrowDown}")
+    expect(row("B")).toHaveAttribute("aria-selected", "true")
+    expect(shownElement()).toHaveTextContent("/Doc/B")
+    expect(shownRules()).toEqual([])
   })
 })
 

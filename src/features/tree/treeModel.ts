@@ -3,6 +3,10 @@
 // derivations the rows render — contributing-layer depths (the chips) — and
 // the flat change list the Changes panel shows. No React, unit-tested in
 // isolation.
+//
+// Rows are elements only. An element's rules are not tree nodes: they are
+// listed in the detail pane (`constraintsAt`), and the row just says how many
+// there are and folds their layer touches into its own chips.
 
 import type { Constraint } from "@/core/types/types"
 import type { MigNode, MigProjection, Projected } from "@/core/mig/projectMig"
@@ -41,28 +45,38 @@ export type TreeRow = {
   expanded: boolean
   /** Effective `maxOccurs:0` on this node or an ancestor — styled as excluded. */
   excluded: boolean
-  /** Distinct chain depths that touched this row, ascending — the layer chips. */
+  /**
+   * Distinct chain depths that touched this row, ascending — the layer chips.
+   * Covers the element's fields and annotations *and* its rules, which have no
+   * row of their own to carry them.
+   */
   layerDepths: number[]
-} & (
-  | {
-      kind: "element"
-      node: MigNode
-      /** Effective cardinality (own + inherited override over the base). */
-      minOccurs: number
-      maxOccurs: number | null
-    }
-  | {
-      kind: "constraint"
-      constraint: Constraint
-      origin: ConstraintOrigin
-      disabled: boolean
-      /** This MIG re-enabled a rule an ancestor disabled (own `disabled: false`). */
-      reEnabled: boolean
-    }
-)
+  node: MigNode
+  /** Effective cardinality (own + inherited override over the base). */
+  minOccurs: number
+  maxOccurs: number | null
+  /** How many rules the element carries (ISO ∪ added) — the row's rule marker. */
+  constraintCount: number
+}
 
-/** Where a constraint shown in the tree comes from. */
+/** Where a constraint shown in the detail pane comes from. */
 export type ConstraintOrigin = "standard" | "own" | "inherited"
+
+/** One of an element's rules as the detail pane lists it — see `constraintsAt`. */
+export interface ConstraintEntry {
+  /** The rule's node ref, `<elementPath>#<name>` — what a deep link selects. */
+  path: string
+  constraint: Constraint
+  origin: ConstraintOrigin
+  disabled: boolean
+  /** This MIG explicitly switched a rule back on (own `disabled: false`) that an
+   * ancestor had disabled — otherwise invisible behind the "own" chip. */
+  reEnabled: boolean
+  /** Chip depths: the declaring layer plus every overlay touch. */
+  layerDepths: number[]
+  /** Projected per-name annotations (effective values drive the text filter). */
+  annotations: Record<string, Projected<string>>
+}
 
 /** Whether the node is excluded in its own right — its effective `maxOccurs` is 0. */
 export function isOwnExcluded(node: MigNode): boolean {
@@ -108,8 +122,8 @@ function scopedProjecteds(
 
 /**
  * Distinct chain depths (ascending) that touched an element's fields or
- * annotations. Constraint-only writes don't mark the element — the constraint
- * rows carry their own chips (v1's tint rule, kept).
+ * annotations — the element in its own right, rules excluded (those report
+ * their own depths through `constraintsAt`).
  */
 export function elementLayerDepths(node: MigNode): number[] {
   const depths = new Set<number>()
@@ -122,30 +136,35 @@ export function elementLayerDepths(node: MigNode): number[] {
   return [...depths].sort((a, b) => a - b)
 }
 
+/**
+ * The chips an element's tree row shows: the layers that touched the element
+ * itself plus those that touched any of its rules. A rule has no row, so the
+ * element's is the only place the tree can say a layer changed something here
+ * — without this a rule-only edit would be invisible until the element is
+ * selected, and the "only changes" filter would keep rows with no chip.
+ */
+export function rowLayerDepths(node: MigNode, leafDepth: number): number[] {
+  const depths = new Set(elementLayerDepths(node))
+  for (const con of constraintsAt(node, leafDepth)) {
+    for (const d of con.layerDepths) depths.add(d)
+  }
+  return [...depths].sort((a, b) => a - b)
+}
+
 /** Cardinality display, `[min..max]` with `*` for unbounded. */
 export function cardinality(min: number, max: number | null): string {
   return `[${min}..${max ?? "*"}]`
 }
 
 /**
- * An element's constraints as shown in the tree — the projected ISO ∪ added
- * list. `origin` drives the read-only vs editable detail panel; `layerDepths`
- * are the chip depths (declaration + overlay touches).
+ * An element's constraints as the detail pane lists them — the projected
+ * ISO ∪ added list. `origin` drives the read-only vs editable detail panel;
+ * `layerDepths` are the chip depths (declaration + overlay touches).
  */
 export function constraintsAt(
   node: MigNode,
   leafDepth: number
-): {
-  constraint: Constraint
-  origin: ConstraintOrigin
-  disabled: boolean
-  /** This MIG explicitly switched a rule back on (own `disabled: false`) that an
-   * ancestor had disabled — otherwise invisible behind the "own" chip. */
-  reEnabled: boolean
-  layerDepths: number[]
-  /** Projected per-name annotations (effective values drive the text filter). */
-  annotations: Record<string, Projected<string>>
-}[] {
+): ConstraintEntry[] {
   return node.constraints.map((pc) => {
     const origin: ConstraintOrigin =
       pc.declaredBy === null
@@ -178,6 +197,7 @@ export function constraintsAt(
       for (const t of p.stack) depths.add(t.layer.depth)
     }
     return {
+      path: constraintPath(node.path, pc.name),
       constraint,
       origin,
       disabled: pc.disabled.effective === true,
@@ -195,24 +215,21 @@ export function constraintsAt(
 
 /**
  * Count what "Hide excluded" removes tree-wide: elements excluded in their own
- * right (effective `maxOccurs:0`) plus disabled constraints (the projection's
- * effective disable state — a declaration's off switch or an overlay).
+ * right (effective `maxOccurs:0`). Disabled rules don't count — they aren't
+ * tree rows, and the detail pane always lists them (struck through).
  */
 export function countExcluded(projection: MigProjection): number {
   let n = 0
   for (const node of projection.byPath.values()) {
     if (isOwnExcluded(node)) n++
-    for (const pc of node.constraints) {
-      if (pc.disabled.effective === true) n++
-    }
   }
   return n
 }
 
 /**
- * A computed filter: `keep` is every path to render (matches + their
- * ancestors + matching constraints), `expand` is every ancestor to auto-open so
- * the matches are revealed. Built once per query in `buildFilter`.
+ * A computed filter: `keep` is every element path to render (matches + their
+ * ancestors), `expand` is every ancestor to auto-open so the matches are
+ * revealed. Built once per query in `buildFilter`.
  */
 export type TreeFilter = { keep: Set<string>; expand: Set<string> }
 
@@ -239,8 +256,10 @@ function annotationMatch(
  * of a match are kept and auto-expanded so the match — and the structure
  * leading to it — stays visible. The text query matches an element's name/tag
  * or any of its annotation values, and a constraint's name or its *effective*
- * annotation values. `q` is the raw, trimmed filter text (empty = no text
- * filter); `treeFilterMatch` handles case folding and CamelHumps matching.
+ * annotation values. A matching rule keeps its *element* — the rule itself is
+ * listed in the detail pane, not the tree. `q` is the raw, trimmed filter text
+ * (empty = no text filter); `treeFilterMatch` handles case folding and
+ * CamelHumps matching.
  */
 export function buildFilter(
   root: MigNode,
@@ -261,24 +280,23 @@ export function buildFilter(
       annotationMatch(node.annotations, q)
     const changeMatch =
       at === null || anyTouched(scopedProjecteds(node, field), at)
-    const selfMatch = textMatch && changeMatch
+    // A rule that satisfies every active filter counts for its element. With
+    // no filter narrowing anything a rule adds nothing the element didn't
+    // already match on, so only look when one is active.
+    const ruleMatch =
+      (q !== "" || at !== null) &&
+      constraintsAt(node, leafDepth).some(
+        (con) =>
+          (q === "" ||
+            treeFilterMatch(con.constraint.name, q) ||
+            annotationMatch(con.annotations, q)) &&
+          // A rule is not a registry field, so a field query never matches one.
+          (at === null || (field === null && con.layerDepths.some(at)))
+      )
+    const selfMatch = (textMatch && changeMatch) || ruleMatch
     let descMatch = false
     for (const child of node.children) {
       if (visit(child)) descMatch = true
-    }
-    for (const con of constraintsAt(node, leafDepth)) {
-      // A rule is not a registry field, so a field query never keeps one.
-      const conChanged =
-        at === null || (field === null && con.layerDepths.some((d) => at(d)))
-      const conMatch =
-        (q === "" ||
-          treeFilterMatch(con.constraint.name, q) ||
-          annotationMatch(con.annotations, q)) &&
-        conChanged
-      if (conMatch) {
-        keep.add(constraintPath(node.path, con.constraint.name))
-        descMatch = true
-      }
     }
     if (selfMatch || descMatch) keep.add(node.path)
     if (descMatch) expand.add(node.path)
@@ -292,9 +310,9 @@ export function buildFilter(
  * Walk the projected tree, emitting only nodes whose ancestors are all
  * expanded. When `filter` is set, prune to its `keep` set and force its
  * `expand` paths open (a node also stays open if the user expanded it). When
- * `hideExcluded` is set, drop `maxOccurs:0` elements (and their subtrees) and
- * disabled constraints entirely. Exclusion styling and cardinality come from
- * the projection's effective values; the chips from its touch stacks.
+ * `hideExcluded` is set, drop `maxOccurs:0` elements (and their subtrees)
+ * entirely. Exclusion styling and cardinality come from the projection's
+ * effective values; the chips from its touch stacks.
  */
 export function flattenTree(
   root: MigNode,
@@ -316,24 +334,15 @@ export function flattenTree(
       if (hideExcluded && isOwnExcluded(c)) return false
       return true
     })
-    const cons = constraintsAt(node, leafDepth)
-    const childCons = cons.filter((c) => {
-      if (filter && !filter.keep.has(constraintPath(path, c.constraint.name)))
-        return false
-      // "Hide excluded" also drops disabled rules (a re-enabled rule reports
-      // `disabled: false`, so it stays).
-      if (hideExcluded && c.disabled) return false
-      return true
-    })
-    const hasChildren = childEls.length > 0 || childCons.length > 0
+    const hasChildren = childEls.length > 0
     const isOpen = filter
       ? filter.expand.has(path) || expanded.has(path)
       : expanded.has(path)
     out.push({
-      kind: "element",
       node,
       ...effectiveOccurs(node),
-      layerDepths: elementLayerDepths(node),
+      layerDepths: rowLayerDepths(node, leafDepth),
+      constraintCount: node.constraints.length,
       path,
       level,
       parentPath,
@@ -345,28 +354,6 @@ export function flattenTree(
     for (const child of childEls) {
       walk(child, level + 1, path)
     }
-    for (const {
-      constraint,
-      origin,
-      disabled,
-      reEnabled,
-      layerDepths,
-    } of childCons) {
-      out.push({
-        kind: "constraint",
-        constraint,
-        origin,
-        disabled,
-        reEnabled,
-        layerDepths,
-        path: constraintPath(path, constraint.name),
-        level: level + 1,
-        parentPath: path,
-        hasChildren: false,
-        expanded: false,
-        excluded,
-      })
-    }
   }
   walk(root, 0, null)
   return out
@@ -374,8 +361,7 @@ export function flattenTree(
 
 /** Collect every expandable path at or under `node` (for the `*` subtree-expand key). */
 export function collectExpandable(node: MigNode, into: Set<string>): void {
-  if (node.children.length > 0 || node.constraints.length > 0)
-    into.add(node.path)
+  if (node.children.length > 0) into.add(node.path)
   for (const child of node.children) {
     collectExpandable(child, into)
   }
@@ -383,8 +369,8 @@ export function collectExpandable(node: MigNode, into: Set<string>): void {
 
 /**
  * One effective change of the MIG for the Changes panel: element · field ·
- * ISO → effective · contributing layer. `selectPath` is the tree node to jump
- * to (the constraint row for constraint entries, else the element).
+ * ISO → effective · contributing layer. `selectPath` is the node to jump to
+ * (the rule's own ref for constraint entries, else the element).
  */
 export interface ChangeEntry {
   path: string

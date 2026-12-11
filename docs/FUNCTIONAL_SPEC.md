@@ -104,7 +104,9 @@ Design values, in priority order:
   message sets, with a text filter.
 - **must** Read-only message explorer: full element tree, detail panel with
   type, facets, codes, constraints (including the transpiled formal
-  expression), version switcher, export of the message as YAML.
+  expression), version switcher, export of the message as YAML. The tree lists
+  elements only; an element's constraints are listed at the bottom of its
+  detail panel (a row shows how many it has).
 - **must** Create a MIG from the currently viewed message version.
 
 ### 3.2 MIG lifecycle
@@ -180,6 +182,10 @@ Design values, in priority order:
   annotation values); edit/rename/disable/delete own rules; overlay
   definition/expression on ISO or inherited rules (tri-state per field);
   disable/re-enable any rule; per-name annotation overlay on inherited rules.
+  Rules are managed at the bottom of the selected element's detail panel — an
+  accordion whose headers carry each rule's name, origin, enabled state, layer
+  chips and actions menu; any number can be open at once (expand/collapse
+  all) — not as rows of the tree.
 - **must** Expression editing gives immediate advisory feedback: syntax
   errors with position, unknown path warnings against the element's subtree.
 - **must** Field-level advisory warnings while editing: loosening vs
@@ -198,7 +204,8 @@ Design values, in priority order:
 - **must** **(new)** A **Changes panel** in the editor (toggleable, keyboard
   reachable) listing every effective change of the MIG as a flat, ordered
   list: element, field, ISO → effective value, contributing layer. Groupable
-  **by element** or **by layer**; each entry jumps to the tree node.
+  **by element** or **by layer**; each entry jumps to the tree node (a rule
+  entry to its element, with the rule open in the detail panel).
 - **must** **(new)** Tree rows say **that** an element changed and by whom,
   rather than color-tint alone: effective cardinality is always shown, plus
   per-layer chips for who contributed. Exclusion renders as struck-through +

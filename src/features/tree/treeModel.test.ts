@@ -12,6 +12,7 @@ import {
   collectChanges,
   elementLayerDepths,
   flattenTree,
+  rowLayerDepths,
   type ChangesScope,
 } from "./treeModel"
 
@@ -69,8 +70,8 @@ describe("elementLayerDepths", () => {
     expect(elementLayerDepths(p.byPath.get("/Doc")!)).toEqual([])
   })
 
-  it("ignores constraint-only writes on the element (v1 tint rule)", () => {
-    const p = projectMig(MESSAGE, [
+  const ruleOnly = () =>
+    projectMig(MESSAGE, [
       {
         id: "m",
         name: "M",
@@ -81,7 +82,17 @@ describe("elementLayerDepths", () => {
         },
       },
     ])
+
+  it("ignores constraint-only writes on the element itself", () => {
+    const p = ruleOnly()
     expect(elementLayerDepths(p.byPath.get("/Doc/A")!)).toEqual([])
+  })
+
+  it("rowLayerDepths folds the element's rules in — they have no row", () => {
+    const p = ruleOnly()
+    expect(rowLayerDepths(p.byPath.get("/Doc/A")!, 1)).toEqual([1])
+    // An untouched ISO rule contributes nothing.
+    expect(rowLayerDepths(projection().byPath.get("/Doc")!, 2)).toEqual([])
   })
 })
 
@@ -92,13 +103,29 @@ describe("buildFilter layer scoping", () => {
   it("scope 'all' keeps every changed node and its ancestors", () => {
     const p = projection()
     const f = buildFilter(p.root, "", anyField("all"), leafDepth)
-    expect([...f.keep].sort()).toEqual([
-      "/Doc",
-      "/Doc/A",
-      "/Doc/A#PRule",
-      "/Doc/B",
-      "/Doc/D",
+    // Elements only: A's added rule keeps A, never a row of its own.
+    expect([...f.keep].sort()).toEqual(["/Doc", "/Doc/A", "/Doc/B", "/Doc/D"])
+  })
+
+  it("keeps an element whose only change is a rule, without expanding it", () => {
+    const p = projectMig(MESSAGE, [
+      {
+        ...PARENT,
+        elementOverrides: {
+          "/Doc/B": { additionalConstraints: { R: { definition: "" } } },
+        },
+      },
     ])
+    const f = buildFilter(p.root, "", anyField("all"), 1)
+    expect([...f.keep].sort()).toEqual(["/Doc", "/Doc/B"])
+    // B matched in its own right — its unchanged child C isn't revealed.
+    expect(f.expand.has("/Doc/B")).toBe(false)
+  })
+
+  it("keeps the element of a rule the text query matches by name", () => {
+    const p = projection()
+    const f = buildFilter(p.root, "PRule", null, leafDepth)
+    expect([...f.keep].sort()).toEqual(["/Doc", "/Doc/A"])
   })
 
   it("a depth scope keeps only that layer's contributions", () => {
@@ -107,11 +134,10 @@ describe("buildFilter layer scoping", () => {
     expect(leafOnly.keep.has("/Doc/D")).toBe(true)
     expect(leafOnly.keep.has("/Doc/A")).toBe(true) // leaf maxLength
     expect(leafOnly.keep.has("/Doc/B")).toBe(false)
-    expect(leafOnly.keep.has("/Doc/A#PRule")).toBe(false)
 
     const parentOnly = buildFilter(p.root, "", anyField(1), leafDepth)
     expect(parentOnly.keep.has("/Doc/B")).toBe(true)
-    expect(parentOnly.keep.has("/Doc/A#PRule")).toBe(true)
+    expect(parentOnly.keep.has("/Doc/A")).toBe(true)
     expect(parentOnly.keep.has("/Doc/D")).toBe(false)
   })
 
@@ -161,15 +187,17 @@ describe("buildFilter override-state (field) scoping", () => {
     ).toBe(false)
   })
 
-  it("never keeps a constraint row for a field query", () => {
+  it("never keeps an element for its rules on a field query", () => {
+    // A rule is not a registry field: A's added rule must not keep A when the
+    // query names a field A doesn't override.
     const p = projection()
     const f = buildFilter(
       p.root,
       "",
-      { scope: "all", field: "maxLength" },
+      { scope: "all", field: "minOccurs" },
       leafDepth
     )
-    expect(f.keep.has("/Doc/A#PRule")).toBe(false)
+    expect(f.keep.has("/Doc/A")).toBe(false)
   })
 
   it("finds a cleared (null) override — key presence, not truthiness", () => {
@@ -227,6 +255,27 @@ describe("collectChanges / changedPaths", () => {
 })
 
 describe("flattenTree", () => {
+  it("emits element rows only — rules are counted, not listed", () => {
+    const p = projection()
+    const rows = flattenTree(
+      p.root,
+      new Set(["/Doc", "/Doc/A"]),
+      null,
+      false,
+      2
+    )
+    expect(rows.map((r) => r.path)).toEqual([
+      "/Doc",
+      "/Doc/A",
+      "/Doc/B",
+      "/Doc/D",
+    ])
+    const a = rows[1]
+    // IsoRule + the parent's PRule; neither makes A expandable.
+    expect(a.constraintCount).toBe(2)
+    expect(a.hasChildren).toBe(false)
+  })
+
   it("emits rows with chips, collapsed subtrees omitted", () => {
     const p = projection()
     const rows = flattenTree(p.root, new Set(["/Doc"]), null, false, 2)
@@ -237,8 +286,7 @@ describe("flattenTree", () => {
       "/Doc/D",
     ])
     const a = rows[1]
-    expect(a.kind).toBe("element")
     expect(a.layerDepths).toEqual([1, 2])
-    if (a.kind === "element") expect(a.maxOccurs).toBe(1)
+    expect(a.maxOccurs).toBe(1)
   })
 })

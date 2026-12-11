@@ -1,9 +1,5 @@
 import { type ReactNode } from "react"
-import {
-  ArrowCounterClockwiseIcon,
-  PlusIcon,
-  WarningIcon,
-} from "@phosphor-icons/react"
+import { ArrowCounterClockwiseIcon, WarningIcon } from "@phosphor-icons/react"
 import type { ElementOverride } from "@/core/types/types"
 import {
   createExampleValidator,
@@ -36,7 +32,8 @@ import { ProvenanceChip } from "./ProvenanceChip"
  * identity fields plus editable override fields, each carrying its layer chip
  * with the blame popover (ISO → layer values → effective, from the
  * projection's touch stack) and an overridden flag + reset-to-inherited
- * affordance.
+ * affordance. The element's rules close the panel — `constraints`, the
+ * tree's `ConstraintList`.
  */
 export function MigElementDetail({
   node,
@@ -45,7 +42,7 @@ export function MigElementDetail({
   propertyNames,
   onSet,
   onClear,
-  onAddConstraint,
+  constraints,
 }: {
   /** The projected element — ISO base plus every layer's touches. */
   node: MigNode
@@ -62,8 +59,8 @@ export function MigElementDetail({
   ) => void
   /** Drop one override field (back to inherited). */
   onClear: (field: keyof ElementOverride) => void
-  /** Add a MIG-specific constraint to this element and select it in the tree. */
-  onAddConstraint: () => void
+  /** The element's rule list, rendered at the bottom of the panel. */
+  constraints?: ReactNode
 }) {
   const { element, path } = node
   // Key-presence, not truthiness: a stored `null` still counts as set — a
@@ -534,16 +531,7 @@ export function MigElementDetail({
         </div>
       )}
 
-      <div className="flex items-center border-t border-border pt-3">
-        <button
-          type="button"
-          onClick={onAddConstraint}
-          className="flex items-center gap-1 rounded-sm text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-        >
-          <PlusIcon className="size-3.5" aria-hidden />
-          Add constraint
-        </button>
-      </div>
+      {constraints}
     </DetailPanel>
   )
 }
