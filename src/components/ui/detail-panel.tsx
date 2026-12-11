@@ -38,9 +38,10 @@ export function DetailSection({
 }
 
 /**
- * The bordered right-pane region that holds a node's details. Following the
- * page on scroll is the tree view's job: it sticks this together with the
- * breadcrumb above it.
+ * The right-pane region that holds a node's details. Unframed on purpose: the
+ * resize divider already separates it from the tree, and a border here read as
+ * a second divider beside it. Following the page on scroll is the tree view's
+ * job: it sticks this together with the breadcrumb above it.
  */
 export function DetailPanel({
   label,
@@ -50,11 +51,7 @@ export function DetailPanel({
   children: ReactNode
 }) {
   return (
-    <div
-      role="region"
-      aria-label={label}
-      className="flex h-fit flex-col gap-3 rounded-lg border border-border p-3"
-    >
+    <div role="region" aria-label={label} className="flex flex-col gap-3">
       {children}
     </div>
   )
