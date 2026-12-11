@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto"
 import { afterEach, describe, expect, it } from "vitest"
-import { closeDB, deleteDatabase } from "./db"
+import { closeDB, deleteDatabase, openDB } from "./db"
 import { loadAllMigs, loadMigByKey } from "./migStore"
 import { loadRevisions } from "./revisionStore"
 import { loadTrash } from "./trashStore"
@@ -178,5 +178,40 @@ describe("v2 → v3 migration", () => {
     const again = await loadMigByKey("EPC:2023")
     expect(again?.id).toBe(first!.id)
     expect(await loadRevisions(first!.id)).toHaveLength(1)
+  })
+
+  it("leaves a v2 database as it was when the transform fails midway", async () => {
+    // A history that is not a list: the transform throws while rewriting, after
+    // it has already cleared the stores. The upgrade is one transaction, so the
+    // throw aborts all of it — the schema bump and the clears included.
+    await seedLegacy(2, [
+      { store: "mig", key: "EPC:2023", value: EPC },
+      { store: "mig", key: "Bank:1.0", value: BANK },
+      { store: "revision", key: "EPC:2023", value: "not a history" },
+    ])
+
+    await expect(openDB()).rejects.toBeDefined()
+    await closeDB()
+
+    const { version, migs } = await new Promise<{
+      version: number
+      migs: unknown[]
+    }>((resolve, reject) => {
+      // No version: open whatever is there, without upgrading it.
+      const req = indexedDB.open("iso20022")
+      req.onerror = () => reject(req.error)
+      req.onsuccess = () => {
+        const db = req.result
+        const all = db.transaction("mig").objectStore("mig").getAll()
+        all.onsuccess = () => {
+          db.close()
+          resolve({ version: db.version, migs: all.result })
+        }
+        all.onerror = () => reject(all.error)
+      }
+    })
+    expect(version).toBe(2)
+    expect(migs).toEqual(expect.arrayContaining([EPC, BANK]))
+    expect(migs).toHaveLength(2)
   })
 })
