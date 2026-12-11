@@ -459,7 +459,13 @@ export function MigEditor({
     return (
       <Notice title={mig.name}>
         This MIG targets message <code>{mig.messageIdentifier}</code>, which
-        isn’t in the loaded e-Repository. Update the e-Repository from <Home />{" "}
+        isn’t in the loaded e-Repository. Update the e-Repository from the{" "}
+        <a
+          href={hashFor({ name: "browse" })}
+          className="text-primary underline-offset-4 hover:underline"
+        >
+          e-Repository browser
+        </a>{" "}
         and try again.
       </Notice>
     )
