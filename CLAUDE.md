@@ -102,7 +102,10 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
 - **`features/repository/`** — repository upload + read-only message explorer
   (which renders a zero-layer projection, so there is no second tree path).
 - **`features/mig/`** — the MIG editor and all MIG-related screens (history,
-  compare, merge, trash).
+  compare, merge, trash). The editor's state lives in hooks beside it:
+  `useStoredMig` (load, autosave, cross-tab staleness), `useEditorHistory`
+  (undo/redo), `useRevisionSnapshots`; the MIG list's in `MigTable` and
+  `useMigImport`.
 - **`features/search/`** — the ⌘K command palette.
 - **`components/ui/`** — shadcn/ui components (Base UI + Tailwind v4, Phosphor icons).
 
@@ -144,8 +147,9 @@ in `features/`, `app/`, and `components/`. Path alias `@/` → `src/`.
   message + overrides; derive from `MigProjection` instead. Its per-field
   `Projected<T>` carries the ISO baseline, the value in force, and the
   ancestor-first stack of layer touches that produced it (`projectedBelow` gives
-  the reset baseline, `flattenOverridesBelow` an override map for any prefix of
-  the chain — that is how per-layer instance validation works).
+  the reset baseline). The fold behind it is private to `projectMig.ts`; a view
+  of the chain up to one layer is a projection of that prefix — that is how
+  per-layer instance validation works.
 
 - **`elementOverrides` is keyed by `xmlPath`** (slash-joined element path into the
   message tree), not by element id. That string is `ElementPath.canonical`; a
