@@ -93,6 +93,53 @@ describe("MessageExplorer", () => {
     expect(screen.getByText("The credit transfer message.")).toBeInTheDocument()
   })
 
+  it("leads back to the browser, with this message's area open", () => {
+    render(<MessageExplorer repo={REPO} code="pacs.008.001.10" />)
+    const trail = screen.getByRole("navigation", { name: "Breadcrumb" })
+    expect(
+      within(trail).getByRole("link", { name: "e-Repository" })
+    ).toHaveAttribute("href", "#browse")
+    expect(
+      within(trail).getByRole("link", { name: "Payments Clearing (pacs)" })
+    ).toHaveAttribute("href", "#browse?area=pacs")
+    // The message itself closes the trail: its family name, not a link.
+    expect(within(trail).getByText("CreditTransfer")).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
+  })
+
+  it("links each message set containing this version, and only those", () => {
+    const repo: ERepository = {
+      ...REPO,
+      messageSets: [
+        {
+          name: "Instant Payments",
+          definition: "",
+          messageIdentifiers: ["pacs.008.001.10"],
+        },
+        {
+          name: "Legacy",
+          definition: "",
+          messageIdentifiers: ["pacs.008.001.08"],
+        },
+      ],
+    }
+    render(<MessageExplorer repo={repo} code="pacs.008.001.10" />)
+    expect(screen.getByText(/in message sets/i)).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Instant Payments" })
+    ).toHaveAttribute("href", "#browse/sets?set=Instant%20Payments")
+    expect(
+      screen.queryByRole("link", { name: "Legacy" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("says nothing about message sets when the message is in none", () => {
+    render(<MessageExplorer repo={REPO} code="pacs.008.001.10" />)
+    expect(screen.queryByText(/in message sets/i)).not.toBeInTheDocument()
+  })
+
   it("renders version pills with the current one marked", () => {
     render(<MessageExplorer repo={REPO} code="pacs.008.001.10" />)
     expect(screen.getByRole("link", { name: "08" })).toHaveAttribute(

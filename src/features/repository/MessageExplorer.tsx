@@ -6,6 +6,7 @@ import {
   PlusIcon,
 } from "@phosphor-icons/react"
 import { CodeBadge } from "@/components/badges"
+import { PageBreadcrumb } from "@/components/page-breadcrumb"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -15,6 +16,8 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { CreateMigDialog } from "@/features/mig/CreateMigDialog"
+import { baseName } from "@/core/erepository/messageGroups"
+import { messageSetsContaining } from "@/core/erepository/messageSetIndex"
 import {
   resolveMessage,
   type ResolvedMessage,
@@ -26,13 +29,13 @@ import type {
 } from "@/core/types/types"
 import { projectMig } from "@/core/mig/projectMig"
 import { parseNodeRef } from "@/core/model/path"
-import { hashFor } from "@/app/routes"
+import { browseRoute, hashFor } from "@/app/routes"
 import { cn } from "@/lib/utils"
 import { DetailPanel, Field } from "@/components/ui/detail-panel"
 import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { downloadMessageYaml } from "./downloadMessage"
 
-/** Read-only message explorer (bare minimum) with a detail panel. */
+/** Read-only message explorer with a detail panel. */
 export function MessageExplorer({
   repo,
   code,
@@ -72,6 +75,7 @@ export function MessageExplorer({
   return (
     <MessageView
       key={resolved.current.identifier}
+      repo={repo}
       resolved={resolved}
       selectPath={selectPath}
     />
@@ -79,9 +83,11 @@ export function MessageExplorer({
 }
 
 function MessageView({
+  repo,
   resolved,
   selectPath,
 }: {
+  repo: ERepository
   resolved: ResolvedMessage
   selectPath?: string
 }) {
@@ -89,6 +95,7 @@ function MessageView({
   // The explorer is a zero-layer projection — same tree as the MIG editor,
   // with no overlay in force.
   const projection = useMemo(() => projectMig(current, []), [current])
+  const sets = messageSetsContaining(repo, current.identifier)
   const [createOpen, setCreateOpen] = useState(false)
   const treeRef = useRef<TreeViewHandle>(null)
 
@@ -102,16 +109,25 @@ function MessageView({
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[0.625rem] font-medium tracking-wide text-muted-foreground uppercase">
-            Message Definition
-          </p>
+          {/* The way back: the browser, then this message's area expanded in
+              it. An area without a code can't be named in the URL, so its
+              crumb leads to the browser as it stands. */}
+          <PageBreadcrumb
+            crumbs={[
+              { label: "e-Repository", href: hashFor(browseRoute("areas")) },
+              {
+                label: area.code ? `${area.name} (${area.code})` : area.name,
+                href: hashFor(browseRoute("areas", area.code)),
+              },
+              { label: baseName(current.name) },
+            ]}
+          />
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-base font-semibold tracking-tight">
               {current.name}
             </h1>
             <CodeBadge>{current.identifier}</CodeBadge>
           </div>
-          <p className="text-xs text-muted-foreground">{area.name}</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Button
@@ -161,6 +177,22 @@ function MessageView({
             )
           })}
         </div>
+      )}
+
+      {/* Membership is per version, so this line changes with the pill above. */}
+      {sets.length > 0 && (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          In message sets:
+          {sets.map((set) => (
+            <a
+              key={set.name}
+              href={hashFor(browseRoute("sets", set.name))}
+              className="rounded-sm text-primary underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
+            >
+              {set.name}
+            </a>
+          ))}
+        </p>
       )}
 
       <TreeView
