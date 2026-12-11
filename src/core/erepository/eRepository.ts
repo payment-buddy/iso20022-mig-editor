@@ -14,6 +14,52 @@ import type {
 } from "@/core/types/types"
 
 /**
+ * A message element as the parser first sees it: an element (not an
+ * attribute, not a choice) with no type facets. `type` and the facets are
+ * copied from its data type once every type is known — see the resolution
+ * pass at the end of `parseRepository`. Key order is the stored record's.
+ */
+function bareElement(
+  head: Pick<
+    MessageElement,
+    | "id"
+    | "name"
+    | "xmlTag"
+    | "definition"
+    | "minOccurs"
+    | "maxOccurs"
+    | "typeId"
+  >
+): MessageElement {
+  return {
+    id: head.id,
+    name: head.name,
+    xmlTag: head.xmlTag,
+    isAttribute: false,
+    isChoice: false,
+    definition: head.definition,
+    minOccurs: head.minOccurs,
+    maxOccurs: head.maxOccurs,
+    typeId: head.typeId,
+    type: "",
+    baseType: null,
+    minInclusive: null,
+    maxInclusive: null,
+    totalDigits: null,
+    fractionDigits: null,
+    length: null,
+    minLength: null,
+    maxLength: null,
+    pattern: null,
+    baseValue: null,
+    codes: [],
+    constraints: [],
+    examples: [],
+    elements: [],
+  }
+}
+
+/**
  * Parse an uploaded e-Repository file. `onProgress` is called after each chunk
  * with the fraction of the file consumed so far (0–1), or `null` when the total
  * isn't known (a ZIP64 archive).
@@ -133,32 +179,15 @@ export async function parseRepository(
       if (complexType) {
         const typeId =
           attrs["complexType"] ?? attrs["type"] ?? attrs["simpleType"]
-        messageElement = {
+        messageElement = bareElement({
           id: attrs["xmi:id"],
           name: attrs["name"],
           xmlTag: attrs["xmlTag"],
-          isAttribute: false,
-          isChoice: false,
           definition: attrs["definition"] ?? "",
           minOccurs: int(attrs["minOccurs"]) ?? 1,
           maxOccurs: int(attrs["maxOccurs"]),
-          typeId: typeId,
-          type: "",
-          baseType: null,
-          minInclusive: null,
-          maxInclusive: null,
-          totalDigits: null,
-          fractionDigits: null,
-          length: null,
-          minLength: null,
-          maxLength: null,
-          pattern: null,
-          baseValue: null,
-          codes: [],
-          constraints: [],
-          examples: [],
-          elements: [],
-        }
+          typeId,
+        })
         messageElementTypes.push({ messageElement, typeId })
         complexType.elements.push(messageElement)
       }
@@ -172,32 +201,15 @@ export async function parseRepository(
           constraints: [],
         }
         dataTypes[attrs["xmi:id"]] = complexType
-        messageElement = {
+        messageElement = bareElement({
           id: attrs["xmi:id"],
           name: attrs["name"],
           xmlTag: attrs["xmlTag"],
-          isAttribute: false,
-          isChoice: false,
           definition: attrs["definition"] ?? "",
           minOccurs: 1,
           maxOccurs: 1,
           typeId: attrs["xmi:id"],
-          type: "",
-          baseType: null,
-          minInclusive: null,
-          maxInclusive: null,
-          totalDigits: null,
-          fractionDigits: null,
-          length: null,
-          minLength: null,
-          maxLength: null,
-          pattern: null,
-          baseValue: null,
-          codes: [],
-          constraints: [],
-          examples: [],
-          elements: [],
-        }
+        })
         messageElementTypes.push({ messageElement, typeId: attrs["xmi:id"] })
         messageDefinition = {
           name: attrs["name"],
@@ -211,32 +223,15 @@ export async function parseRepository(
       if (complexType) {
         const typeId =
           attrs["complexType"] ?? attrs["type"] ?? attrs["simpleType"]
-        messageElement = {
+        messageElement = bareElement({
           id: attrs["xmi:id"],
           name: attrs["name"],
           xmlTag: attrs["xmlTag"] ?? "",
-          isAttribute: false,
-          isChoice: false,
           definition: attrs["definition"] ?? "",
           minOccurs: int(attrs["minOccurs"]) ?? 1,
           maxOccurs: int(attrs["maxOccurs"]),
-          typeId: typeId,
-          type: "",
-          baseType: null,
-          minInclusive: null,
-          maxInclusive: null,
-          totalDigits: null,
-          fractionDigits: null,
-          length: null,
-          minLength: null,
-          maxLength: null,
-          pattern: null,
-          baseValue: null,
-          codes: [],
-          constraints: [],
-          examples: [],
-          elements: [],
-        }
+          typeId,
+        })
         messageElementTypes.push({ messageElement, typeId })
         complexType.elements.push(messageElement)
       }
@@ -372,15 +367,16 @@ export async function parseRepository(
         const ccyType =
           ccyData && "examples" in ccyData ? (ccyData as SimpleType) : null
         messageElement.elements.push({
-          id: messageElement.id + "/Ccy",
-          name: "Currency",
-          xmlTag: "Ccy",
+          ...bareElement({
+            id: messageElement.id + "/Ccy",
+            name: "Currency",
+            xmlTag: "Ccy",
+            definition: "",
+            minOccurs: 1,
+            maxOccurs: 1,
+            typeId: simpleType.currencyIdentifierSet,
+          }),
           isAttribute: true,
-          isChoice: false,
-          definition: "",
-          minOccurs: 1,
-          maxOccurs: 1,
-          typeId: simpleType.currencyIdentifierSet,
           type: ccyData?.name ?? "",
           baseType: ccyType?.baseType ?? null,
           minInclusive: ccyType?.minInclusive ?? null,
@@ -393,9 +389,7 @@ export async function parseRepository(
           pattern: ccyType?.pattern ?? null,
           baseValue: ccyType?.baseValue ?? null,
           codes: ccyType ? [...ccyType.codes] : [],
-          constraints: [],
           examples: ccyType ? [...ccyType.examples] : [],
-          elements: [],
         })
       }
     }
