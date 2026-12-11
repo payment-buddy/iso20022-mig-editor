@@ -5,7 +5,7 @@ import {
   ProhibitIcon,
   WarningIcon,
 } from "@phosphor-icons/react"
-import type { MessageElement } from "@/core/types/types"
+import type { ConstraintOverride, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
 import {
   projectedBelow,
@@ -20,6 +20,19 @@ import { DetailSection } from "@/components/ui/detail-panel"
 import { ProvenanceChip } from "./ProvenanceChip"
 
 /**
+ * How a rule's panel edits the overlay (`constraintOverrides` entry) this MIG
+ * puts on a standard or inherited rule — the same pair the element panel has
+ * for an element's fields. `onClear` drops the field, back to inherited.
+ */
+export interface OverlayEdit {
+  onSet: <K extends keyof ConstraintOverride>(
+    field: K,
+    value: ConstraintOverride[K]
+  ) => void
+  onClear: (field: keyof ConstraintOverride) => void
+}
+
+/**
  * The kebab menu of a standard (ISO) or inherited constraint, shown in the
  * rule's header in the constraint list. One action — Disable / Enable — and no
  * Delete: a rule this MIG didn't add can't be removed. There's no separate
@@ -29,22 +42,20 @@ import { ProvenanceChip } from "./ProvenanceChip"
 export function StandardConstraintActions({
   projected,
   leafDepth,
-  onSetDisabled,
-  onClearDisabled,
+  onSet,
+  onClear,
 }: {
   projected: ProjectedConstraint
   leafDepth: number
-  onSetDisabled: (value: boolean) => void
-  onClearDisabled: () => void
-}) {
+} & OverlayEdit) {
   // The rule is off when the effective override says so.
   const disabledBaseline =
     projectedBelow(projected.disabled, leafDepth).value === true
   const disabledEffective = projected.disabled.effective === true
   const toggleDisabled = () => {
     const value = !disabledEffective
-    if (value === disabledBaseline) onClearDisabled()
-    else onSetDisabled(value)
+    if (value === disabledBaseline) onClear("disabled")
+    else onSet("disabled", value)
   }
   return (
     <DotsMenu
@@ -73,10 +84,8 @@ export function MigStandardConstraintDetail({
   layers,
   element,
   annotationNames,
-  onSetDefinition,
-  onClearDefinition,
-  onSetExpression,
-  onClearExpression,
+  onSet,
+  onClear,
   onSetAnnotation,
 }: {
   /** The projected constraint — ISO/declared base plus every layer's touches. */
@@ -89,13 +98,9 @@ export function MigStandardConstraintDetail({
   element: MessageElement | null
   /** Declared constraint-annotation names of the **current** MIG (own list). */
   annotationNames: string[]
-  onSetDefinition: (value: string | null) => void
-  onClearDefinition: () => void
-  onSetExpression: (value: string | null) => void
-  onClearExpression: () => void
   /** Set/clear (empty value clears) one annotation overlay for the constraint. */
   onSetAnnotation: (name: string, value: string) => void
-}) {
+} & OverlayEdit) {
   // Effective + inherited-baseline for one overlay facet, from the projection:
   // the baseline is the value in force below this MIG (an ancestor's overlay or
   // declaration, else the ISO base); the leaf's own overlay wins when present.
@@ -123,15 +128,15 @@ export function MigStandardConstraintDetail({
   const definition = field(projected.definition)
   const commitDefinition = (text: string) => {
     const value = text === "" ? null : text
-    if (value === definition.baseline) onClearDefinition()
-    else onSetDefinition(value)
+    if (value === definition.baseline) onClear("definition")
+    else onSet("definition", value)
   }
 
   const expression = field(projected.expression)
   const commitExpression = (text: string) => {
     const value = text === "" ? null : text
-    if (value === expression.baseline) onClearExpression()
-    else onSetExpression(value)
+    if (value === expression.baseline) onClear("expression")
+    else onSet("expression", value)
   }
   const expressionWarnings = validateConstraintExpression(
     expression.text,
@@ -146,7 +151,7 @@ export function MigStandardConstraintDetail({
         label="Definition"
         overridden={definition.overridden}
         provenance={chipFor(projected.definition, "Definition")}
-        onReset={onClearDefinition}
+        onReset={() => onClear("definition")}
       >
         <InlineEdit
           value={definition.text}
@@ -161,7 +166,7 @@ export function MigStandardConstraintDetail({
         label="Expression"
         overridden={expression.overridden}
         provenance={chipFor(projected.expression, "Expression")}
-        onReset={onClearExpression}
+        onReset={() => onClear("expression")}
       >
         <InlineEdit
           value={expression.text}

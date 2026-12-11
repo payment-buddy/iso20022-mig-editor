@@ -8,6 +8,7 @@ import {
   removeConstraint,
   removeConstraintOverride,
   removeOverridePath,
+  setConstraintOverrideAnnotation,
   setConstraintOverrideField,
   setOverrideField,
   updateConstraint,
@@ -511,6 +512,63 @@ describe("setConstraintOverrideField / clearConstraintOverrideField", () => {
     ).toBe(before)
     expect(
       clearConstraintOverrideField(before, "/Doc/Other", "R1", "expression")
+    ).toBe(before)
+  })
+})
+
+describe("setConstraintOverrideAnnotation", () => {
+  it("sets a value next to the overlay's other annotations and fields", () => {
+    const before = mig({
+      "/Doc/Amt": {
+        constraintOverrides: {
+          R1: { disabled: true, annotations: { Severity: "warn" } },
+        },
+      },
+    })
+    const next = setConstraintOverrideAnnotation(
+      before,
+      "/Doc/Amt",
+      "R1",
+      "Owner",
+      "ops"
+    )
+    expect(next.elementOverrides["/Doc/Amt"].constraintOverrides!.R1).toEqual({
+      disabled: true,
+      annotations: { Severity: "warn", Owner: "ops" },
+    })
+  })
+
+  it("creates the overlay for a rule that has none", () => {
+    const next = setConstraintOverrideAnnotation(
+      mig(),
+      "/Doc/Amt",
+      "R1",
+      "Owner",
+      "ops"
+    )
+    expect(next.elementOverrides).toEqual({
+      "/Doc/Amt": {
+        constraintOverrides: { R1: { annotations: { Owner: "ops" } } },
+      },
+    })
+  })
+
+  it("drops a blank value, and the whole overlay with its last one", () => {
+    const before = mig({
+      "/Doc/Amt": {
+        constraintOverrides: { R1: { annotations: { Owner: "ops" } } },
+      },
+    })
+    expect(
+      setConstraintOverrideAnnotation(before, "/Doc/Amt", "R1", "Owner", "  ")
+        .elementOverrides
+    ).toEqual({})
+  })
+
+  it("is a no-op when blanking a value that was never set", () => {
+    const before = mig()
+    expect(
+      setConstraintOverrideAnnotation(before, "/Doc/Amt", "R1", "Owner", "")
     ).toBe(before)
   })
 })

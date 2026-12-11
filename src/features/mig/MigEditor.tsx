@@ -24,6 +24,7 @@ import {
   removeConstraint,
   removeConstraintOverride,
   removeOverridePath,
+  setConstraintOverrideAnnotation,
   setConstraintOverrideField,
   setOverrideField,
   updateConstraint,
@@ -52,6 +53,7 @@ import { ConstraintActions, MigConstraintDetail } from "./MigConstraintDetail"
 import {
   MigStandardConstraintDetail,
   StandardConstraintActions,
+  type OverlayEdit,
 } from "./MigStandardConstraintDetail"
 import { useEditorHistory } from "./useEditorHistory"
 import { useRevisionSnapshots } from "./useRevisionSnapshots"
@@ -336,6 +338,15 @@ export function MigEditor({
 
   const root = resolved.current.rootElement
 
+  // The edit pair a standard or inherited rule's panel gets: its fields are
+  // edited through this MIG's overlay on the rule, one field at a time.
+  const overlayEdit = (elementPath: string, name: string): OverlayEdit => ({
+    onSet: (field, value) =>
+      persist(setConstraintOverrideField(mig, elementPath, name, field, value)),
+    onClear: (field) =>
+      persist(clearConstraintOverrideField(mig, elementPath, name, field)),
+  })
+
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4 p-6 xl:max-w-6xl 2xl:max-w-7xl">
       <div className="flex items-start justify-between gap-4">
@@ -557,27 +568,7 @@ export function MigEditor({
                   .get(elementPath)!
                   .constraints.find((c) => c.name === name)!}
                 leafDepth={projection!.leafDepth}
-                onSetDisabled={(disabled) =>
-                  persist(
-                    setConstraintOverrideField(
-                      mig,
-                      elementPath,
-                      name,
-                      "disabled",
-                      disabled
-                    )
-                  )
-                }
-                onClearDisabled={() =>
-                  persist(
-                    clearConstraintOverrideField(
-                      mig,
-                      elementPath,
-                      name,
-                      "disabled"
-                    )
-                  )
-                }
+                {...overlayEdit(elementPath, name)}
               />
             )
           }
@@ -653,70 +644,15 @@ export function MigEditor({
                   layers={projection!.layers}
                   element={elementAtPath(root, elementPath)}
                   annotationNames={mig.constraintAnnotationNames ?? []}
-                  onSetAnnotation={(annName, value) => {
-                    const cur =
-                      mig.elementOverrides[elementPath]?.constraintOverrides?.[
-                        name
-                      ]?.annotations ?? {}
-                    const next = { ...cur }
-                    if (value.trim() === "") delete next[annName]
-                    else next[annName] = value
+                  {...overlayEdit(elementPath, name)}
+                  onSetAnnotation={(annotation, value) =>
                     persist(
-                      Object.keys(next).length === 0
-                        ? clearConstraintOverrideField(
-                            mig,
-                            elementPath,
-                            name,
-                            "annotations"
-                          )
-                        : setConstraintOverrideField(
-                            mig,
-                            elementPath,
-                            name,
-                            "annotations",
-                            next
-                          )
-                    )
-                  }}
-                  onSetDefinition={(definition) =>
-                    persist(
-                      setConstraintOverrideField(
+                      setConstraintOverrideAnnotation(
                         mig,
                         elementPath,
                         name,
-                        "definition",
-                        definition
-                      )
-                    )
-                  }
-                  onClearDefinition={() =>
-                    persist(
-                      clearConstraintOverrideField(
-                        mig,
-                        elementPath,
-                        name,
-                        "definition"
-                      )
-                    )
-                  }
-                  onSetExpression={(expression) =>
-                    persist(
-                      setConstraintOverrideField(
-                        mig,
-                        elementPath,
-                        name,
-                        "expression",
-                        expression
-                      )
-                    )
-                  }
-                  onClearExpression={() =>
-                    persist(
-                      clearConstraintOverrideField(
-                        mig,
-                        elementPath,
-                        name,
-                        "expression"
+                        annotation,
+                        value
                       )
                     )
                   }
@@ -740,26 +676,12 @@ export function MigEditor({
                 element={owner}
                 takenNames={takenNames}
                 annotationNames={mig.constraintAnnotationNames ?? []}
-                onRename={(name) => {
-                  persist(updateConstraint(mig, elementPath, current, { name }))
-                  // The path changed; keep the renamed constraint selected.
-                  actions.select(constraintPath(elementPath, name))
+                onUpdate={(changes) => {
+                  persist(updateConstraint(mig, elementPath, current, changes))
+                  // A rename changes the path; keep the rule selected.
+                  if (changes.name !== undefined)
+                    actions.select(constraintPath(elementPath, changes.name))
                 }}
-                onSetDefinition={(definition) =>
-                  persist(
-                    updateConstraint(mig, elementPath, current, { definition })
-                  )
-                }
-                onSetExpression={(expression) =>
-                  persist(
-                    updateConstraint(mig, elementPath, current, { expression })
-                  )
-                }
-                onSetAnnotations={(annotations) =>
-                  persist(
-                    updateConstraint(mig, elementPath, current, { annotations })
-                  )
-                }
               />
             )
           }

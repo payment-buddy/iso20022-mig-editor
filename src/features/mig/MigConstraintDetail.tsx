@@ -7,6 +7,7 @@ import {
 } from "@phosphor-icons/react"
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
+import type { ConstraintChanges } from "@/core/mig/overrides"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
@@ -85,10 +86,7 @@ export function MigConstraintDetail({
   element,
   takenNames,
   annotationNames,
-  onRename,
-  onSetDefinition,
-  onSetExpression,
-  onSetAnnotations,
+  onUpdate,
 }: {
   constraint: Constraint
   /** The element this constraint is attached to — paths resolve against it. */
@@ -97,24 +95,22 @@ export function MigConstraintDetail({
   takenNames: string[]
   /** Declared MIG-level constraint-annotation names (managed in the metadata block). */
   annotationNames: string[]
-  onRename: (name: string) => void
-  onSetDefinition: (definition: string) => void
-  onSetExpression: (expression: string) => void
-  onSetAnnotations: (annotations: Record<string, string | null>) => void
+  /** Apply a change to the rule — any of its name, text or annotation values. */
+  onUpdate: (changes: ConstraintChanges) => void
 }) {
   const commitName = (text: string) => {
     const name = text.trim()
     if (name === "" || name === constraint.name || takenNames.includes(name))
       return
-    onRename(name)
+    onUpdate({ name })
   }
   const commitDefinition = (text: string) => {
-    if (text !== constraint.definition) onSetDefinition(text)
+    if (text !== constraint.definition) onUpdate({ definition: text })
   }
   // Expression is optional; empty clears it (pruned upstream).
   const expression = constraint.expression ?? ""
   const commitExpression = (text: string) => {
-    if (text !== expression) onSetExpression(text)
+    if (text !== expression) onUpdate({ expression: text })
   }
   // Advisory syntax + path checks (never block editing/export): paths
   // must resolve to nested elements/attributes of this constraint's element.
@@ -127,7 +123,7 @@ export function MigConstraintDetail({
     const next = { ...annotationValues }
     if (value.trim() === "") delete next[name]
     else next[name] = value
-    onSetAnnotations(next)
+    onUpdate({ annotations: next })
   }
 
   return (

@@ -141,6 +141,9 @@ export function addConstraint(
   }
 }
 
+/** What `updateConstraint` can change about a MIG-added constraint. */
+export type ConstraintChanges = Partial<{ name: string } & AdditionalConstraint>
+
 /**
  * Edit a MIG-specific constraint (found by its current `name`) at `path`,
  * applying `changes` (name, definition, expression, and/or annotation values),
@@ -154,7 +157,7 @@ export function updateConstraint(
   mig: MessageImplementationGuide,
   path: string,
   name: string,
-  changes: Partial<{ name: string } & AdditionalConstraint>
+  changes: ConstraintChanges
 ): MessageImplementationGuide {
   const prev = mig.elementOverrides[path]
   const map = prev?.additionalConstraints
@@ -285,4 +288,27 @@ export function clearConstraintOverrideField(
   else elementOverrides[path] = nextOverride
 
   return { ...mig, elementOverrides }
+}
+
+/**
+ * Set one annotation value on the overlay of constraint `name` at `path`, or —
+ * with a blank `value` — drop it. The overlay's `annotations` go with their
+ * last value (and the emptied entry with them, as `clearConstraintOverrideField`
+ * prunes), so clearing the only annotation leaves no trace.
+ */
+export function setConstraintOverrideAnnotation(
+  mig: MessageImplementationGuide,
+  path: string,
+  name: string,
+  annotation: string,
+  value: string
+): MessageImplementationGuide {
+  const next = {
+    ...mig.elementOverrides[path]?.constraintOverrides?.[name]?.annotations,
+  }
+  if (value.trim() === "") delete next[annotation]
+  else next[annotation] = value
+  return Object.keys(next).length === 0
+    ? clearConstraintOverrideField(mig, path, name, "annotations")
+    : setConstraintOverrideField(mig, path, name, "annotations", next)
 }
