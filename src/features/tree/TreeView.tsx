@@ -480,7 +480,11 @@ export function TreeView({
   )
 
   const detailPane = (
-    <>
+    // Side by side, the breadcrumb and the details follow the page as one
+    // block while a long tree scrolls past (clear of the app header). That
+    // needs every ancestor up to the page to leave `overflow` visible — see
+    // the group and the detail panel below.
+    <div className={cn("flex flex-col gap-2", split && "sticky top-24")}>
       {selected && (
         <Breadcrumb
           projection={projection}
@@ -537,7 +541,7 @@ export function TreeView({
           )
         : renderDetail(null, detailActions)}
       {/* eslint-enable react-hooks/refs */}
-    </>
+    </div>
   )
 
   return (
@@ -581,7 +585,10 @@ export function TreeView({
         // Side by side it grows with the taller pane, as the grid used to.
         // Via `style`, not a class: the group sets `height: 100%` inline, and
         // an inline style beats any class.
-        style={split ? undefined : { height: "75svh" }}
+        // Side by side it also drops the library's `overflow: hidden`, which
+        // would make the group the detail pane's sticky scrollport — one that
+        // never scrolls — instead of the page.
+        style={split ? { overflow: "visible" } : { height: "75svh" }}
         defaultLayout={defaultLayout}
         onLayoutChanged={onLayoutChanged}
       >
@@ -598,7 +605,10 @@ export function TreeView({
           id={DETAIL_PANEL}
           defaultSize="58"
           minSize="25"
-          className={cn("flex flex-col gap-2", split ? "pl-2" : "pt-2")}
+          className={split ? "pl-2" : "pt-2"}
+          // The panel's own `overflow: auto` would capture the sticky block
+          // the same way; stacked, it stays so the pane scrolls.
+          style={split ? { overflow: "visible" } : undefined}
         >
           {detailPane}
         </ResizablePanel>

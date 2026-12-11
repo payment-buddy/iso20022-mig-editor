@@ -37,7 +37,11 @@ export function DetailSection({
   )
 }
 
-/** The sticky, bordered right-pane region that holds a node's details. */
+/**
+ * The bordered right-pane region that holds a node's details. Following the
+ * page on scroll is the tree view's job: it sticks this together with the
+ * breadcrumb above it.
+ */
 export function DetailPanel({
   label,
   children,
@@ -49,7 +53,7 @@ export function DetailPanel({
     <div
       role="region"
       aria-label={label}
-      className="flex h-fit flex-col gap-3 rounded-lg border border-border p-3 md:sticky md:top-24"
+      className="flex h-fit flex-col gap-3 rounded-lg border border-border p-3"
     >
       {children}
     </div>
