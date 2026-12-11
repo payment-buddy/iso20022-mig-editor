@@ -49,7 +49,9 @@ export function ChainBar({
   return (
     <nav
       aria-label="Inheritance chain"
-      className="flex flex-wrap items-center gap-1 px-2 text-xs"
+      // Each segment pads itself for its hover background; the negative
+      // margin puts the first chip, not that padding, on the page's left edge.
+      className="-ml-1 flex flex-wrap items-center gap-1 text-xs"
     >
       <Tooltip>
         <TooltipTrigger

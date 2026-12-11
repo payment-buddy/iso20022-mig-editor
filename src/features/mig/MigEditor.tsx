@@ -485,7 +485,6 @@ export function MigEditor({
               title on the next line. Alone, a bare "MIGs" reads as a stray
               label, so it says what it does. */}
           <PageBreadcrumb
-            className="px-2"
             crumbs={[
               {
                 label: (
@@ -500,8 +499,12 @@ export function MigEditor({
           />
           {/* The title line is the MIG's human identity, `name` + `version`:
               two inline edits over the one rename flow. Each hugs its text;
-              the one being edited grows so its input has room to type in. */}
-          <div className="flex flex-wrap items-baseline">
+              the one being edited grows so its input has room to type in.
+              An inline edit insets its text by its padding and border (room
+              for the hover frame); the negative margin takes that back, so
+              the name starts on the same left edge as everything else on the
+              page and only the frame hangs out into the page margin. */}
+          <div className="-ml-[calc(0.5rem+1px)] flex flex-wrap items-baseline">
             <div className="min-w-0 has-[input]:flex-1">
               <InlineEdit
                 value={mig.name}
@@ -527,11 +530,11 @@ export function MigEditor({
           </div>
           {/* The message identifier and the link to its definition live in the
               chain bar's ISO segment below — that is the layer they name. */}
-          <p className="px-2 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {resolved.current.name}
           </p>
           {renameError && (
-            <p role="alert" className="px-2 text-xs text-destructive">
+            <p role="alert" className="text-xs text-destructive">
               {renameError}
             </p>
           )}
