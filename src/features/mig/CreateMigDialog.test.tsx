@@ -137,6 +137,62 @@ describe("CreateMigDialog — picking the message", () => {
     expect(screen.getByText(/no message matches/i)).toBeInTheDocument()
   })
 
+  describe("with more matches than one page", () => {
+    // 200 versions of one family; newest (…200) sorts first.
+    const BIG: ERepository = {
+      businessAreas: [
+        {
+          name: "Account Management",
+          code: "acmt",
+          definition: "",
+          messages: Array.from({ length: 200 }, (_, i) =>
+            msg(
+              `AccountOpeningV${i + 1}`,
+              `acmt.001.001.${String(i + 1).padStart(3, "0")}`
+            )
+          ),
+        },
+      ],
+    }
+    const renderBig = () =>
+      render(<CreateMigDialog open onOpenChange={vi.fn()} repo={BIG} />)
+
+    it("shows one page and loads the next on request, keeping focus in the input", async () => {
+      renderBig()
+      const user = userEvent.setup()
+      expect(options()).toHaveLength(50)
+
+      await user.click(screen.getByRole("button", { name: "Show more" }))
+      expect(options()).toHaveLength(150)
+      expect(screen.getByRole("combobox", { name: "Message" })).toHaveFocus()
+
+      await user.click(screen.getByRole("button", { name: "Show more" }))
+      expect(options()).toHaveLength(200)
+      expect(
+        screen.queryByRole("button", { name: "Show more" })
+      ).not.toBeInTheDocument()
+    })
+
+    it("loads the next page when arrowing past the last row", async () => {
+      renderBig()
+      const user = userEvent.setup()
+
+      await user.keyboard("{ArrowDown>50/}")
+      expect(options()).toHaveLength(150)
+      const selected = screen.getByRole("option", { selected: true })
+      expect(selected).toHaveTextContent("acmt.001.001.150")
+    })
+
+    it("goes back to one page when the query changes", async () => {
+      renderBig()
+      const user = userEvent.setup()
+
+      await user.click(screen.getByRole("button", { name: "Show more" }))
+      await user.keyboard("opening")
+      expect(options()).toHaveLength(50)
+    })
+  })
+
   it("picks with the keyboard and seeds the form from the chosen message", async () => {
     renderPicker()
     const user = userEvent.setup()

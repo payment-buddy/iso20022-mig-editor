@@ -1,6 +1,8 @@
 import {
+  useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type SyntheticEvent,
@@ -123,8 +125,10 @@ function CreateMigBody({
   )
 }
 
-/** How many matches the picker lists before asking for a narrower query. */
-const PICKER_LIMIT = 50
+/** How many matches the picker lists at first… */
+const PICKER_INITIAL = 50
+/** …and how many each "Show more" adds. */
+const PICKER_STEP = 100
 
 /**
  * A filter box over every message version (the combobox-with-listbox pattern:
@@ -139,23 +143,42 @@ function MessagePicker({
 }) {
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)
+  const [limit, setLimit] = useState(PICKER_INITIAL)
+  const inputRef = useRef<HTMLInputElement>(null)
   const inputId = useId()
   const listId = useId()
   const optionId = (i: number) => `${listId}-${i}`
 
-  const choices = useMemo(
-    () => findMessages(repo, query, PICKER_LIMIT),
-    [repo, query]
+  // One more than is shown, which is how the picker knows there is more.
+  const found = useMemo(
+    () => findMessages(repo, query, limit + 1),
+    [repo, query, limit]
   )
+  const hasMore = found.length > limit
+  const choices = hasMore ? found.slice(0, limit) : found
+
+  const showMore = () => setLimit((n) => n + PICKER_STEP)
 
   const moveTo = (i: number) => {
-    const next = Math.max(0, Math.min(choices.length - 1, i))
-    setActive(next)
-    // Optional call: jsdom has no layout, and so no `scrollIntoView`.
-    document
-      .getElementById(optionId(next))
-      ?.scrollIntoView?.({ block: "nearest" })
+    // Arrowing past the last row shown loads the next page and lands on its
+    // first row, so the list never dead-ends under the keyboard.
+    if (i >= choices.length && hasMore) showMore()
+    else i = Math.min(choices.length - 1, i)
+    setActive(Math.max(0, i))
+    followActive.current = true
   }
+
+  // Keep the row the keyboard moved to in view. An effect, not a call in
+  // `moveTo`: that row may only exist once the next page has rendered. Hover
+  // moves the active row too, and must not scroll the list under the pointer.
+  const followActive = useRef(false)
+  const activeId = `${listId}-${active}`
+  useEffect(() => {
+    if (!followActive.current) return
+    followActive.current = false
+    // Optional call: jsdom has no layout, and so no `scrollIntoView`.
+    document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" })
+  }, [activeId, choices.length])
 
   const handleKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     switch (e.key) {
@@ -182,6 +205,7 @@ function MessagePicker({
         </label>
         <input
           id={inputId}
+          ref={inputRef}
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -191,6 +215,7 @@ function MessagePicker({
           onChange={(e) => {
             setQuery(e.target.value)
             setActive(0)
+            setLimit(PICKER_INITIAL)
           }}
           onKeyDown={handleKeyDown}
           placeholder="Name or code, e.g. pacs.008"
@@ -234,10 +259,24 @@ function MessagePicker({
           ))}
         </ul>
       )}
-      {choices.length === PICKER_LIMIT && (
-        <p className="text-xs text-muted-foreground">
-          Showing the first {PICKER_LIMIT} — type to narrow it down.
-        </p>
+      {hasMore && (
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            Showing the first {choices.length} — type to narrow it down.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              showMore()
+              // Back to the input, where the arrow keys live.
+              inputRef.current?.focus()
+            }}
+          >
+            Show more
+          </Button>
+        </div>
       )}
     </div>
   )
