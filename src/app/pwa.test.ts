@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 
 // These PWA sidecars are static files (not bundled), so guard them with a plain
@@ -33,6 +33,32 @@ describe("PWA assets", () => {
     expect(sw).toMatch(/addEventListener\(['"]install['"]/)
     expect(sw).toMatch(/addEventListener\(['"]fetch['"]/)
     expect(sw).toContain("caches.open")
+  })
+
+  // `cache.addAll` rejects on a single 404, which fails the install and leaves
+  // the app with no offline support at all. Everything in public/ is copied to
+  // the build's root beside index.html, so that is where each entry must be.
+  it("service worker precaches only files the build ships", () => {
+    const list = /const SHELL = (\[[^\]]*\])/.exec(read("public/sw.js"))
+    expect(list).not.toBeNull()
+    const shell = JSON.parse(list![1]) as string[]
+    expect(shell).toContain("./index.html")
+    for (const entry of shell) {
+      expect(entry).toMatch(/^\.\//)
+      const file = entry.slice(2)
+      // "./" is the directory itself; index.html is the build's own output.
+      if (file === "" || file === "index.html") continue
+      expect(existsSync(`public/${file}`), `${entry} is not in public/`).toBe(
+        true
+      )
+    }
+  })
+
+  it("manifest icons are files the build ships", () => {
+    const manifest = JSON.parse(read("public/manifest.json"))
+    for (const icon of manifest.icons) {
+      expect(existsSync(`public/${icon.src}`), icon.src).toBe(true)
+    }
   })
 
   it("ships a self-hosted icon", () => {
