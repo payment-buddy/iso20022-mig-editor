@@ -36,15 +36,13 @@ jobs:
         run: |
           mkdir artifact
           cp dist/index.html artifact/iso20022-mig-editor.html
-          mkdir pages
-          cp dist/index.html pages/
-          cp dist/manifest.json pages/
-          cp dist/sw.js pages/
 
+      # The whole of dist/, not a hand-picked copy: sw.js precaches every
+      # sidecar with cache.addAll, which fails the install on a single 404.
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: pages
+          path: dist
 
       - name: Delete existing 'latest' release
         run: gh release delete latest --cleanup-tag --yes || true
