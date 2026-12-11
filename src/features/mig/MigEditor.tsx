@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import {
   ArrowLeftIcon,
   ArrowUUpLeftIcon,
@@ -28,10 +28,7 @@ import {
   setOverrideField,
   updateConstraint,
 } from "@/core/mig/overrides"
-import type {
-  ERepository,
-  MessageImplementationGuide,
-} from "@/core/types/types"
+import type { ERepository } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { PageBreadcrumb } from "@/components/page-breadcrumb"
 import { useKeymap } from "@/app/keymap"
@@ -48,7 +45,7 @@ import { TreeView, type TreeViewHandle } from "@/features/tree/TreeView"
 import { changedPaths } from "@/features/tree/treeModel"
 import { ChainBar } from "./ChainBar"
 import { ChangesPanel } from "./ChangesPanel"
-import { editorHistory, moveEditorHistory } from "./editorHistory"
+import { moveEditorHistory } from "./editorHistory"
 import { MigMetadata } from "./MigMetadata"
 import { MigElementDetail } from "./MigElementDetail"
 import { ConstraintActions, MigConstraintDetail } from "./MigConstraintDetail"
@@ -56,6 +53,7 @@ import {
   MigStandardConstraintDetail,
   StandardConstraintActions,
 } from "./MigStandardConstraintDetail"
+import { useEditorHistory } from "./useEditorHistory"
 import { useRevisionSnapshots } from "./useRevisionSnapshots"
 import { useStoredMig } from "./useStoredMig"
 import { MigDiagnostics } from "./MigDiagnostics"
@@ -67,9 +65,6 @@ import {
   downloadMigMarkdown,
   downloadMigs,
 } from "./downloadMigs"
-
-/** Cap the undo history so a long editing session can't grow it unbounded. */
-const UNDO_LIMIT = 100
 
 /**
  * Whether a keydown target is a text-editing control — there ⌘/Ctrl-Z must stay
@@ -114,13 +109,6 @@ export function MigEditor({
   const [validateOpen, setValidateOpen] = useState(false)
   // Error from renaming via the header title (duplicate/blank); cleared on success.
   const [renameError, setRenameError] = useState<string | null>(null)
-  // Undo/redo stacks of prior MIG snapshots (most recent last), held in the
-  // session store so they survive navigation and rename. Handlers mutate the
-  // store and bump the reducer so React re-reads it; render only reads.
-  // Edits push onto `past` and clear `future`; undo/redo move the current
-  // state between them.
-  const history = editorHistory(migKey)
-  const [, bumpHistory] = useReducer((n: number) => n + 1, 0)
   // Whether a text field is focused — undo there belongs to the browser, so the
   // buttons are disabled (mirrors the keymap's input guard).
   const [editingText, setEditingText] = useState(false)
@@ -176,18 +164,12 @@ export function MigEditor({
     if (selectPath && status === "ready") treeRef.current?.select(selectPath)
   }, [selectPath, status])
 
-  // Autosave an edit, recording the prior state for undo and dropping any
-  // redo. Handlers look the stacks up from the store themselves (never the
-  // render-scope binding) so render stays mutation-free.
-  const persist = (next: MessageImplementationGuide) => {
-    if (mig) {
-      const h = editorHistory(migKey)
-      h.past = [...h.past, mig].slice(-UNDO_LIMIT)
-      h.future = []
-      bumpHistory()
-    }
-    applyMig(next)
-  }
+  // Edits go through `persist`, which makes the state they replace undoable.
+  const { persist, undo, redo, canUndo, canRedo } = useEditorHistory(
+    migKey,
+    mig,
+    applyMig
+  )
 
   // Delete an orphaned declaration from the banner — the only place it can be
   // reached, since an orphan has no tree node to edit from. A rule orphan drops
@@ -200,26 +182,6 @@ export function MigEditor({
         ? removeConstraintOverride(mig, d.path, d.constraint)
         : removeOverridePath(mig, d.path)
     )
-  }
-
-  const undo = () => {
-    const h = editorHistory(migKey)
-    if (!mig || h.past.length === 0) return
-    const prev = h.past[h.past.length - 1]
-    h.past = h.past.slice(0, -1)
-    h.future = [...h.future, mig]
-    bumpHistory()
-    applyMig(prev)
-  }
-
-  const redo = () => {
-    const h = editorHistory(migKey)
-    if (!mig || h.future.length === 0) return
-    const next = h.future[h.future.length - 1]
-    h.future = h.future.slice(0, -1)
-    h.past = [...h.past, mig]
-    bumpHistory()
-    applyMig(next)
   }
 
   // The n/p jump ring: every changed element/constraint path, document order.
@@ -452,7 +414,7 @@ export function MigEditor({
                     variant="outline"
                     size="icon"
                     aria-label="Undo"
-                    disabled={history.past.length === 0 || editingText}
+                    disabled={!canUndo || editingText}
                     onClick={undo}
                   >
                     <ArrowUUpLeftIcon aria-hidden />
@@ -472,7 +434,7 @@ export function MigEditor({
                     variant="outline"
                     size="icon"
                     aria-label="Redo"
-                    disabled={history.future.length === 0 || editingText}
+                    disabled={!canRedo || editingText}
                     onClick={redo}
                   >
                     <ArrowUUpRightIcon aria-hidden />
