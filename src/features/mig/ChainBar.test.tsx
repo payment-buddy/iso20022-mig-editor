@@ -42,8 +42,9 @@ describe("ChainBar", () => {
     )
     const bar = screen.getByRole("navigation", { name: /inheritance chain/i })
     expect(bar).toHaveTextContent("pacs.008.001.08")
-    expect(bar).toHaveTextContent("Bank 1")
-    expect(bar).toHaveTextContent("(this MIG)")
+    // The leaf is not named again — the page title already does that.
+    expect(bar).toHaveTextContent("this MIG")
+    expect(bar).not.toHaveTextContent("Bank 1")
 
     // The ISO segment shows the bare message code — the ⓪ chip says "baseline"
     // — but names itself "ISO …" for screen readers, and opens the read-only
@@ -92,7 +93,7 @@ describe("ChainBar", () => {
     // The chip sits where the missing layer would be: above ISO, below the
     // layers that still resolved.
     expect(bar.textContent).toMatch(
-      /pacs\.008\.001\.08.*EPC:2023 \(missing\).*Bank 1/
+      /pacs\.008\.001\.08.*EPC:2023 \(missing\).*this MIG/
     )
   })
 })

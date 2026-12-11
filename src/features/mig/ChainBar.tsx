@@ -107,10 +107,10 @@ export function ChainBar({
         const inner = (
           <>
             <LayerChip identity={identity} title={null} />
-            {identity.label}
-            {isLeaf && (
-              <span className="text-muted-foreground">(this MIG)</span>
-            )}
+            {/* The leaf is the MIG on screen: its name and version are the
+                page title just above, so the segment only says which one of
+                the chain it is. Ancestors are named nowhere else. */}
+            {isLeaf ? "this MIG" : identity.label}
           </>
         )
         return (

@@ -2808,7 +2808,7 @@ describe("MigEditor", () => {
     expect(
       within(bar).getByRole("link", { name: /Base 1\.0/ })
     ).toHaveAttribute("href", "#mig/Base%3A1.0")
-    expect(bar).toHaveTextContent("(this MIG)")
+    expect(bar).toHaveTextContent("this MIG")
   })
 
   it("toggles the changes panel with `c` and jumps from an entry", async () => {
