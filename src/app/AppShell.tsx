@@ -1,4 +1,4 @@
-import { type ReactNode } from "react"
+import { useRef, type ReactNode } from "react"
 import {
   DesktopIcon,
   GithubLogoIcon,
@@ -30,6 +30,8 @@ export function AppShell({
   /** Extra controls for the header's right cluster (e.g. global search). */
   headerExtra?: ReactNode
 }) {
+  const mainRef = useRef<HTMLElement>(null)
+
   return (
     // `Toaster` mounts the toast provider plus a portalled viewport, so any
     // screen under the shell can raise a toast without wiring one up itself.
@@ -40,12 +42,16 @@ export function AppShell({
       <TooltipProvider delay={350}>
         <div className="flex min-h-svh flex-col">
           {/* Keyboard users can jump past the header to the page content. */}
-          <a
-            href="#main-content"
+          {/* A button, not an `href="#main-content"` link: the hash is the
+              router's, and a fragment link would navigate to a route named
+              "main-content" instead of moving focus. */}
+          <button
+            type="button"
+            onClick={() => mainRef.current?.focus()}
             className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:border focus:border-border focus:bg-background focus:px-3 focus:py-1.5 focus:text-sm focus:shadow-lg focus:ring-2 focus:ring-ring/40"
           >
             Skip to main content
-          </a>
+          </button>
           <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-background px-4">
             <a
               href={hashFor({ name: "home" })}
@@ -80,6 +86,7 @@ export function AppShell({
           </header>
 
           <main
+            ref={mainRef}
             id="main-content"
             tabIndex={-1}
             className="min-h-0 flex-1 outline-none"

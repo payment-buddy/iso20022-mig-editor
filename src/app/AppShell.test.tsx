@@ -26,7 +26,10 @@ function renderShell() {
   )
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  window.location.hash = ""
+})
 
 describe("AppShell", () => {
   it("renders the header and content slot", () => {
@@ -37,12 +40,20 @@ describe("AppShell", () => {
     expect(screen.getByText("content")).toBeInTheDocument()
   })
 
-  it("offers a skip-to-content link targeting the main landmark", () => {
+  it("skips to the main landmark without touching the route", async () => {
+    window.location.hash = "#trash"
     renderShell()
-    expect(
-      screen.getByRole("link", { name: /skip to main content/i })
-    ).toHaveAttribute("href", "#main-content")
-    expect(screen.getByRole("main")).toHaveAttribute("id", "main-content")
+    const user = userEvent.setup()
+
+    // The skip control is the first tab stop on the page.
+    await user.tab()
+    const skip = screen.getByRole("button", { name: /skip to main content/i })
+    expect(skip).toHaveFocus()
+
+    await user.keyboard("{Enter}")
+    expect(screen.getByRole("main")).toHaveFocus()
+    // The hash belongs to the router: skipping must not navigate.
+    expect(window.location.hash).toBe("#trash")
   })
 
   it("does not render the update-repository action (it lives on the browser page)", () => {
