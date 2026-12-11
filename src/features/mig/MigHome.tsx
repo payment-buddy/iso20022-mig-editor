@@ -537,19 +537,24 @@ export function MigHome({ repo }: { repo: ERepository }) {
           Trash{trashCount > 0 ? ` (${trashCount})` : ""}
         </a>
         {/* The e-Repository is a header destination now; what belongs here
-            are the two ways a MIG comes to exist. */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => inputRef.current?.click()}
-        >
-          <UploadSimpleIcon data-icon="inline-start" aria-hidden />
-          Upload MIG
-        </Button>
-        <Button size="sm" onClick={() => setCreateOpen(true)}>
-          <PlusIcon data-icon="inline-start" aria-hidden />
-          New MIG
-        </Button>
+            are the two ways a MIG comes to exist. With no MIGs the empty
+            state below offers them instead, so they aren't shown twice. */}
+        {migs.length > 0 && (
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => inputRef.current?.click()}
+            >
+              <UploadSimpleIcon data-icon="inline-start" aria-hidden />
+              Upload MIG
+            </Button>
+            <Button size="sm" onClick={() => setCreateOpen(true)}>
+              <PlusIcon data-icon="inline-start" aria-hidden />
+              New MIG
+            </Button>
+          </>
+        )}
         {hiddenFileInput}
       </div>
 
@@ -596,7 +601,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
               Start a new MIG for a message, or upload a MIG YAML.
             </EmptyDescription>
           </EmptyHeader>
-          {/* The header's actions repeated where the eye already is: this is
+          {/* The header's actions moved to where the eye already is: this is
               the first screen after a repository loads, and the toolbar above
               is easy to miss. Same dialog and hidden file input as up there. */}
           <EmptyContent className="flex-row justify-center">

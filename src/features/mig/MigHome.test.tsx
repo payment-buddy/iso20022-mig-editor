@@ -131,6 +131,11 @@ describe("MigHome", () => {
     const empty = (await screen.findByText(/no migs yet/i)).closest(
       "[data-slot=empty]"
     ) as HTMLElement
+    // The header's copies are hidden while the empty state offers them.
+    expect(screen.getAllByRole("button", { name: /new mig/i })).toHaveLength(1)
+    expect(screen.getAllByRole("button", { name: /upload mig/i })).toHaveLength(
+      1
+    )
     // Opens the same hidden input the header's Upload MIG button does.
     const input = screen.getByLabelText("MIG YAML file")
     const open = vi.spyOn(input, "click")
