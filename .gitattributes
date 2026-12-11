@@ -1,0 +1,4 @@
+# Text files are LF everywhere, in the repository and on checkout, whatever
+# core.autocrlf says (Git for Windows defaults it to true). Matches the
+# "endOfLine": "lf" in .prettierrc. Binary files are detected and left alone.
+* text=auto eol=lf
