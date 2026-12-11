@@ -156,6 +156,28 @@ describe("ERepositoryBrowser", () => {
     expect(camt).toHaveFocus()
   })
 
+  it("shares the element tree's keys: + and - open and close, paging jumps", async () => {
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+    const user = userEvent.setup()
+
+    const camt = screen
+      .getByText("Cash Management")
+      .closest("[role=treeitem]")! as HTMLElement
+    camt.focus()
+
+    await user.keyboard("+")
+    expect(camt).toHaveAttribute("aria-expanded", "true")
+    await user.keyboard("-")
+    expect(camt).toHaveAttribute("aria-expanded", "false")
+
+    // Fewer rows than a page: PageDown lands on the last, PageUp on the first.
+    const items = screen.getAllByRole("treeitem")
+    await user.keyboard("{PageDown}")
+    expect(items.at(-1)).toHaveFocus()
+    await user.keyboard("{PageUp}")
+    expect(items[0]).toHaveFocus()
+  })
+
   it("flags groups that already have a MIG", async () => {
     render(
       <Browser

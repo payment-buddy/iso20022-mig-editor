@@ -16,6 +16,11 @@ import {
 import type { BusinessArea, ERepository } from "@/core/types/types"
 import { hashFor } from "@/app/routes"
 import { useKeymap } from "@/app/keymap"
+import {
+  isTreeKey,
+  treeKeyAction,
+  type KeyRow,
+} from "@/features/tree/treeKeymap"
 import { cn } from "@/lib/utils"
 import { FilterInput, MigBadge } from "./BrowserParts"
 import {
@@ -151,54 +156,62 @@ export function BusinessAreasView({
     nodeRefs.current.get(id)?.focus()
   }
 
+  // Arrow, Home/End, paging and +/-/* mean here what they mean in the element
+  // tree: both go through `treeKeyAction`. An area is a parent row, a message
+  // family a leaf under it.
+  const keyRows = useMemo<KeyRow[]>(
+    () =>
+      flatNodes.map((n) =>
+        n.kind === "area"
+          ? {
+              path: n.id,
+              parentPath: null,
+              hasChildren: n.hasChildren,
+              expanded: n.expanded,
+            }
+          : {
+              path: n.id,
+              parentPath: areaId(n.areaCode),
+              hasChildren: false,
+              expanded: false,
+            }
+      ),
+    [flatNodes]
+  )
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLUListElement>) => {
     if (!activeId) return
     const idx = flatNodes.findIndex((n) => n.id === activeId)
     if (idx < 0) return
     const node = flatNodes[idx]
 
-    switch (e.key) {
-      case "ArrowDown":
+    // Enter is not a tree key: it toggles an area, and on a message family it
+    // is the link's own activation — let the browser follow it.
+    if (e.key === "Enter") {
+      if (node.kind === "area") {
         e.preventDefault()
-        if (idx < flatNodes.length - 1) focusNode(flatNodes[idx + 1].id)
+        toggle(node.areaCode)
+      }
+      return
+    }
+
+    if (!isTreeKey(e.key)) return
+    e.preventDefault()
+    const action = treeKeyAction(e.key, keyRows, idx)
+    if (!action) return
+    switch (action.type) {
+      case "focus":
+        focusNode(action.path)
         break
-      case "ArrowUp":
-        e.preventDefault()
-        if (idx > 0) focusNode(flatNodes[idx - 1].id)
+      // Only an area has children, so these all act on the active area. There
+      // is one level below it, so expanding the subtree is just opening it.
+      case "open":
+      case "expandSubtree":
+        open(node.areaCode)
         break
-      case "Home":
-        e.preventDefault()
-        focusNode(flatNodes[0].id)
-        break
-      case "End":
-        e.preventDefault()
-        focusNode(flatNodes[flatNodes.length - 1].id)
-        break
-      case "ArrowRight":
-        e.preventDefault()
-        if (node.kind === "area" && node.hasChildren) {
-          if (!node.expanded) open(node.areaCode)
-          else if (idx < flatNodes.length - 1) focusNode(flatNodes[idx + 1].id)
-        }
-        break
-      case "ArrowLeft":
-        e.preventDefault()
-        if (node.kind === "area" && node.expanded) {
-          toggle(node.areaCode)
-        } else if (node.kind === "group") {
-          focusNode(areaId(node.areaCode))
-        }
-        break
-      case " ":
-        e.preventDefault()
-        if (node.kind === "area") toggle(node.areaCode)
-        break
-      case "Enter":
-        if (node.kind === "area") {
-          e.preventDefault()
-          toggle(node.areaCode)
-        }
-        // groups are <a href> — let the browser follow the link
+      case "collapse":
+      case "toggle":
+        toggle(node.areaCode)
         break
     }
   }
