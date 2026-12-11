@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import { WarningIcon } from "@phosphor-icons/react"
 import {
   addAnnotation,
@@ -23,9 +23,8 @@ import { InlineSelect } from "@/components/ui/inline-select"
  * Editable MIG metadata block: Description (inline
  * textarea), Parent MIG (eligible-parent dropdown with a link and a not-loaded
  * warning), and the shared element- and constraint-annotation names (values are
- * then filled per target in the detail panels). Version is inline-edit —
- * committing it (or renaming via the editor header) re-keys the MIG via
- * `onRename` (which re-routes on success and returns an error message on failure).
+ * then filled per target in the detail panels). The MIG's identity — name and
+ * version — is not here: both are edited on the editor header's title line.
  */
 /** Option value standing in for a parent link that can't be resolved to an id. */
 const MISSING_PARENT = "\0missing"
@@ -34,18 +33,11 @@ export function MigMetadata({
   mig,
   allMigs,
   onChange,
-  onRename,
 }: {
   mig: MessageImplementationGuide
   allMigs: MessageImplementationGuide[]
   onChange: (next: MessageImplementationGuide) => void
-  /** Rename to a new name/version (new identity key). Returns an error, or `null`. */
-  onRename: (name: string, version: string) => Promise<string | null>
 }) {
-  const [renameError, setRenameError] = useState<string | null>(null)
-  const rename = (name: string, version: string) => {
-    void onRename(name, version).then(setRenameError)
-  }
   const eligible = eligibleParents(allMigs, mig)
   // The picker's option values are parent *ids*; an unresolved link (a file
   // named a parent we don't have) has none, so it shows the key it named.
@@ -114,20 +106,7 @@ export function MigMetadata({
 
   return (
     <section aria-label="MIG metadata" className="flex flex-col gap-3">
-      {/* The MIG name is edited inline in the editor header (same rename flow). */}
-      <Row label="Version">
-        <InlineEdit
-          value={mig.version}
-          onCommit={(v) => rename(mig.name, v)}
-          ariaLabel="Version"
-          placeholder="Version"
-        />
-      </Row>
-      {renameError && (
-        <p role="alert" className="text-xs text-destructive">
-          {renameError}
-        </p>
-      )}
+      {/* The MIG's name and version are edited inline in the editor header. */}
       <Row label="Parent MIG">
         <div className="flex flex-col gap-1">
           <InlineSelect

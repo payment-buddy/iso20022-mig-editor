@@ -2424,7 +2424,7 @@ describe("MigEditor", () => {
     ).toEqual({ "New constraint": { definition: "" } })
   })
 
-  it("re-versions the MIG (metadata) as one record update, and re-routes", async () => {
+  it("re-versions the MIG from the header as one record update, and re-routes", async () => {
     const user = userEvent.setup()
     const child: MessageImplementationGuide = {
       id: "Child",
@@ -2438,10 +2438,14 @@ describe("MigEditor", () => {
     await saveMig(child)
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
+    // The version sits on the title line, not in the metadata block.
     const meta = screen.getByRole("region", { name: /mig metadata/i })
+    expect(
+      within(meta).queryByRole("button", { name: "Edit Version" })
+    ).toBeNull()
 
-    await user.click(within(meta).getByRole("button", { name: "Edit Version" }))
-    const input = within(meta).getByRole("textbox", { name: "Version" })
+    await user.click(screen.getByRole("button", { name: "Edit Version" }))
+    const input = screen.getByRole("textbox", { name: "Version" })
     await user.clear(input)
     await user.type(input, "2.0")
     await user.tab()

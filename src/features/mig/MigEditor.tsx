@@ -422,7 +422,7 @@ export function MigEditor({
     if (!result.ok) return result.error
     if (!result.changed) return null
     // Past validation, the storage writes are the only things left that can
-    // fail. Both callers do `void onRename(...).then(setRenameError)`, so a
+    // fail. Both callers do `void rename(...).then(setRenameError)`, so a
     // rejection here would escape them and surface nowhere — report it through
     // the contract instead ("an error message, or `null`"), and leave the rename
     // undone: no save, no history move, no re-route. Retrying is safe.
@@ -487,23 +487,42 @@ export function MigEditor({
               { label: `${mig.name} ${mig.version}` },
             ]}
           />
-          {/* The title is the same rename flow as the metadata Name field. */}
-          <InlineEdit
-            value={mig.name}
-            onCommit={(name) =>
-              void rename(name, mig.version).then(setRenameError)
-            }
-            ariaLabel="MIG name"
-            placeholder="MIG name"
-            textClassName="text-base font-semibold tracking-tight"
-          />
+          {/* The title line is the MIG's human identity, `name` + `version`:
+              two inline edits over the one rename flow. Each hugs its text;
+              the one being edited grows so its input has room to type in. */}
+          <div className="flex flex-wrap items-baseline">
+            <div className="min-w-0 has-[input]:flex-1">
+              <InlineEdit
+                value={mig.name}
+                onCommit={(name) =>
+                  void rename(name, mig.version).then(setRenameError)
+                }
+                ariaLabel="MIG name"
+                placeholder="MIG name"
+                textClassName="text-base font-semibold tracking-tight"
+              />
+            </div>
+            <div className="min-w-0 has-[input]:w-40">
+              <InlineEdit
+                value={mig.version}
+                onCommit={(version) =>
+                  void rename(mig.name, version).then(setRenameError)
+                }
+                ariaLabel="Version"
+                placeholder="Version"
+                textClassName="text-muted-foreground"
+              />
+            </div>
+          </div>
           {/* The message identifier and the link to its definition live in the
               chain bar's ISO segment below — that is the layer they name. */}
           <p className="px-2 text-xs text-muted-foreground">
             {resolved.current.name}
           </p>
           {renameError && (
-            <p className="px-2 text-xs text-destructive">{renameError}</p>
+            <p role="alert" className="px-2 text-xs text-destructive">
+              {renameError}
+            </p>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -627,12 +646,7 @@ export function MigEditor({
         onNavigate={(path) => treeRef.current?.select(path)}
       />
 
-      <MigMetadata
-        mig={mig}
-        allMigs={allMigs}
-        onChange={persist}
-        onRename={rename}
-      />
+      <MigMetadata mig={mig} allMigs={allMigs} onChange={persist} />
 
       <MigDiagnostics
         diagnostics={diagnostics}
