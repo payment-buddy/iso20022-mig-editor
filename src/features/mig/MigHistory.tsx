@@ -190,7 +190,9 @@ export function MigHistory({
         title="Revert to this revision?"
         description="This replaces the current MIG content with the selected revision. It's recorded as a new revision, so you can revert again."
         confirmLabel="Revert"
-        onConfirm={() => revertTarget && revert(revertTarget)}
+        onConfirm={() => {
+          if (revertTarget) void revert(revertTarget)
+        }}
       />
     </div>
   )

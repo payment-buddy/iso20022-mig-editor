@@ -642,7 +642,11 @@ export function MigHome({ repo }: { repo: ERepository }) {
               size="sm"
               disabled={selected.size === 0}
               onClick={() =>
-                downloadMigs(selectedMigs, makePathOrderResolver(repo), migs)
+                void downloadMigs(
+                  selectedMigs,
+                  makePathOrderResolver(repo),
+                  migs
+                )
               }
             >
               <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
@@ -797,7 +801,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
         description="They move to the Trash (with their revision history), where you can restore or permanently delete them."
         confirmLabel="Delete"
         destructive
-        onConfirm={confirmDelete}
+        onConfirm={() => void confirmDelete()}
       />
 
       <ImportDuplicateDialog

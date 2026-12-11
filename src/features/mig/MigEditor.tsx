@@ -608,7 +608,7 @@ export function MigEditor({
           <Button
             size="sm"
             onClick={() =>
-              downloadMigs([mig], () => buildPathOrder(root), allMigs)
+              void downloadMigs([mig], () => buildPathOrder(root), allMigs)
             }
           >
             <DownloadSimpleIcon data-icon="inline-start" aria-hidden />
@@ -618,9 +618,11 @@ export function MigEditor({
             historyHref={hashFor({ name: "history", key: migKey })}
             onValidate={() => setValidateOpen(true)}
             onMarkdown={() =>
-              downloadMigMarkdown(mig, allMigs, resolved.current)
+              void downloadMigMarkdown(mig, allMigs, resolved.current)
             }
-            onExcel={() => downloadMigExcel(mig, allMigs, resolved.current)}
+            onExcel={() =>
+              void downloadMigExcel(mig, allMigs, resolved.current)
+            }
           />
         </div>
       </div>

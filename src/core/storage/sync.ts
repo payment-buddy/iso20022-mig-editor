@@ -11,7 +11,7 @@
 // `rev` — the monotonic stamp bumped on every save — so a listener can tell a
 // newer write from one it has already seen.
 
-import { STORE_MIG, STORE_REVISION, STORE_TRASH } from "./schema"
+import type { STORE_MIG, STORE_REVISION, STORE_TRASH } from "./schema"
 
 export type StorageChange =
   /** A MIG was written; `rev` is its new stamp. */

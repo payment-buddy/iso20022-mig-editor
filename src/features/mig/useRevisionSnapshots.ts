@@ -32,7 +32,7 @@ export function useRevisionSnapshots(
   useEffect(() => {
     if (!migId) return
     let active = true
-    loadRevisions(migId).then((revs) => {
+    void loadRevisions(migId).then((revs) => {
       if (!active) return
       revisionsRef.current = revs
       loadedRef.current = true

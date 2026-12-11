@@ -141,7 +141,7 @@ function ValidateForm({
         <input
           type="file"
           accept=".xml,text/xml,application/xml"
-          onChange={onFile}
+          onChange={(e) => void onFile(e)}
           aria-label="Upload message XML"
           className="text-xs text-muted-foreground file:mr-2 file:rounded-md file:border file:border-border file:bg-transparent file:px-2 file:py-1 file:text-foreground hover:file:bg-muted"
         />

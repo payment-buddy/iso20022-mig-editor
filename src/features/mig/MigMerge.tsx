@@ -201,7 +201,7 @@ export function MigMerge({
             </Button>
           )}
           {incoming && !familyMismatch && (
-            <Button size="sm" disabled={!dirty} onClick={save}>
+            <Button size="sm" disabled={!dirty} onClick={() => void save()}>
               <FloppyDiskIcon data-icon="inline-start" aria-hidden />
               Save
             </Button>

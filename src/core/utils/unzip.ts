@@ -27,7 +27,7 @@ export function unzipToStream(zipFile: File): ReadableStream<Uint8Array> {
     }
     entry.start()
   }
-  ;(async () => {
+  void (async () => {
     const reader = zipFile.stream().getReader()
     try {
       while (true) {
