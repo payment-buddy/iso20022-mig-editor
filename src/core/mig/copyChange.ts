@@ -69,12 +69,12 @@ export function applyFieldCopy(
   if (!exists) return addConstraint(target, path, name, srcC)
   // Overwrite the existing constraint to mirror the source exactly. Passing ""
   // expression / {} annotations makes updateConstraint prune them when the source
-  // has none, so the copy isn't left with stale fields; an absent `enabled`
-  // likewise prunes the target's off-switch.
+  // has none, so the copy isn't left with stale fields; `enabled: true` likewise
+  // prunes the target's off-switch (only `false` is ever stored).
   return updateConstraint(target, path, name, {
     definition: srcC.definition,
     expression: srcC.expression ?? "",
-    enabled: srcC.enabled,
+    enabled: srcC.enabled ?? true,
     annotations: srcC.annotations ?? {},
   })
 }

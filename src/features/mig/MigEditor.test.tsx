@@ -2680,7 +2680,6 @@ describe("MigEditor", () => {
       ...MIG,
       id: "base",
       name: "Base",
-      description: undefined,
     }
     await saveMig(base)
     await saveMig(MIG)

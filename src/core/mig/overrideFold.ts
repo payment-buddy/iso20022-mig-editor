@@ -178,8 +178,10 @@ function flattenConstraintOverride(
   const out: ConstraintOverride = {}
   if (co.definition.length > 0) out.definition = last(co.definition).value
   if (co.expression.length > 0) out.expression = last(co.expression).value
-  if (co.disabled.length > 0)
-    out.disabled = last(co.disabled).value ?? undefined
+  // A stored `disabled: null` is "not disabled"; the entry has no such state,
+  // so the key stays absent rather than present-and-undefined.
+  const disabled = co.disabled.length > 0 ? last(co.disabled).value : null
+  if (disabled !== null) out.disabled = disabled
   if (co.annotations.size > 0) {
     const annotations: Record<string, string | null> = {}
     for (const [name, stack] of co.annotations)

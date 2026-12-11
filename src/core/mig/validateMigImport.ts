@@ -1,7 +1,9 @@
 // Zod validation for imported MIG YAML. The schema mirrors the `MigDocument`
 // interface in `types.ts` — the *file* shape, with no stable id and the parent
 // named `name:version` — and is pinned to it with `satisfies z.ZodType<…>`, so
-// a drift between the two is a compile error. `adoptMigDocuments` turns the
+// a drift between the two is a compile error. Optional keys are
+// `exactOptional`: absent or a value, never an explicit `undefined` — which
+// YAML cannot spell anyway, and which the key-presence merges would misread. `adoptMigDocuments` turns the
 // validated documents into stored MIGs. `formatVersion` is enforced (absent or
 // 1 accepted, anything else is a clear error); accepted it is stripped like any
 // other unknown key.
@@ -17,38 +19,40 @@ import type { MigDocument } from "@/core/types/types"
 
 const additionalConstraint = z.object({
   definition: z.string(),
-  expression: z.string().optional(),
-  enabled: z.boolean().optional(),
-  annotations: z.record(z.string(), z.string().nullable()).optional(),
+  expression: z.string().exactOptional(),
+  enabled: z.boolean().exactOptional(),
+  annotations: z.record(z.string(), z.string().nullable()).exactOptional(),
 })
 
 const constraintOverride = z.object({
-  definition: z.string().nullable().optional(),
-  expression: z.string().nullable().optional(),
-  disabled: z.boolean().optional(),
-  annotations: z.record(z.string(), z.string().nullable()).optional(),
+  definition: z.string().nullable().exactOptional(),
+  expression: z.string().nullable().exactOptional(),
+  disabled: z.boolean().exactOptional(),
+  annotations: z.record(z.string(), z.string().nullable()).exactOptional(),
 })
 
 /** An occurrence, length or digit count — unlike a value bound, never negative or fractional. */
 const count = z.number().int().nonnegative()
 
 const elementOverride = z.object({
-  definition: z.string().nullable().optional(),
-  minOccurs: count.nullable().optional(),
-  maxOccurs: count.nullable().optional(),
-  minInclusive: z.number().nullable().optional(),
-  maxInclusive: z.number().nullable().optional(),
-  totalDigits: count.nullable().optional(),
-  fractionDigits: count.nullable().optional(),
-  minLength: count.nullable().optional(),
-  maxLength: count.nullable().optional(),
-  pattern: z.string().nullable().optional(),
+  definition: z.string().nullable().exactOptional(),
+  minOccurs: count.nullable().exactOptional(),
+  maxOccurs: count.nullable().exactOptional(),
+  minInclusive: z.number().nullable().exactOptional(),
+  maxInclusive: z.number().nullable().exactOptional(),
+  totalDigits: count.nullable().exactOptional(),
+  fractionDigits: count.nullable().exactOptional(),
+  minLength: count.nullable().exactOptional(),
+  maxLength: count.nullable().exactOptional(),
+  pattern: z.string().nullable().exactOptional(),
   // Lists are tri-state too: `null` removes the restriction (MIG_FORMAT §5).
-  allowedValues: z.array(z.string()).nullable().optional(),
-  examples: z.array(z.string()).nullable().optional(),
-  annotations: z.record(z.string(), z.string()).optional(),
-  additionalConstraints: z.record(z.string(), additionalConstraint).optional(),
-  constraintOverrides: z.record(z.string(), constraintOverride).optional(),
+  allowedValues: z.array(z.string()).nullable().exactOptional(),
+  examples: z.array(z.string()).nullable().exactOptional(),
+  annotations: z.record(z.string(), z.string()).exactOptional(),
+  additionalConstraints: z
+    .record(z.string(), additionalConstraint)
+    .exactOptional(),
+  constraintOverrides: z.record(z.string(), constraintOverride).exactOptional(),
 })
 
 // Drift guard against the field registry: every registry field and composite
@@ -76,10 +80,10 @@ export const migSchema = z.object({
     ),
   version: z.string().refine(notBlank, "must not be empty"),
   messageIdentifier: z.string(),
-  parentMIG: z.string().optional(),
-  description: z.string().optional(),
-  elementAnnotationNames: z.array(z.string()).optional(),
-  constraintAnnotationNames: z.array(z.string()).optional(),
+  parentMIG: z.string().exactOptional(),
+  description: z.string().exactOptional(),
+  elementAnnotationNames: z.array(z.string()).exactOptional(),
+  constraintAnnotationNames: z.array(z.string()).exactOptional(),
   elementOverrides: z.record(z.string(), elementOverride),
 }) satisfies z.ZodType<MigDocument>
 

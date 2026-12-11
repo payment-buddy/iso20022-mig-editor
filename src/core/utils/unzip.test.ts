@@ -5,7 +5,7 @@ import { unzipToStream, zipEntrySize } from "./unzip"
 const XML = new TextEncoder().encode("<model>" + "x".repeat(5000) + "</model>")
 
 function zipOf(entries: Record<string, Uint8Array>, comment?: string): File {
-  const bytes = zipSync(entries, { comment })
+  const bytes = zipSync(entries, comment === undefined ? {} : { comment })
   return new File([bytes.slice()], "repo.zip")
 }
 
