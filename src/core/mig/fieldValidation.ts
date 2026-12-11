@@ -50,6 +50,10 @@ export function createValueValidator(
   const pattern = fieldValue("pattern", element, override) as string | null
   const totalDigits = num("totalDigits")
   const fractionDigits = num("fractionDigits")
+  // Compiled on first use and kept for the validator's lifetime — a validator
+  // is typically run over many values. `undefined`: not compiled yet; `null`:
+  // the pattern isn't a valid regular expression.
+  let regex: RegExp | null | undefined
 
   // Every message names the value and reads as a sentence: these surface in the
   // instance-diagnostics list and the MIG's own diagnostics, where the offending
@@ -60,12 +64,16 @@ export function createValueValidator(
     if (maxLength != null && value.length > maxLength)
       return `"${value}" is longer than max length ${maxLength}.`
     if (pattern != null && pattern !== "") {
-      try {
-        if (!new RegExp(`^(?:${pattern})$`).test(value))
-          return `"${value}" does not match pattern ${pattern}.`
-      } catch {
-        return null // Unparseable pattern — can't validate, so don't flag.
+      if (regex === undefined) {
+        try {
+          regex = new RegExp(`^(?:${pattern})$`)
+        } catch {
+          regex = null
+        }
       }
+      if (regex === null) return null // Unparseable — can't validate, so don't flag.
+      if (!regex.test(value))
+        return `"${value}" does not match pattern ${pattern}.`
     }
     if (totalDigits != null || fractionDigits != null) {
       const counts = digitCounts(value)

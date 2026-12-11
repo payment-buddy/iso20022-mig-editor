@@ -29,8 +29,7 @@ export interface EvalNode {
 }
 
 export type EvalResult =
-  | { ok: true; value: boolean }
-  | { ok: false; reason: string }
+  { ok: true; value: boolean } | { ok: false; reason: string }
 
 /** Thrown internally when a sub-expression can't be evaluated; never escapes. */
 class EvalError extends Error {}
@@ -169,6 +168,32 @@ function evalNode(node: ExprNode, context: EvalNode): Value {
   }
 }
 
+/**
+ * `matches()` patterns written as a string literal — nearly all of them —
+ * compiled once per AST node rather than once per evaluation. `null` records a
+ * pattern that isn't a valid regular expression. Keyed weakly, so a discarded
+ * AST takes its entry with it.
+ */
+const literalPatterns = new WeakMap<ExprNode, RegExp | null>()
+
+function compilePattern(pattern: string): RegExp | null {
+  try {
+    return new RegExp(pattern)
+  } catch {
+    return null
+  }
+}
+
+function patternOf(arg: ExprNode, context: EvalNode): RegExp | null {
+  if (arg.kind !== "str") return compilePattern(toStr(evalNode(arg, context)))
+  let re = literalPatterns.get(arg)
+  if (re === undefined) {
+    re = compilePattern(arg.value)
+    literalPatterns.set(arg, re)
+  }
+  return re
+}
+
 function evalCall(name: string, args: ExprNode[], context: EvalNode): Value {
   switch (name) {
     case "not":
@@ -180,15 +205,11 @@ function evalCall(name: string, args: ExprNode[], context: EvalNode): Value {
     }
     case "matches": {
       const input = toStr(evalNode(args[0], context))
-      const pattern = toStr(evalNode(args[1], context))
-      let re: RegExp
-      try {
-        re = new RegExp(pattern)
-      } catch {
+      const re = patternOf(args[1], context)
+      if (!re)
         throw new EvalError(
           "matches() pattern is not a valid regular expression"
         )
-      }
       return { kind: "bool", value: re.test(input) }
     }
     case "all-equal": {

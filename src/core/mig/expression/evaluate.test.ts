@@ -167,6 +167,27 @@ describe("evaluateExpression — indeterminate", () => {
     })
   })
 
+  it("re-evaluates one parsed matches() against different nodes", () => {
+    const r = parseExpression("matches(Id, '^[0-9]{5}$')")
+    if (!r.ok) throw new Error("parse failed")
+    const withId = (text: string) =>
+      node("X", { children: [node("Id", { text })] })
+    // The literal pattern is compiled once for the AST; the verdicts must still
+    // follow the node, in any order.
+    expect(evaluateExpression(r.ast, withId("12345"))).toEqual({
+      ok: true,
+      value: true,
+    })
+    expect(evaluateExpression(r.ast, withId("abc"))).toEqual({
+      ok: true,
+      value: false,
+    })
+    expect(evaluateExpression(r.ast, withId("54321"))).toEqual({
+      ok: true,
+      value: true,
+    })
+  })
+
   it("returns ok:false for a bad regex passed through a path", () => {
     const ctx = node("X", {
       children: [node("Id", { text: "5" }), node("P", { text: "[0-9" })],

@@ -415,4 +415,69 @@ describe("validateMessageInstance", () => {
       expect(run(valid(), overrides)).toEqual([])
     })
   })
+
+  // One schema path met many times: what is worked out for the first occurrence
+  // (leaf validator, resolved and parsed rules) is reused for the rest.
+  describe("a repeated element", () => {
+    const BATCH: MessageDefinition = {
+      name: "Batch",
+      identifier: "pain.001.001.09",
+      shortCode: "pain.001",
+      rootElement: el("Doc", {
+        elements: [
+          el("Tx", {
+            maxOccurs: null,
+            constraints: [
+              {
+                name: "CcyRule",
+                definition: "A EUR transfer needs an end-to-end id",
+                expression: "not(Ccy = 'EUR') or matches(Id, '^E2E')",
+              },
+            ],
+            elements: [
+              el("Id", { baseType: "Text", maxLength: 6 }),
+              el("Ccy", { baseType: "Text", pattern: "[A-Z]{3}" }),
+            ],
+          }),
+        ],
+      }),
+    }
+    const tx = (id: string, ccy: string) =>
+      node("Tx", { children: [leaf("Id", id), leaf("Ccy", ccy)] })
+
+    it("judges every occurrence on its own values, in document order", () => {
+      const d = validateMessageInstance(
+        node("Doc", {
+          children: [
+            tx("E2E-1", "EUR"),
+            tx("X-2", "EUR"), // breaks the rule
+            tx("X-3", "usd"), // breaks the pattern
+            tx("E2E-4444", "EUR"), // too long
+            tx("X-5", "EUR"), // breaks the rule again
+          ],
+        }),
+        BATCH,
+        {}
+      )
+      expect(d.map((x) => [x.path, x.message])).toEqual([
+        ["/Doc/Tx#CcyRule", "A EUR transfer needs an end-to-end id"],
+        ["/Doc/Tx/Ccy", '"usd" does not match pattern [A-Z]{3}.'],
+        ["/Doc/Tx/Id", '"E2E-4444" is longer than max length 6.'],
+        ["/Doc/Tx#CcyRule", "A EUR transfer needs an end-to-end id"],
+      ])
+      // Each violation is its own object, not one shared per rule.
+      expect(d[0]).not.toBe(d[3])
+    })
+
+    it("builds afresh for each run, so new overrides take effect", () => {
+      const root = node("Doc", { children: [tx("E2E-1", "EUR")] })
+      expect(validateMessageInstance(root, BATCH, {})).toEqual([])
+      expect(
+        validateMessageInstance(root, BATCH, {
+          "/Doc/Tx/Id": { maxLength: 3 },
+        }).map((x) => x.message)
+      ).toEqual(['"E2E-1" is longer than max length 3.'])
+      expect(validateMessageInstance(root, BATCH, {})).toEqual([])
+    })
+  })
 })

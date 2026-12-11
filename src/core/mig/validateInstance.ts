@@ -7,7 +7,12 @@
 
 import { createLeafValidator } from "./fieldValidation"
 import { resolveConstraints } from "./constraints"
-import { evaluateExpression, parseExpression } from "./expression"
+import {
+  evaluateExpression,
+  parseExpression,
+  type ExprNode,
+  type ParseResult,
+} from "./expression"
 import {
   constraintPath,
   createPathIndex,
@@ -56,59 +61,121 @@ function effOccurs(override: ElementOverride | undefined, el: MessageElement) {
   }
 }
 
+/** A rule ready to evaluate: its parsed expression and the diagnostic it raises. */
+interface CompiledRule {
+  ast: ExprNode
+  diagnostic: InstanceDiagnostic
+}
+
 /**
- * Validate one leaf value against everything the effective override allows —
- * facets, allowed values, inclusive range. All of that lives in
- * `fieldValidation.ts`, which the editor holds `examples` to as well; this is
- * only the per-instance-node call.
+ * What one validation run has worked out about the *schema*, kept by schema
+ * path. An instance repeats its schema — a payment file is one transaction
+ * shape a thousand times over — so each path's leaf validator (facets, compiled
+ * pattern, allowed values) and its rules (constraints resolved, expressions
+ * parsed) are built on the first node that needs them and reused for the rest.
+ *
+ * Scoped to a single run: everything here depends on the overrides, and those
+ * change with every edit.
  */
-function leafErrors(
-  el: MessageElement,
-  override: ElementOverride | undefined,
-  value: string
-): string[] {
-  return createLeafValidator(el, override)(value)
+interface Compiled {
+  leaf(el: MessageElement, path: string): (value: string) => string[]
+  rules(el: MessageElement, path: string): CompiledRule[]
+}
+
+function createCompiled(overrides: ElementOverrides): Compiled {
+  const leaves = new Map<string, (value: string) => string[]>()
+  const rules = new Map<string, CompiledRule[]>()
+  // By source text: a rule on a shared type recurs at every path using the type.
+  const parsed = new Map<string, ParseResult>()
+
+  const parse = (expression: string): ParseResult => {
+    let result = parsed.get(expression)
+    if (!result) {
+      result = parseExpression(expression)
+      parsed.set(expression, result)
+    }
+    return result
+  }
+
+  // Constraint expressions: a boolean predicate over the element, with paths
+  // relative to it. Covers standard (ISO) and inherited rules carrying an
+  // overlaid expression as well as MIG-added ones — `resolveConstraints` applies
+  // any `constraintOverrides`. A disabled rule, one without an expression, or
+  // one with a syntax error (surfaced in the editor) is left out here.
+  const compileRules = (el: MessageElement, path: string): CompiledRule[] => {
+    const out: CompiledRule[] = []
+    for (const { constraint, disabled } of resolveConstraints(
+      el,
+      overrides[path]
+    )) {
+      if (disabled || !constraint.expression) continue
+      const result = parse(constraint.expression)
+      if (!result.ok) continue
+      out.push({
+        ast: result.ast,
+        diagnostic: {
+          kind: "constraint",
+          // Point at the constraint node so navigation opens its detail panel.
+          path: constraintPath(path, constraint.name),
+          elementName: constraint.name,
+          message:
+            constraint.definition.trim() || "This constraint is not satisfied.",
+        },
+      })
+    }
+    return out
+  }
+
+  return {
+    // Everything a leaf value answers to — facets, allowed values, inclusive
+    // range — lives in `fieldValidation.ts`, which the editor holds `examples`
+    // to as well.
+    leaf(el, path) {
+      let validate = leaves.get(path)
+      if (!validate) {
+        validate = createLeafValidator(el, overrides[path])
+        leaves.set(path, validate)
+      }
+      return validate
+    },
+    rules(el, path) {
+      let compiled = rules.get(path)
+      if (!compiled) {
+        compiled = compileRules(el, path)
+        rules.set(path, compiled)
+      }
+      return compiled
+    },
+  }
+}
+
+/** What a walk carries unchanged from node to node. */
+interface WalkContext {
+  paths: PathIndex
+  overrides: ElementOverrides
+  compiled: Compiled
+  out: InstanceDiagnostic[]
 }
 
 function walk(
   el: MessageElement,
   node: InstanceNode,
   ref: ElementPath,
-  paths: PathIndex,
-  overrides: ElementOverrides,
-  out: InstanceDiagnostic[]
+  context: WalkContext
 ) {
+  const { paths, overrides, compiled, out } = context
   const path = ref.canonical
   // Leaf value (simple types carry a value; complex containers don't).
   if (el.baseType !== null) {
-    for (const message of leafErrors(el, overrides[path], node.text.trim())) {
+    for (const message of compiled.leaf(el, path)(node.text.trim())) {
       out.push({ path, elementName: el.name, message })
     }
   }
 
-  // Constraint expressions: a boolean predicate over this element, with paths
-  // relative to it. Covers standard (ISO) and inherited rules carrying an
-  // overlaid expression as well as MIG-added ones — `resolveConstraints` applies
-  // any `constraintOverrides`. A syntax error (surfaced in the editor) or an
-  // indeterminate result (unsupported function, bad regex) is skipped here.
-  for (const { constraint, disabled } of resolveConstraints(
-    el,
-    overrides[path]
-  )) {
-    if (disabled || !constraint.expression) continue
-    const parsed = parseExpression(constraint.expression)
-    if (!parsed.ok) continue
-    const result = evaluateExpression(parsed.ast, node)
-    if (result.ok && !result.value) {
-      const definition = constraint.definition.trim()
-      out.push({
-        kind: "constraint",
-        // Point at the constraint node so navigation opens its detail panel.
-        path: constraintPath(path, constraint.name),
-        elementName: constraint.name,
-        message: definition || "This constraint is not satisfied.",
-      })
-    }
+  // An indeterminate result (unsupported function, bad regex) is skipped.
+  for (const rule of compiled.rules(el, path)) {
+    const result = evaluateExpression(rule.ast, node)
+    if (result.ok && !result.value) out.push({ ...rule.diagnostic })
   }
 
   const elementTags = new Set<string>()
@@ -133,11 +200,10 @@ function walk(
           message: "Required attribute is missing.",
         })
       } else if (present && child.baseType !== null) {
-        for (const message of leafErrors(
+        for (const message of compiled.leaf(
           child,
-          override,
-          node.attributes[child.xmlTag]
-        )) {
+          childPath
+        )(node.attributes[child.xmlTag])) {
           out.push({ path: childPath, elementName: child.name, message })
         }
       }
@@ -173,8 +239,7 @@ function walk(
         })
       }
     }
-    for (const inst of instances)
-      walk(child, inst, childRef, paths, overrides, out)
+    for (const inst of instances) walk(child, inst, childRef, context)
   }
 
   // Choice (one-of): a present choice element must contain exactly one branch.
@@ -231,6 +296,11 @@ export function validateMessageInstance(
     })
     return out
   }
-  walk(rootEl, root, paths.root, paths, effectiveOverrides, out)
+  walk(rootEl, root, paths.root, {
+    paths,
+    overrides: effectiveOverrides,
+    compiled: createCompiled(effectiveOverrides),
+    out,
+  })
   return out
 }

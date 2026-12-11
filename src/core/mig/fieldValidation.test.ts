@@ -80,6 +80,15 @@ describe("createValueValidator", () => {
   it("does not flag when the pattern is unparseable", () => {
     const v = createValueValidator(el({ pattern: "[" }), undefined)
     expect(v("anything")).toBeNull()
+    // The verdict on the pattern is kept; a second value gets the same answer.
+    expect(v("something else")).toBeNull()
+  })
+
+  it("judges each value on its own when one validator checks many", () => {
+    const v = createValueValidator(el({ pattern: "[A-Z]{3}" }), undefined)
+    expect(v("EUR")).toBeNull()
+    expect(v("eur")).toMatch(/does not match pattern/i)
+    expect(v("USD")).toBeNull()
   })
 
   it("flags values exceeding the total/fraction-digit facets", () => {
