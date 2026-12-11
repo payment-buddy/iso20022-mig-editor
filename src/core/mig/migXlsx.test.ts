@@ -301,6 +301,91 @@ describe("buildMigExportRows — overrides", () => {
     expect(r.cells[col(columns, "Definition")]).toBe("Text[1..20]")
   })
 
+  // An explicit `null` removes a restriction; it is not the same as leaving
+  // the field alone, and the report has to say what is actually in force.
+  describe("an explicit null", () => {
+    const ruleCell = (
+      overrides: MessageImplementationGuide["elementOverrides"],
+      rule: string,
+      allMigs: MessageImplementationGuide[] = [],
+      extra: Partial<MessageImplementationGuide> = {}
+    ) => {
+      const { columns, rows } = buildMigExportRows(
+        mig("M", overrides, extra),
+        allMigs,
+        MESSAGE
+      )
+      return rows.find((x) => x.cells[col(columns, "Rule")] === rule)?.cells[
+        col(columns, "Definition")
+      ]
+    }
+
+    it("prints a removed max occurs as unbounded", () => {
+      // ISO [1..1]
+      expect(
+        ruleCell(
+          { "/Doc/Amt": { minOccurs: 1, maxOccurs: null } },
+          "Multiplicity"
+        )
+      ).toBe("[1..*]")
+      expect(
+        ruleCell({ "/Doc/Amt": { maxOccurs: null } }, "Multiplicity")
+      ).toBe("[0..*]")
+    })
+
+    it("prints a removed min occurs as zero", () => {
+      expect(
+        ruleCell({ "/Doc/GrpHdr/MsgId": { minOccurs: null } }, "Multiplicity")
+      ).toBe("[0..1]")
+    })
+
+    it("drops a removed code list from the type", () => {
+      expect(ruleCell({ "/Doc/Ccy": { allowedValues: null } }, "Type")).toBe(
+        "Text"
+      )
+    })
+
+    it("drops a removed length bound from the type", () => {
+      expect(
+        ruleCell({ "/Doc/GrpHdr/MsgId": { maxLength: null } }, "Type")
+      ).toBe("Text[1..]")
+    })
+
+    it("lets a child's null undo a limit its parent set", () => {
+      const parent = mig("P", {
+        "/Doc/Amt": { maxOccurs: 3 },
+        "/Doc/Ccy": { allowedValues: ["EUR"] },
+      })
+      const overrides = {
+        "/Doc/Amt": { maxOccurs: null },
+        "/Doc/Ccy": { allowedValues: null },
+      }
+      const child = { parent: { kind: "id" as const, id: "P" } }
+      expect(ruleCell(overrides, "Multiplicity", [parent], child)).toBe(
+        "[0..*]"
+      )
+      expect(ruleCell(overrides, "Type", [parent], child)).toBe("Text")
+    })
+  })
+
+  it("prints an exact length once, on the element and on its Type rule", () => {
+    const message: MessageDefinition = {
+      ...MESSAGE,
+      rootElement: el("Doc", {}, [
+        el("Cd", { baseType: "Text", type: "Exact4Text", length: 4 }),
+      ]),
+    }
+    const { columns, rows } = buildMigExportRows(
+      mig("M", { "/Doc/Cd": { pattern: null, maxLength: 6 } }),
+      [],
+      message
+    )
+    const cd = rows.find((x) => x.cells[col(columns, "Name")] === "Cd")!
+    expect(cd.cells[col(columns, "Type")]).toBe("Text[4]")
+    const type = rows.find((x) => x.cells[col(columns, "Rule")] === "Type")!
+    expect(type.cells[col(columns, "Definition")]).toBe("Text[4..6]")
+  })
+
   it("emits added constraints sourced to this MIG", () => {
     const { columns, rows } = buildMigExportRows(
       mig("M", {

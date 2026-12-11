@@ -32,7 +32,12 @@ import {
   type ProjectedConstraint,
 } from "./projectMig"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
-import { TYPE_FACET_KEYS, type FieldValue } from "@/core/model/fields"
+import {
+  FIELDS,
+  TYPE_FACET_KEYS,
+  type FieldKey,
+  type FieldValue,
+} from "@/core/model/fields"
 import {
   writeXlsx,
   writeXlsxWorkbook,
@@ -40,7 +45,6 @@ import {
   type XlsxSheet,
 } from "@/core/utils/xlsx"
 import type {
-  ElementOverride,
   MessageDefinition,
   MessageElement,
   MessageImplementationGuide,
@@ -54,12 +58,7 @@ import type {
 //   inherited — a rule inherited from an ancestor MIG: light blue ("changed")
 //   disabled  — a rule the MIG disables / removes: gray + muted ("removed")
 export type RowKind =
-  | "element"
-  | "excluded"
-  | "iso"
-  | "own"
-  | "inherited"
-  | "disabled"
+  "element" | "excluded" | "iso" | "own" | "inherited" | "disabled"
 
 export interface ExportRow {
   kind: RowKind
@@ -109,6 +108,7 @@ const COMMON_COLUMNS = [
   "Type",
 ]
 const ANNOTATIONS_COLUMN = "Annotations"
+const MULTIPLICITY_KEYS: readonly FieldKey[] = ["minOccurs", "maxOccurs"]
 const RULE_COLUMNS = ["Provenance", "Rule", "Definition"]
 
 // Excel column widths (character units) by header; constraint-annotation columns
@@ -128,79 +128,70 @@ const COLUMN_WIDTHS: Record<string, number> = {
 }
 const DEFAULT_WIDTH = 20
 
-type Facets = {
-  codes: string[]
-  pattern: string | null
-  totalDigits: number | null
-  fractionDigits: number | null
-  length: number | null
-  minLength: number | null
-  maxLength: number | null
-  minInclusive: number | null
-  maxInclusive: number | null
-}
+/**
+ * Reads one field of an element: its ISO baseline for the element row, or the
+ * value in force for a rule row. Both come from the field registry — its
+ * baseline, and the projection built on it — so an explicit `null` reads as
+ * "no restriction" here exactly as it does everywhere else.
+ */
+type FacetOf = (key: FieldKey) => FieldValue
 
-function isoFacets(el: MessageElement): Facets {
-  return {
-    codes: el.codes.map((c) => c.codeName),
-    pattern: el.pattern,
-    totalDigits: el.totalDigits,
-    fractionDigits: el.fractionDigits,
-    length: el.length,
-    minLength: el.minLength,
-    maxLength: el.maxLength,
-    minInclusive: el.minInclusive,
-    maxInclusive: el.maxInclusive,
+const isoFacetOf =
+  (el: MessageElement): FacetOf =>
+  (key) =>
+    FIELDS[key].isoBaseline(el)
+
+/** A field the projection doesn't carry (not applicable, untouched) is at ISO. */
+const effectiveFacetOf =
+  (node: MigNode): FacetOf =>
+  (key) => {
+    const projected = node.fields[key]
+    return projected
+      ? projected.effective
+      : FIELDS[key].isoBaseline(node.element)
   }
-}
 
-/** Apply an override's type facets onto the ISO facets (key-presence; null clears). */
-function withOverride(f: Facets, ov: ElementOverride): Facets {
-  const g = { ...f }
-  if ("allowedValues" in ov && ov.allowedValues != null)
-    g.codes = ov.allowedValues
-  if ("pattern" in ov) g.pattern = ov.pattern ?? null
-  if ("totalDigits" in ov) g.totalDigits = ov.totalDigits ?? null
-  if ("fractionDigits" in ov) g.fractionDigits = ov.fractionDigits ?? null
-  if ("minLength" in ov) g.minLength = ov.minLength ?? null
-  if ("maxLength" in ov) g.maxLength = ov.maxLength ?? null
-  if ("minInclusive" in ov) g.minInclusive = ov.minInclusive ?? null
-  if ("maxInclusive" in ov) g.maxInclusive = ov.maxInclusive ?? null
-  return g
+/** `1..35`, `..35`, or `4` when both bounds are the same number. */
+function rangeString(min: FieldValue, max: FieldValue): string | null {
+  if (min === null && max === null) return null
+  return min === max ? String(min) : `${min ?? ""}..${max ?? ""}`
 }
 
 /** The bracketed facet, e.g. `1..35`, `EUR|USD`, `[A-Z]+`, `18.4`. */
-function facetString(f: Facets): string | null {
-  if (f.codes.length > 0) return f.codes.join("|")
-  if (f.pattern) return f.pattern
-  if (f.totalDigits != null || f.fractionDigits != null)
-    return `${f.totalDigits ?? ""}.${f.fractionDigits ?? ""}`
-  if (f.length != null && f.minLength == null && f.maxLength == null)
-    return String(f.length)
-  if (f.minLength != null || f.maxLength != null)
-    return `${f.minLength ?? ""}..${f.maxLength ?? ""}`
-  if (f.minInclusive != null || f.maxInclusive != null)
-    return `${f.minInclusive ?? ""}..${f.maxInclusive ?? ""}`
-  return null
+function facetString(facet: FacetOf): string | null {
+  const codes = facet("allowedValues") as string[] | null
+  if (codes && codes.length > 0) return codes.join("|")
+  const pattern = facet("pattern")
+  if (pattern) return String(pattern)
+  const totalDigits = facet("totalDigits")
+  const fractionDigits = facet("fractionDigits")
+  if (totalDigits !== null || fractionDigits !== null)
+    return `${totalDigits ?? ""}.${fractionDigits ?? ""}`
+  return (
+    rangeString(facet("minLength"), facet("maxLength")) ??
+    rangeString(facet("minInclusive"), facet("maxInclusive"))
+  )
 }
 
 /** ISO data type with simple constraints, e.g. `Text[1..35]`. Blank for complex elements. */
-function typeString(el: MessageElement, facets: Facets): string {
+function typeString(el: MessageElement, facet: FacetOf): string {
   if (el.elements.length > 0) return "" // complex type — no simple data type
   const base = (el.baseType ?? el.type ?? "").replace(/^ISO/, "")
-  const facet = facetString(facets)
-  return facet ? `${base}[${facet}]` : base
+  const bracketed = facetString(facet)
+  return bracketed ? `${base}[${bracketed}]` : base
 }
 
-/** An element's own annotations as multiline `key: value` (one per line). */
-function annotationsCell(ov: ElementOverride | undefined): string {
-  return Object.entries(ov?.annotations ?? {})
-    .map(([k, v]) => `${k}: ${v}`)
+/** An element's annotations in force, as multiline `key: value` (one per line). */
+function annotationsCell(node: MigNode): string {
+  return Object.entries(node.annotations)
+    .filter(([, p]) => p.effective != null)
+    .map(([name, p]) => `${name}: ${p.effective}`)
     .join("\n")
 }
 
-const multiplicity = (min: number, max: number | null) =>
-  `[${min}..${max === null ? "*" : max}]`
+/** `[1..*]`: no minimum reads as 0, no maximum as unbounded (MIG_FORMAT.md §5). */
+const multiplicity = (min: FieldValue, max: FieldValue) =>
+  `[${min ?? 0}..${max ?? "*"}]`
 
 /**
  * The MIG's name for the Provenance column, with its message identifier and/or short
@@ -256,10 +247,7 @@ export function buildMigExportRows(
   // no chain re-walk.
   const provenanceOf = (
     ...projecteds: (
-      | Projected<FieldValue>
-      | Projected<string>
-      | Projected<boolean>
-      | undefined
+      Projected<FieldValue> | Projected<string> | Projected<boolean> | undefined
     )[]
   ): { name: string; kind: "own" | "inherited" } => {
     let deepest: Layer | null = null
@@ -275,22 +263,9 @@ export function buildMigExportRows(
     }
   }
 
-  // The merged override entry for a node, rebuilt from the projection's
-  // effective values — feeds the existing facet/annotation cell helpers.
-  // `undefined` when no layer touched the element's fields or annotations.
-  const effectiveOverrideAt = (node: MigNode): ElementOverride | undefined => {
-    const out: ElementOverride = {}
-    for (const [field, p] of Object.entries(node.fields)) {
-      if (p.stack.length > 0)
-        (out as Record<string, FieldValue>)[field] = p.effective
-    }
-    const annotations: Record<string, string> = {}
-    for (const [name, p] of Object.entries(node.annotations)) {
-      if (p.effective != null) annotations[name] = p.effective
-    }
-    if (Object.keys(annotations).length > 0) out.annotations = annotations
-    return Object.keys(out).length > 0 ? out : undefined
-  }
+  /** Whether any layer of the chain set (or removed) one of these fields. */
+  const touched = (node: MigNode, keys: readonly FieldKey[]) =>
+    keys.some((key) => (node.fields[key]?.stack.length ?? 0) > 0)
 
   const rows: ExportRow[] = []
   const blankCommon = commonColumns.map(() => "")
@@ -326,8 +301,7 @@ export function buildMigExportRows(
     parentIsChoice: boolean
   ) => {
     const el = node.element
-    const ov = effectiveOverrideAt(node)
-    const iso = isoFacets(el)
+    const iso = isoFacetOf(el)
     const maxOccursP = node.fields.maxOccurs
     const excluded =
       maxOccursP !== undefined &&
@@ -342,9 +316,9 @@ export function buildMigExportRows(
         el.name,
         el.xmlTag,
         namePath(names),
-        multiplicity(el.minOccurs, el.maxOccurs),
+        multiplicity(iso("minOccurs"), iso("maxOccurs")),
         typeString(el, iso),
-        ...(includeAnnotations ? [annotationsCell(ov)] : []),
+        ...(includeAnnotations ? [annotationsCell(node)] : []),
         ...RULE_COLUMNS.map(() => ""),
         ...blankAnnotations,
       ],
@@ -383,38 +357,36 @@ export function buildMigExportRows(
       }
     }
 
-    if (ov) {
-      // Multiplicity override.
-      const setsMin = "minOccurs" in ov && ov.minOccurs != null
-      const setsMax = "maxOccurs" in ov && ov.maxOccurs != null
-      if (setsMin || setsMax) {
-        const effMin = setsMin ? (ov.minOccurs as number) : el.minOccurs
-        const effMax = setsMax ? (ov.maxOccurs as number) : el.maxOccurs
-        const prov = provenanceOf(node.fields.minOccurs, node.fields.maxOccurs)
-        rows.push(
-          ruleRow(
-            prov.kind,
-            prov.name,
-            "Multiplicity",
-            multiplicity(effMin, effMax),
-            blankAnnotations
-          )
-        )
-      }
+    // What the chain leaves in force, read from the projection — so a removed
+    // limit (`null`) prints as removed, not as the ISO value it replaced.
+    const effective = effectiveFacetOf(node)
 
-      // Type override (any simple-type facet).
-      if (TYPE_FACET_KEYS.some((k) => k in ov)) {
-        const prov = provenanceOf(...TYPE_FACET_KEYS.map((k) => node.fields[k]))
-        rows.push(
-          ruleRow(
-            prov.kind,
-            prov.name,
-            "Type",
-            typeString(el, withOverride(iso, ov)),
-            blankAnnotations
-          )
+    // Multiplicity override.
+    if (touched(node, MULTIPLICITY_KEYS)) {
+      const prov = provenanceOf(node.fields.minOccurs, node.fields.maxOccurs)
+      rows.push(
+        ruleRow(
+          prov.kind,
+          prov.name,
+          "Multiplicity",
+          multiplicity(effective("minOccurs"), effective("maxOccurs")),
+          blankAnnotations
         )
-      }
+      )
+    }
+
+    // Type override (any simple-type facet).
+    if (touched(node, TYPE_FACET_KEYS)) {
+      const prov = provenanceOf(...TYPE_FACET_KEYS.map((k) => node.fields[k]))
+      rows.push(
+        ruleRow(
+          prov.kind,
+          prov.name,
+          "Type",
+          typeString(el, effective),
+          blankAnnotations
+        )
+      )
     }
 
     // Added constraints (this MIG's plus inherited), overlay applied. The
