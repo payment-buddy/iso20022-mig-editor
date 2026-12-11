@@ -4,21 +4,27 @@ on:
   push:
     branches:
       - master
+  pull_request:
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pages: write
-  id-token: write
+# Nothing by default: each job asks for what it needs.
+permissions: {}
+
+# One run per branch or pull request. A newer push to a pull request replaces
+# the run in progress; on master a run is never cancelled half-way through a
+# release or a deploy — the next one waits its turn.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-        with:
-          ref: master
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -27,43 +33,76 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
 
       - name: Build project
         run: npm run build
 
-      - name: Prepare artifacts
-        run: |
-          mkdir artifact
-          cp dist/index.html artifact/iso20022-mig-editor.html
-
       # The whole of dist/, not a hand-picked copy: sw.js precaches every
       # sidecar with cache.addAll, which fails the install on a single 404.
-      - name: Upload artifact
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
-      - name: Delete existing 'latest' release
-        run: gh release delete latest --cleanup-tag --yes || true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-
-      - name: Create new release
-        uses: softprops/action-gh-release@v3
+      - name: Upload the single-file app
+        if: github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@v7
         with:
-          tag_name: latest
-          name: Latest
-          draft: false
-          prerelease: false
-          files: artifact/iso20022-mig-editor.html
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          name: app
+          path: dist/index.html
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the single-file app
+        uses: actions/download-artifact@v8
+        with:
+          name: app
+
+      - name: Name the release file
+        run: mv index.html iso20022-mig-editor.html
+
+      # Replace in place rather than delete-then-create: a failure part-way
+      # leaves the previous release standing, never none at all. The file goes
+      # up first, so the tag only moves once the release holds this build.
+      - name: Publish the 'latest' release
+        run: |
+          if gh release view latest > /dev/null 2>&1; then
+            gh release upload latest iso20022-mig-editor.html --clobber
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/latest" \
+              -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh release create latest iso20022-mig-editor.html \
+              --title Latest --target "$GITHUB_SHA"
+          fi
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
