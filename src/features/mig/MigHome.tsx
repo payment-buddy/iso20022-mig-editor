@@ -28,17 +28,8 @@ import {
 } from "@/components/ui/empty"
 import { getMigKey } from "@/core/mig/migKey"
 import { shortCodeForIdentifier } from "@/core/erepository/messageIdentifier"
-import {
-  duplicateKeysOf,
-  type DuplicateResolution,
-  migsForResolution,
-  rejectRepeatedKeys,
-  type SourcedDocument,
-} from "@/core/mig/importDuplicates"
-import { adoptMigDocuments } from "@/core/mig/migDocument"
-import { normalizeMig } from "@/core/mig/normalizeMig"
 import { makePathOrderResolver } from "@/core/mig/pathOrderResolver"
-import { loadAllMigs, saveMig } from "@/core/storage/migStore"
+import { loadAllMigs } from "@/core/storage/migStore"
 import { loadLatestRevisionTimes } from "@/core/storage/revisionStore"
 import { subscribeStorage } from "@/core/storage/sync"
 import {
@@ -50,7 +41,6 @@ import { resolveMessage } from "@/core/erepository/resolveMessage"
 import type {
   ERepository,
   MessageImplementationGuide,
-  MigDocument,
 } from "@/core/types/types"
 import {
   Tooltip,
@@ -60,35 +50,11 @@ import {
 import { hashFor, navigate } from "@/app/routes"
 import { cn } from "@/lib/utils"
 import { CreateMigDialog } from "./CreateMigDialog"
-import { parseMigYaml } from "./parseMigYaml"
 import { ImportDuplicateDialog } from "./ImportDuplicateDialog"
 import { MigTable } from "./MigTable"
-import { setPendingMerge } from "./pendingMerge"
 import { downloadMigs, downloadMigsExcel } from "./downloadMigs"
 import { undoToast } from "./undoToast"
-
-type PendingImport = {
-  incoming: MigDocument[]
-  duplicateKeys: Set<string>
-  errors: string[]
-}
-
-/**
- * The MIG an import should open in the editor, if any: uploading a single MIG
- * lands in it, whether it was new, overwrote a stored one, or came in
- * version-bumped as a new identity. `toSave` is what the resolution actually
- * persists, so a skipped duplicate (nothing saved) stays on the list.
- */
-function openKeyForImport(
-  incoming: MigDocument[],
-  toSave: MigDocument[],
-  problems: string[]
-): string | undefined {
-  if (incoming.length !== 1 || toSave.length !== 1 || problems.length > 0) {
-    return undefined
-  }
-  return getMigKey(toSave[0])
-}
+import { useMigImport } from "./useMigImport"
 
 export function MigHome({ repo }: { repo: ERepository }) {
   const [migs, setMigs] = useState<MessageImplementationGuide[]>([])
@@ -101,8 +67,6 @@ export function MigHome({ repo }: { repo: ERepository }) {
   const [deleteIds, setDeleteIds] = useState<string[]>([])
   const [createOpen, setCreateOpen] = useState(false)
   const [trashCount, setTrashCount] = useState(0)
-  const [importErrors, setImportErrors] = useState<string[]>([])
-  const [pendingImport, setPendingImport] = useState<PendingImport | null>(null)
 
   const inputRef = useRef<HTMLInputElement>(null)
 
@@ -147,103 +111,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
   // keep showing (and acting on) a stale one.
   useEffect(() => subscribeStorage(refresh), [refresh])
 
-  const commitImport = useCallback(
-    (toSave: MigDocument[], problems: string[], openKey?: string) => {
-      // Adopt the documents first: each takes over the id of the MIG it
-      // replaces (so history and children survive an overwrite) or gets a fresh
-      // one, and every `parentMIG` key becomes a link.
-      const adopted = adoptMigDocuments(toSave, migs)
-      // Then slim them the way the editor slims edits: drop overrides equal to
-      // their inherited/ISO baseline. Resolve baselines against the stored MIGs
-      // plus this batch, so a parent uploaded alongside its child is found.
-      // `repo` provides the ISO standard.
-      const pool = [...migs, ...adopted]
-      const normalized = adopted.map((m) => normalizeMig(m, repo, pool))
-      Promise.all(normalized.map(saveMig))
-        .then(() => {
-          setImportErrors(problems)
-          // A single clean import opens straight in its editor; otherwise stay
-          // on the (refreshed) list.
-          if (openKey) navigate({ name: "mig", key: openKey })
-          else refresh()
-        })
-        .catch((err) => console.error("Failed to import MIGs:", err))
-    },
-    [migs, repo, refresh]
-  )
-
-  const handleFiles = useCallback(
-    async (files: FileList) => {
-      const parsedDocs: SourcedDocument[] = []
-      const problems: string[] = []
-      for (const file of Array.from(files)) {
-        const { migs: parsed, errors } = parseMigYaml(await file.text())
-        for (const doc of parsed) parsedDocs.push({ doc, source: file.name })
-        for (const error of errors) problems.push(`${file.name}: ${error}`)
-      }
-      // A key repeated within the upload would be stored twice under one
-      // name:version; refuse those before anything else looks at the batch.
-      const { docs: incoming, errors: repeated } =
-        rejectRepeatedKeys(parsedDocs)
-      problems.push(...repeated)
-      // Defer the import to the user when any incoming MIG collides with a stored
-      // one; otherwise save straight away.
-      const duplicateKeys = duplicateKeysOf(incoming, migs.map(getMigKey))
-      if (duplicateKeys.size > 0) {
-        setPendingImport({ incoming, duplicateKeys, errors: problems })
-        return
-      }
-      commitImport(
-        incoming,
-        problems,
-        openKeyForImport(incoming, incoming, problems)
-      )
-    },
-    [migs, commitImport]
-  )
-
-  const resolvePendingImport = (resolution: DuplicateResolution) => {
-    if (!pendingImport) return
-    const { incoming, duplicateKeys, errors } = pendingImport
-    setPendingImport(null)
-    const toSave = migsForResolution(
-      incoming,
-      duplicateKeys,
-      resolution,
-      Date.now()
-    )
-    commitImport(toSave, errors, openKeyForImport(incoming, toSave, errors))
-  }
-
-  // Merge is offered only for a single colliding MIG whose message family matches
-  // the stored one — it hands the parsed upload to the merge screen (Compare-like).
-  const mergeCandidate = (() => {
-    if (
-      !pendingImport ||
-      pendingImport.incoming.length !== 1 ||
-      pendingImport.duplicateKeys.size !== 1
-    ) {
-      return null
-    }
-    const candidate = pendingImport.incoming[0]
-    const existing = migs.find((m) => getMigKey(m) === getMigKey(candidate))
-    if (
-      !existing ||
-      shortCodeForIdentifier(candidate.messageIdentifier) !==
-        shortCodeForIdentifier(existing.messageIdentifier)
-    ) {
-      return null
-    }
-    return candidate
-  })()
-
-  const mergePendingImport = () => {
-    if (!mergeCandidate) return
-    const key = getMigKey(mergeCandidate)
-    setPendingImport(null)
-    setPendingMerge(key, mergeCandidate)
-    navigate({ name: "merge", key })
-  }
+  const upload = useMigImport(migs, repo, refresh)
 
   // Ask to delete: the toolbar passes the selection, the table's Delete key the
   // selection or else its focused row.
@@ -329,7 +197,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
       aria-label="MIG YAML file"
       className="sr-only"
       onChange={(e) => {
-        if (e.target.files?.length) void handleFiles(e.target.files)
+        if (e.target.files?.length) void upload.importFiles(e.target.files)
         e.target.value = ""
       }}
     />
@@ -376,13 +244,13 @@ export function MigHome({ repo }: { repo: ERepository }) {
         repo={repo}
       />
 
-      {importErrors.length > 0 && (
+      {upload.errors.length > 0 && (
         <Alert variant="destructive">
           <WarningIcon aria-hidden />
           <AlertTitle>Some entries couldn’t be imported:</AlertTitle>
           <AlertDescription>
             <ul className="list-disc pl-4">
-              {importErrors.map((error, i) => (
+              {upload.errors.map((error, i) => (
                 <li key={i} className="break-words">
                   {error}
                 </li>
@@ -393,7 +261,7 @@ export function MigHome({ repo }: { repo: ERepository }) {
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => setImportErrors([])}
+              onClick={upload.dismissErrors}
               aria-label="Dismiss import errors"
             >
               <XIcon aria-hidden />
@@ -539,19 +407,13 @@ export function MigHome({ repo }: { repo: ERepository }) {
       />
 
       <ImportDuplicateDialog
-        open={pendingImport !== null}
+        open={upload.isPending}
         onOpenChange={(open) => {
-          if (!open) setPendingImport(null)
+          if (!open) upload.cancel()
         }}
-        duplicates={
-          pendingImport
-            ? pendingImport.incoming
-                .filter((m) => pendingImport.duplicateKeys.has(getMigKey(m)))
-                .map((m) => `${m.name} ${m.version}`)
-            : []
-        }
-        onResolve={resolvePendingImport}
-        onMerge={mergeCandidate ? mergePendingImport : undefined}
+        duplicates={upload.duplicates}
+        onResolve={upload.resolve}
+        onMerge={upload.merge}
       />
     </div>
   )
