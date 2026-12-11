@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto"
 import "@testing-library/jest-dom/vitest"
 import "@/features/tree/__fixtures__/splitEnvironment"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   cleanup,
   render,
@@ -161,8 +161,16 @@ async function addConstraint(user: User) {
   await user.click(screen.getByRole("button", { name: /add constraint/i }))
 }
 
+// The metadata block is a "Properties" disclosure that starts closed and
+// remembers being opened. Most tests here edit the fields inside it, so they
+// run as a user who left it open; the tests of the disclosure itself clear this.
+beforeEach(() => {
+  localStorage.setItem("mig-properties-open", "1")
+})
+
 afterEach(async () => {
   cleanup()
+  localStorage.clear()
   window.location.hash = ""
   // Undo/redo stacks live in a session store so they survive navigation —
   // between tests they must not.
@@ -2422,6 +2430,88 @@ describe("MigEditor", () => {
     expect(
       saved?.elementOverrides["/DocumentTag"]?.additionalConstraints
     ).toEqual({ "New constraint": { definition: "" } })
+  })
+
+  it("keeps the metadata closed behind a summary until Properties is opened", async () => {
+    localStorage.clear()
+    const user = userEvent.setup()
+    const parent: MessageImplementationGuide = {
+      id: "Base",
+      name: "Base",
+      version: "1.0",
+      messageIdentifier: "pacs.008.001.10",
+      elementOverrides: {},
+    }
+    await saveMig(parent)
+    await saveMig({
+      ...MIG,
+      parent: { kind: "id", id: parent.id },
+      description: "Rules for\nthe community",
+      elementAnnotationNames: ["Usage", "Note"],
+      constraintAnnotationNames: ["Severity"],
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    const meta = screen.getByRole("region", { name: /mig metadata/i })
+
+    // Closed: no fields, but the row says what is inside.
+    const toggle = within(meta).getByRole("button", { name: /^properties/i })
+    expect(toggle).toHaveAttribute("aria-expanded", "false")
+    expect(toggle).toHaveTextContent(
+      "parent Base 1.0 · 2 element annotations · 1 constraint annotation"
+    )
+    expect(
+      within(meta).queryByRole("button", { name: "Edit Element annotations" })
+    ).toBeNull()
+    // The description is not one of them: it stays visible above the row.
+    expect(within(meta).getByText(/Rules for\s+the community/)).toBeVisible()
+    expect(
+      within(meta).getByRole("button", { name: "Edit Description" })
+    ).toBeInTheDocument()
+
+    // Opened, the fields take the row's place; a link under them closes it,
+    // and inherits the keyboard focus the vanished row had.
+    await user.click(toggle)
+    expect(
+      within(meta).queryByRole("button", { name: /^properties/i })
+    ).toBeNull()
+    expect(
+      within(meta).getByRole("button", { name: "Edit Element annotations" })
+    ).toBeInTheDocument()
+    const hide = within(meta).getByRole("button", { name: "Hide properties" })
+    expect(hide).toHaveAttribute("aria-expanded", "true")
+    expect(hide).toHaveFocus()
+
+    // Being open is remembered for the next editor that mounts — which does
+    // not grab focus for the link on arrival.
+    cleanup()
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    const remembered = screen.getByRole("button", { name: "Hide properties" })
+    expect(remembered).not.toHaveFocus()
+
+    // Closing brings the summary row back, focused.
+    await user.click(remembered)
+    expect(screen.getByRole("button", { name: /^properties/i })).toHaveFocus()
+    expect(
+      screen.queryByRole("button", { name: "Edit Element annotations" })
+    ).toBeNull()
+  })
+
+  it("names an unloaded parent on the closed Properties row", async () => {
+    localStorage.clear()
+    await saveMig({
+      ...MIG,
+      id: "child",
+      name: "Child",
+      parent: { kind: "key", key: "Ghost:1.0" },
+    })
+    render(<MigEditor migKey="Child:1.0" repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    expect(
+      screen.getByRole("button", { name: /^properties/i })
+    ).toHaveTextContent(/parent .*Ghost.* \(not loaded\)/)
   })
 
   it("re-versions the MIG from the header as one record update, and re-routes", async () => {
