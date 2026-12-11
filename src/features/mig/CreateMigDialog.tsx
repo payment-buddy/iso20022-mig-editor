@@ -51,7 +51,9 @@ export function CreateMigDialog({
 } & (Target | { repo: ERepository })) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      {/* Wide enough for the picker's rows: a message name, its identifier
+          and its business area side by side, without truncating the name. */}
+      <DialogContent className="sm:max-w-2xl">
         {/* Content unmounts on close, so each open starts from fresh defaults
             (and, without a given message, back on the picker). */}
         <CreateMigBody source={source} onClose={() => onOpenChange(false)} />
@@ -206,7 +208,7 @@ function MessagePicker({
           id={listId}
           role="listbox"
           aria-label="Messages"
-          className="max-h-64 overflow-y-auto rounded-md border border-border p-1"
+          className="max-h-80 overflow-y-auto rounded-md border border-border p-1"
         >
           {choices.map(({ message, areaName }, i) => (
             <li
@@ -218,7 +220,10 @@ function MessagePicker({
               onPointerMove={() => setActive(i)}
               className="flex cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 aria-selected:bg-muted"
             >
-              <span className="min-w-0 truncate font-mono text-xs">
+              <span
+                title={message.name}
+                className="min-w-0 truncate font-mono text-xs"
+              >
                 {message.name}
               </span>
               <CodeBadge className="shrink-0">{message.identifier}</CodeBadge>
