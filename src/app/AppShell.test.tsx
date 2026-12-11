@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AppShell } from "./AppShell"
+import type { Route } from "./routes"
 
 // jsdom doesn't implement matchMedia, which ThemeProvider reads.
 beforeAll(() => {
@@ -16,10 +17,10 @@ beforeAll(() => {
   }))
 })
 
-function renderShell() {
+function renderShell(route?: Route) {
   return render(
     <ThemeProvider>
-      <AppShell>
+      <AppShell route={route}>
         <div>content</div>
       </AppShell>
     </ThemeProvider>
@@ -54,6 +55,56 @@ describe("AppShell", () => {
     expect(screen.getByRole("main")).toHaveFocus()
     // The hash belongs to the router: skipping must not navigate.
     expect(window.location.hash).toBe("#trash")
+  })
+
+  it("offers the two top-level destinations as primary navigation", () => {
+    renderShell({ name: "home" })
+    const nav = screen.getByRole("navigation", { name: "Primary" })
+    expect(within(nav).getByRole("link", { name: "MIGs" })).toHaveAttribute(
+      "href",
+      "#"
+    )
+    expect(
+      within(nav).getByRole("link", { name: "e-Repository" })
+    ).toHaveAttribute("href", "#browse")
+  })
+
+  it("marks the current destination as the page", () => {
+    renderShell({ name: "browse", tab: "sets" })
+    const nav = screen.getByRole("navigation", { name: "Primary" })
+    expect(
+      within(nav).getByRole("link", { name: "e-Repository" })
+    ).toHaveAttribute("aria-current", "page")
+    expect(within(nav).getByRole("link", { name: "MIGs" })).not.toHaveAttribute(
+      "aria-current"
+    )
+  })
+
+  it("marks the section a deeper screen belongs to, without calling it the page", () => {
+    const nav = () => screen.getByRole("navigation", { name: "Primary" })
+
+    const { unmount } = renderShell({ name: "history", key: "EPC:1.0" })
+    expect(within(nav()).getByRole("link", { name: "MIGs" })).toHaveAttribute(
+      "aria-current",
+      "true"
+    )
+    unmount()
+
+    renderShell({ name: "message", code: "pacs.008" })
+    expect(
+      within(nav()).getByRole("link", { name: "e-Repository" })
+    ).toHaveAttribute("aria-current", "true")
+    expect(
+      within(nav()).getByRole("link", { name: "MIGs" })
+    ).not.toHaveAttribute("aria-current")
+  })
+
+  it("marks neither destination on a page that belongs to no section", () => {
+    renderShell({ name: "notFound", hash: "trsh" })
+    const nav = screen.getByRole("navigation", { name: "Primary" })
+    for (const link of within(nav).getAllByRole("link")) {
+      expect(link).not.toHaveAttribute("aria-current")
+    }
   })
 
   it("does not render the update-repository action (it lives on the browser page)", () => {

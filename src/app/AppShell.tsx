@@ -16,19 +16,44 @@ import {
 } from "@/components/ui/tooltip"
 import { useTheme } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
-import { hashFor } from "./routes"
+import { hashFor, type Route } from "./routes"
 import { ShortcutOverlay } from "./ShortcutOverlay"
 
 /** Project source — opened from the header GitHub link. */
 const GITHUB_URL = "https://github.com/payment-buddy/iso20022-mig-editor"
 
+/**
+ * The two places everything else hangs off. Each owns a section: the routes
+ * listed are the screens reached from it, so the header always says which half
+ * of the app you are in, and its link is the way back to that half's top.
+ */
+const SECTIONS: {
+  label: string
+  top: Route
+  routes: readonly Route["name"][]
+}[] = [
+  {
+    label: "MIGs",
+    top: { name: "home" },
+    routes: ["home", "mig", "history", "compare", "merge", "trash"],
+  },
+  {
+    label: "e-Repository",
+    top: { name: "browse" },
+    routes: ["browse", "message"],
+  },
+]
+
 export function AppShell({
   children,
   headerExtra,
+  route,
 }: {
   children: ReactNode
   /** Extra controls for the header's right cluster (e.g. global search). */
   headerExtra?: ReactNode
+  /** The current route — marks the primary nav. */
+  route?: Route
 }) {
   const mainRef = useRef<HTMLElement>(null)
 
@@ -58,8 +83,29 @@ export function AppShell({
               className="flex items-center gap-2 font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               <HouseIcon className="size-4 text-muted-foreground" aria-hidden />
-              ISO 20022 MIG Editor
+              {/* The name gives way to the nav on a phone; the icon stays. */}
+              <span className="max-sm:sr-only">ISO 20022 MIG Editor</span>
             </a>
+
+            <nav aria-label="Primary" className="flex items-center gap-1">
+              {SECTIONS.map(({ label, top, routes }) => {
+                const inSection = !!route && routes.includes(route.name)
+                // "page" only on the section's own top screen; deeper screens
+                // mark the section they belong to without claiming to be it.
+                const current =
+                  route?.name === top.name ? "page" : inSection || undefined
+                return (
+                  <a
+                    key={label}
+                    href={hashFor(top)}
+                    aria-current={current}
+                    className="rounded-md px-2 py-1 text-sm text-muted-foreground no-underline outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-[current]:bg-muted aria-[current]:font-medium aria-[current]:text-foreground"
+                  >
+                    {label}
+                  </a>
+                )
+              })}
+            </nav>
 
             <div className="ml-auto flex items-center gap-2">
               {headerExtra}

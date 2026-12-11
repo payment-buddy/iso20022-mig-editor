@@ -78,7 +78,7 @@ export function App() {
   }
 
   return (
-    <AppShell headerExtra={<GlobalSearch repo={gate.repo} />}>
+    <AppShell route={route} headerExtra={<GlobalSearch repo={gate.repo} />}>
       {/* Inside the shell, so a screen that throws leaves the header — and the
           loaded repository — standing, and the nav still works. */}
       <ErrorBoundary>
