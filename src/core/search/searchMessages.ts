@@ -222,15 +222,51 @@ export function isMessageIndexReady(repo: ERepository): boolean {
   return indexByRepo.has(repo)
 }
 
-// Incremental scan cache. Forward typing only narrows the match set
-// (matches of "amount" ⊆ matches of "amo"), so when the new query extends the
-// last one we re-scan just the previous matches instead of all ~700k records —
-// making each subsequent keystroke far cheaper than the first.
-let scanCache: {
-  repo: ERepository
+/** A record the last query matched, with the fields of it that did. */
+interface MatchedRecord {
+  record: ElementRecord
+  fields: FieldMatch[]
+}
+
+interface Scan {
   q: string
-  matched: ElementRecord[]
-} | null = null
+  matched: MatchedRecord[]
+}
+
+// Incremental scan cache. Forward typing only narrows the match set
+// (matches of "amount" ⊆ matches of "amo") — per record *and* per field — so
+// when the new query extends the last one we re-test just the previous query's
+// matching fields: no pass over all ~700k records, and no deriving every field
+// of a record again on each keystroke.
+//
+// Held weakly by repository, like the index: once a re-upload replaces the
+// repository, nothing here keeps the old one (and its records) alive.
+const scanByRepo = new WeakMap<ERepository, Scan>()
+
+/** The fields of `fields` whose value matches the normalized query `q`. */
+const matchingFields = (fields: FieldMatch[], q: string): FieldMatch[] =>
+  fields.filter((f) => matchesQuery(f.value.toLowerCase(), q))
+
+/**
+ * Every record with a field matching `q`, each with those fields. Narrows the
+ * previous scan when `q` extends its query, else scans the whole index.
+ */
+function scan(index: MessageIndex, previous: Scan | undefined, q: string) {
+  const matched: MatchedRecord[] = []
+  if (previous && q.startsWith(previous.q)) {
+    for (const m of previous.matched) {
+      const fields = matchingFields(m.fields, q)
+      if (fields.length > 0) matched.push({ record: m.record, fields })
+    }
+    return matched
+  }
+  for (const record of index.records) {
+    if (!record.hay.includes(q)) continue // cheap pre-filter on the haystack
+    const fields = matchingFields(fieldsOf(record.el), q)
+    if (fields.length > 0) matched.push({ record, fields })
+  }
+  return matched
+}
 
 /**
  * Build and cache the message index in the background, yielding to the event
@@ -330,13 +366,9 @@ export function searchMessages(
   // Phase 1 — find & rank matches cheaply (no cluster building yet). Building
   // version clusters resolves a path across every family version, so doing it
   // for all (often tens of thousands of) matches before capping was the cost.
-  // Re-scan only the previous query's matches when this one extends it.
-  const source =
-    scanCache && scanCache.repo === repo && q.startsWith(scanCache.q)
-      ? scanCache.matched
-      : index.records
+  const matched = scan(index, scanByRepo.get(repo), q)
+  scanByRepo.set(repo, { q, matched })
 
-  const matched: ElementRecord[] = []
   const candidates: {
     record: ElementRecord
     field: HitField
@@ -344,22 +376,17 @@ export function searchMessages(
     /** Precomputed sort score (lower first): field rank, name-prefix boost. */
     score: number
   }[] = []
-  for (const r of source) {
-    if (!r.hay.includes(q)) continue // cheap pre-filter on the haystack
-    matched.push(r)
+  for (const { record, fields } of matched) {
     // Name-prefix boost computed once per record, not per comparison.
-    const namePrefix = r.el.name.toLowerCase().startsWith(q) ? 0 : 1
-    for (const m of fieldsOf(r.el)) {
-      if (matchesQuery(m.value.toLowerCase(), q))
-        candidates.push({
-          record: r,
-          field: m.field,
-          detail: m.detail,
-          score: FIELD_RANK[m.field] * 2 + namePrefix,
-        })
-    }
+    const namePrefix = record.el.name.toLowerCase().startsWith(q) ? 0 : 1
+    for (const m of fields)
+      candidates.push({
+        record,
+        field: m.field,
+        detail: m.detail,
+        score: FIELD_RANK[m.field] * 2 + namePrefix,
+      })
   }
-  scanCache = { repo, q, matched }
 
   // Cheap comparator (plain string compare beats locale-aware here).
   const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

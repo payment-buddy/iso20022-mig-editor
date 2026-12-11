@@ -172,4 +172,62 @@ describe("searchMessages", () => {
     expect(isMessageIndexReady(fresh)).toBe(true)
     expect(searchMessages(fresh, "debtor party")).toHaveLength(1)
   })
+
+  // Forward typing narrows the previous query's matches instead of scanning
+  // afresh; the answer must be the one a cold search gives.
+  it("gives the same hits when a query is typed out as when it is searched cold", () => {
+    const typed = structuredClone(repo)
+    for (const query of [
+      "deb",
+      "debt",
+      "debtor",
+      "debtor ",
+      "debtor p",
+      "debtor party",
+    ]) {
+      expect(searchMessages(typed, query)).toEqual(
+        searchMessages(structuredClone(repo), query)
+      )
+    }
+    // Backing out to a shorter query widens again.
+    expect(searchMessages(typed, "deb")).toEqual(searchMessages(repo, "deb"))
+  })
+
+  it("keeps each repository's narrowing to itself", () => {
+    const other: ERepository = {
+      businessAreas: [
+        {
+          name: "Payments Initiation",
+          code: "pain",
+          definition: "",
+          messages: [
+            {
+              name: "CstmrCdtTrfInitn",
+              identifier: "pain.001.001.09",
+              shortCode: "pain.001",
+              rootElement: el({
+                name: "Document",
+                xmlTag: "Document",
+                elements: [
+                  el({
+                    name: "Creditor",
+                    xmlTag: "Cdtr",
+                    definition: "Owes nothing to the debtor party",
+                  }),
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    }
+    // The second repository's query extends the first's — but there is nothing
+    // of the first repository's to narrow from.
+    searchMessages(repo, "debtor")
+    const hits = searchMessages(other, "debtor party")
+    expect(hits.map((h) => h.shortCode)).toEqual(["pain.001"])
+    expect(
+      searchMessages(repo, "debtor party").map((h) => h.shortCode)
+    ).toEqual(["pacs.008"])
+  })
 })
