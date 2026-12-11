@@ -4,10 +4,7 @@ import {
   validateMessageInstance,
   type InstanceDiagnostic,
 } from "@/core/mig/validateInstance"
-import {
-  flattenOverridesBelow,
-  type MigProjection,
-} from "@/core/mig/projectMig"
+import { projectMig, type MigProjection } from "@/core/mig/projectMig"
 import { layerIdentities } from "@/features/tree/layers"
 import type { MessageDefinition } from "@/core/types/types"
 import { WarningBadge } from "@/components/badges"
@@ -97,11 +94,14 @@ function ValidateForm({
     () => layerIdentities(projection.layers),
     [projection.layers]
   )
-  // "At depth d" = every layer up to and including d, so the exclusive bound is
-  // d + 1. Depth 0 excludes every layer, leaving the bare ISO standard.
-  const overrides = useMemo(
-    () => flattenOverridesBelow(projection, depth + 1),
-    [projection, depth]
+  // "At depth d" = the chain up to and including layer d (depths start at 1),
+  // projected on its own. Depth 0 is no layers at all: the bare ISO standard.
+  const atDepth = useMemo(
+    () =>
+      depth === projection.leafDepth
+        ? projection
+        : projectMig(message, projection.chain.slice(0, depth)),
+    [message, projection, depth]
   )
 
   const validate = () => {
@@ -111,11 +111,7 @@ function ValidateForm({
         ? { kind: "error", error: parsed.error }
         : {
             kind: "ok",
-            diagnostics: validateMessageInstance(
-              parsed.root,
-              message,
-              overrides
-            ),
+            diagnostics: validateMessageInstance(parsed.root, atDepth),
           }
     )
   }

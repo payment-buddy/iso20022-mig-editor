@@ -1,30 +1,28 @@
-// Message-instance validation. Walk a parsed
-// message XML against the ISO message definition + the effective MIG, reporting
-// cardinality / exclusion / code / length / pattern / inclusive-range / digit
-// violations — plus MIG-added constraint expressions — with their schema xmlPath
-// (for tree navigation). Pure — the DOM parsing lives in a separate adapter
+// Message-instance validation. Walk a parsed message XML against a projection
+// (the ISO message with a MIG chain applied), reporting cardinality /
+// exclusion / code / length / pattern / inclusive-range / digit violations —
+// plus constraint expressions — with their schema xmlPath (for tree
+// navigation). Pure — the DOM parsing lives in a separate adapter
 // (features/mig/parseMessageXml).
+//
+// It folds over `MigNode` like every other read-side consumer: the values in
+// force and the constraints (ISO ∪ added, overlaid) are the projection's, not
+// re-derived here. Validating against one layer of a chain means projecting
+// the chain up to that layer and validating against that.
 
 import { createLeafValidator } from "./fieldValidation"
-import { resolveConstraints } from "./constraints"
 import {
   evaluateExpression,
   parseExpression,
   type ExprNode,
   type ParseResult,
 } from "./expression"
+import { constraintPath } from "@/core/model/path"
 import {
-  constraintPath,
-  createPathIndex,
-  type ElementPath,
-  type PathIndex,
-} from "@/core/model/path"
-import type {
-  ElementOverride,
-  ElementOverrides,
-  MessageDefinition,
-  MessageElement,
-} from "@/core/types/types"
+  effectiveOverrideAt,
+  type MigNode,
+  type MigProjection,
+} from "./projectMig"
 
 /** A minimal, framework-agnostic view of a parsed XML element. */
 export type InstanceNode = {
@@ -47,17 +45,19 @@ export type InstanceDiagnostic = {
   kind?: "constraint"
 }
 
-/** Effective cardinality of `el` at a path, given its (merged) override. */
-function effOccurs(override: ElementOverride | undefined, el: MessageElement) {
+/**
+ * The cardinality in force at a node. A removed minimum is 0; a removed
+ * maximum is unbounded, which `null` already means.
+ */
+function occursOf(node: MigNode) {
+  const { minOccurs, maxOccurs } = node.fields
   return {
-    minOccurs:
-      override && "minOccurs" in override
-        ? (override.minOccurs ?? 0)
-        : el.minOccurs,
-    maxOccurs:
-      override && "maxOccurs" in override
-        ? (override.maxOccurs ?? null)
-        : el.maxOccurs,
+    minOccurs: minOccurs
+      ? ((minOccurs.effective as number | null) ?? 0)
+      : node.element.minOccurs,
+    maxOccurs: maxOccurs
+      ? (maxOccurs.effective as number | null)
+      : node.element.maxOccurs,
   }
 }
 
@@ -74,17 +74,17 @@ interface CompiledRule {
  * pattern, allowed values) and its rules (constraints resolved, expressions
  * parsed) are built on the first node that needs them and reused for the rest.
  *
- * Scoped to a single run: everything here depends on the overrides, and those
- * change with every edit.
+ * Scoped to a single run, and keyed by node: a projection's nodes are one per
+ * schema path and are rebuilt with every edit.
  */
 interface Compiled {
-  leaf(el: MessageElement, path: string): (value: string) => string[]
-  rules(el: MessageElement, path: string): CompiledRule[]
+  leaf(node: MigNode): (value: string) => string[]
+  rules(node: MigNode): CompiledRule[]
 }
 
-function createCompiled(overrides: ElementOverrides): Compiled {
-  const leaves = new Map<string, (value: string) => string[]>()
-  const rules = new Map<string, CompiledRule[]>()
+function createCompiled(): Compiled {
+  const leaves = new Map<MigNode, (value: string) => string[]>()
+  const rules = new Map<MigNode, CompiledRule[]>()
   // By source text: a rule on a shared type recurs at every path using the type.
   const parsed = new Map<string, ParseResult>()
 
@@ -99,27 +99,27 @@ function createCompiled(overrides: ElementOverrides): Compiled {
 
   // Constraint expressions: a boolean predicate over the element, with paths
   // relative to it. Covers standard (ISO) and inherited rules carrying an
-  // overlaid expression as well as MIG-added ones — `resolveConstraints` applies
-  // any `constraintOverrides`. A disabled rule, one without an expression, or
-  // one with a syntax error (surfaced in the editor) is left out here.
-  const compileRules = (el: MessageElement, path: string): CompiledRule[] => {
+  // overlaid expression as well as MIG-added ones — the projection has already
+  // applied any `constraintOverrides`. A disabled rule, one without an
+  // expression, or one with a syntax error (surfaced in the editor) is left
+  // out here.
+  const compileRules = (node: MigNode): CompiledRule[] => {
     const out: CompiledRule[] = []
-    for (const { constraint, disabled } of resolveConstraints(
-      el,
-      overrides[path]
-    )) {
-      if (disabled || !constraint.expression) continue
-      const result = parse(constraint.expression)
+    for (const constraint of node.constraints) {
+      const expression = constraint.expression.effective
+      if (constraint.disabled.effective === true || !expression) continue
+      const result = parse(expression)
       if (!result.ok) continue
       out.push({
         ast: result.ast,
         diagnostic: {
           kind: "constraint",
           // Point at the constraint node so navigation opens its detail panel.
-          path: constraintPath(path, constraint.name),
+          path: constraintPath(node.path, constraint.name),
           elementName: constraint.name,
           message:
-            constraint.definition.trim() || "This constraint is not satisfied.",
+            constraint.definition.effective?.trim() ||
+            "This constraint is not satisfied.",
         },
       })
     }
@@ -130,19 +130,19 @@ function createCompiled(overrides: ElementOverrides): Compiled {
     // Everything a leaf value answers to — facets, allowed values, inclusive
     // range — lives in `fieldValidation.ts`, which the editor holds `examples`
     // to as well.
-    leaf(el, path) {
-      let validate = leaves.get(path)
+    leaf(node) {
+      let validate = leaves.get(node)
       if (!validate) {
-        validate = createLeafValidator(el, overrides[path])
-        leaves.set(path, validate)
+        validate = createLeafValidator(node.element, effectiveOverrideAt(node))
+        leaves.set(node, validate)
       }
       return validate
     },
-    rules(el, path) {
-      let compiled = rules.get(path)
+    rules(node) {
+      let compiled = rules.get(node)
       if (!compiled) {
-        compiled = compileRules(el, path)
-        rules.set(path, compiled)
+        compiled = compileRules(node)
+        rules.set(node, compiled)
       }
       return compiled
     },
@@ -151,39 +151,32 @@ function createCompiled(overrides: ElementOverrides): Compiled {
 
 /** What a walk carries unchanged from node to node. */
 interface WalkContext {
-  paths: PathIndex
-  overrides: ElementOverrides
   compiled: Compiled
   out: InstanceDiagnostic[]
 }
 
-function walk(
-  el: MessageElement,
-  node: InstanceNode,
-  ref: ElementPath,
-  context: WalkContext
-) {
-  const { paths, overrides, compiled, out } = context
-  const path = ref.canonical
+/** Check the instance `node` against `schema`, the projected node it claims to be. */
+function walk(schema: MigNode, node: InstanceNode, context: WalkContext) {
+  const { compiled, out } = context
+  const { element: el, path } = schema
   // Leaf value (simple types carry a value; complex containers don't).
   if (el.baseType !== null) {
-    for (const message of compiled.leaf(el, path)(node.text.trim())) {
+    for (const message of compiled.leaf(schema)(node.text.trim())) {
       out.push({ path, elementName: el.name, message })
     }
   }
 
   // An indeterminate result (unsupported function, bad regex) is skipped.
-  for (const rule of compiled.rules(el, path)) {
+  for (const rule of compiled.rules(schema)) {
     const result = evaluateExpression(rule.ast, node)
     if (result.ok && !result.value) out.push({ ...rule.diagnostic })
   }
 
   const elementTags = new Set<string>()
-  for (const child of el.elements) {
-    const childRef = paths.child(ref, child)
-    const childPath = childRef.canonical
-    const override = overrides[childPath]
-    const { minOccurs, maxOccurs } = effOccurs(override, child)
+  for (const childSchema of schema.children) {
+    const child = childSchema.element
+    const childPath = childSchema.path
+    const { minOccurs, maxOccurs } = occursOf(childSchema)
 
     if (child.isAttribute) {
       const present = child.xmlTag in node.attributes
@@ -200,10 +193,9 @@ function walk(
           message: "Required attribute is missing.",
         })
       } else if (present && child.baseType !== null) {
-        for (const message of compiled.leaf(
-          child,
-          childPath
-        )(node.attributes[child.xmlTag])) {
+        for (const message of compiled.leaf(childSchema)(
+          node.attributes[child.xmlTag]
+        )) {
           out.push({ path: childPath, elementName: child.name, message })
         }
       }
@@ -239,7 +231,7 @@ function walk(
         })
       }
     }
-    for (const inst of instances) walk(child, inst, childRef, context)
+    for (const inst of instances) walk(childSchema, inst, context)
   }
 
   // Choice (one-of): a present choice element must contain exactly one branch.
@@ -276,31 +268,25 @@ function walk(
 }
 
 /**
- * Validate a parsed message instance against the ISO message and the effective
- * MIG overrides (own + inherited). Returns violations in document order, each
- * tagged with the schema xmlPath of the offending element/attribute.
+ * Validate a parsed message instance against a projection: the ISO message
+ * with every layer of the projection's chain applied (none, for plain standard
+ * conformance). Returns violations in document order, each tagged with the
+ * schema xmlPath of the offending element/attribute.
  */
 export function validateMessageInstance(
   root: InstanceNode,
-  message: MessageDefinition,
-  effectiveOverrides: ElementOverrides
+  projection: MigProjection
 ): InstanceDiagnostic[] {
   const out: InstanceDiagnostic[] = []
-  const rootEl = message.rootElement
-  const paths = createPathIndex(rootEl)
+  const rootEl = projection.root.element
   if (root.localName !== rootEl.xmlTag) {
     out.push({
-      path: paths.root.canonical,
+      path: projection.root.path,
       elementName: rootEl.name,
       message: `Root <${root.localName}> does not match the message root <${rootEl.xmlTag}>.`,
     })
     return out
   }
-  walk(rootEl, root, paths.root, {
-    paths,
-    overrides: effectiveOverrides,
-    compiled: createCompiled(effectiveOverrides),
-    out,
-  })
+  walk(projection.root, root, { compiled: createCompiled(), out })
   return out
 }

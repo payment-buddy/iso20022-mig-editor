@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { fieldValue, FIELD_KEYS } from "@/core/model/fields"
-import { resolveConstraints } from "./constraints"
 import { mergeOverrides } from "./effectiveMig"
 import { buildPathOrder } from "./serializeMig"
 import {
@@ -369,15 +368,25 @@ describe("projectMig — parity with the classic reads", () => {
     }
   })
 
-  it("every projected disabled ≡ resolveConstraints over the merged override", () => {
+  it("every projected disabled ≡ the off switches of the merged override", () => {
+    // The classic rule: an added rule's own `enabled: false`, or a
+    // `constraintOverrides` disable on any rule, standard ones first.
     const proj = projection()
     const merged = mergeOverrides(CHAIN)
     for (const node of proj.byPath.values()) {
-      const resolved = resolveConstraints(node.element, merged[node.path])
+      const ov = merged[node.path]
+      const overlaid = (name: string) =>
+        ov?.constraintOverrides?.[name]?.disabled ?? false
       expect(
         node.constraints.map((c) => [c.name, c.disabled.effective]),
         node.path
-      ).toEqual(resolved.map((r) => [r.constraint.name, r.disabled]))
+      ).toEqual([
+        ...node.element.constraints.map((c) => [c.name, overlaid(c.name)]),
+        ...Object.entries(ov?.additionalConstraints ?? {}).map(([name, ac]) => [
+          name,
+          ac.enabled === false || overlaid(name),
+        ]),
+      ])
     }
   })
 
@@ -387,5 +396,98 @@ describe("projectMig — parity with the classic reads", () => {
     expect(proj.byPath.size).toBe(order.size)
     for (const [path, node] of proj.byPath)
       expect(node.ordinal, path).toBe(order.get(path))
+  })
+})
+
+describe("projectMig — one layer's constraints", () => {
+  const E = "/Document"
+  const constraintsOf = (
+    isoConstraints: ReturnType<typeof constraint>[],
+    override: MessageImplementationGuide["elementOverrides"][string]
+  ) =>
+    projectMig(messageOf(el("Document", { constraints: isoConstraints })), [
+      {
+        id: "m",
+        name: "M",
+        version: "1",
+        messageIdentifier: "pacs.008.001.08",
+        elementOverrides: { [E]: override },
+      },
+    ]).root.constraints
+
+  it("lists standard then added constraints, tagged by origin", () => {
+    const out = constraintsOf([constraint("Std")], {
+      additionalConstraints: { Extra: { definition: "Extra def" } },
+    })
+    expect(out.map((c) => [c.name, c.origin])).toEqual([
+      ["Std", "standard"],
+      ["Extra", "additional"],
+    ])
+  })
+
+  it("overlays an expression onto a standard constraint", () => {
+    const [c] = constraintsOf([constraint("Std")], {
+      constraintOverrides: { Std: { expression: "Amt > 0" } },
+    })
+    expect(c.expression.effective).toBe("Amt > 0")
+  })
+
+  it("overlays the definition (null removes it)", () => {
+    const [set] = constraintsOf([constraint("Std")], {
+      constraintOverrides: { Std: { definition: "Refined" } },
+    })
+    expect(set.definition.effective).toBe("Refined")
+    const [blank] = constraintsOf([constraint("Std")], {
+      constraintOverrides: { Std: { definition: null } },
+    })
+    expect(blank.definition.effective).toBeNull()
+    expect(blank.definition.state).toBe("removed")
+  })
+
+  it("clears the standard expression when the overlay sets null", () => {
+    const [c] = constraintsOf([constraint("Std", { expression: "old" })], {
+      constraintOverrides: { Std: { expression: null } },
+    })
+    expect(c.expression.effective).toBeNull()
+  })
+
+  it("leaves a constraint untouched when no overlay targets its name", () => {
+    const [c] = constraintsOf([constraint("Std", { expression: "keep" })], {
+      constraintOverrides: { Other: { expression: "x" } },
+    })
+    expect(c.expression.effective).toBe("keep")
+    expect(c.expression.state).toBe("iso")
+  })
+
+  it("reports the disabled flag from the overlay", () => {
+    const out = constraintsOf([constraint("On"), constraint("Off")], {
+      constraintOverrides: { Off: { disabled: true } },
+    })
+    expect(out.map((c) => [c.name, c.disabled.effective])).toEqual([
+      ["On", false],
+      ["Off", true],
+    ])
+  })
+
+  it("disables an added constraint via its own `enabled: false` flag", () => {
+    const [c] = constraintsOf([], {
+      additionalConstraints: { Extra: { definition: "d", enabled: false } },
+    })
+    expect(c.disabled.effective).toBe(true)
+  })
+
+  it("treats an added constraint with no `enabled` flag as active", () => {
+    const [c] = constraintsOf([], {
+      additionalConstraints: { Extra: { definition: "d" } },
+    })
+    expect(c.disabled.effective).toBe(false)
+  })
+
+  it("still honours a legacy constraintOverrides disable on an added constraint", () => {
+    const [c] = constraintsOf([], {
+      additionalConstraints: { Extra: { definition: "d" } },
+      constraintOverrides: { Extra: { disabled: true } },
+    })
+    expect(c.disabled.effective).toBe(true)
   })
 })

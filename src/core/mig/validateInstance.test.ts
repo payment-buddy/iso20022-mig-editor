@@ -4,7 +4,9 @@ import type {
   ElementOverrides,
   MessageDefinition,
   MessageElement,
+  MessageImplementationGuide,
 } from "@/core/types/types"
+import { projectMig } from "./projectMig"
 import { validateMessageInstance, type InstanceNode } from "./validateInstance"
 
 function el(name: string, props: Partial<MessageElement> = {}): MessageElement {
@@ -82,8 +84,28 @@ function node(
 
 const leaf = (localName: string, text: string) => node(localName, { text })
 
+/** Validate against `message` under a one-MIG chain carrying `overrides`. */
+function validate(
+  root: InstanceNode,
+  message: MessageDefinition,
+  overrides: ElementOverrides = {}
+) {
+  return validateMessageInstance(
+    root,
+    projectMig(message, [
+      {
+        id: "mig",
+        name: "MIG",
+        version: "1",
+        messageIdentifier: message.identifier,
+        elementOverrides: overrides,
+      },
+    ])
+  )
+}
+
 function run(root: InstanceNode, overrides: ElementOverrides = {}) {
-  return validateMessageInstance(root, MESSAGE, overrides)
+  return validate(root, MESSAGE, overrides)
 }
 
 const valid = () =>
@@ -446,7 +468,7 @@ describe("validateMessageInstance", () => {
       node("Tx", { children: [leaf("Id", id), leaf("Ccy", ccy)] })
 
     it("judges every occurrence on its own values, in document order", () => {
-      const d = validateMessageInstance(
+      const d = validate(
         node("Doc", {
           children: [
             tx("E2E-1", "EUR"),
@@ -456,8 +478,7 @@ describe("validateMessageInstance", () => {
             tx("X-5", "EUR"), // breaks the rule again
           ],
         }),
-        BATCH,
-        {}
+        BATCH
       )
       expect(d.map((x) => [x.path, x.message])).toEqual([
         ["/Doc/Tx#CcyRule", "A EUR transfer needs an end-to-end id"],
@@ -471,13 +492,72 @@ describe("validateMessageInstance", () => {
 
     it("builds afresh for each run, so new overrides take effect", () => {
       const root = node("Doc", { children: [tx("E2E-1", "EUR")] })
-      expect(validateMessageInstance(root, BATCH, {})).toEqual([])
+      expect(validate(root, BATCH)).toEqual([])
       expect(
-        validateMessageInstance(root, BATCH, {
+        validate(root, BATCH, {
           "/Doc/Tx/Id": { maxLength: 3 },
         }).map((x) => x.message)
       ).toEqual(['"E2E-1" is longer than max length 3.'])
-      expect(validateMessageInstance(root, BATCH, {})).toEqual([])
+      expect(validate(root, BATCH)).toEqual([])
+    })
+  })
+
+  describe("against a chain", () => {
+    const layer = (
+      id: string,
+      parentId: string | undefined,
+      overrides: ElementOverrides
+    ): MessageImplementationGuide => ({
+      id,
+      name: id,
+      version: "1",
+      messageIdentifier: MESSAGE.identifier,
+      ...(parentId ? { parent: { kind: "id" as const, id: parentId } } : {}),
+      elementOverrides: overrides,
+    })
+    const ROOT_MIG = layer("root", undefined, {
+      "/Doc/GrpHdr": { maxLength: 5 },
+      "/Doc": {
+        additionalConstraints: {
+          Small: { definition: "Amounts stay small", expression: "Amt < 100" },
+        },
+      },
+    })
+    const LEAF_MIG = layer("leaf", "root", {
+      "/Doc/GrpHdr": { maxLength: null },
+      "/Doc": { constraintOverrides: { Small: { disabled: true } } },
+    })
+    const instance = () =>
+      node("Doc", {
+        children: [leaf("GrpHdr", "ABCDEFGH"), leaf("Amt", "500")],
+      })
+
+    it("applies every layer of the projection it is given", () => {
+      // The leaf lifts the parent's length limit and switches its rule off.
+      expect(
+        validateMessageInstance(
+          instance(),
+          projectMig(MESSAGE, [ROOT_MIG, LEAF_MIG])
+        )
+      ).toEqual([])
+    })
+
+    it("validates at one layer when given the chain up to it", () => {
+      expect(
+        validateMessageInstance(
+          instance(),
+          projectMig(MESSAGE, [ROOT_MIG])
+        ).map((x) => [x.path, x.message])
+      ).toEqual([
+        ["/Doc#Small", "Amounts stay small"],
+        ["/Doc/GrpHdr", '"ABCDEFGH" is longer than max length 5.'],
+      ])
+    })
+
+    it("checks plain ISO conformance with no layers", () => {
+      expect(
+        validateMessageInstance(instance(), projectMig(MESSAGE, []))
+      ).toEqual([])
     })
   })
 })

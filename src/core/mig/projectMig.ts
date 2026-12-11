@@ -13,12 +13,12 @@
 //
 // Added constraints keep v1's whole-entry union: the declaration in force is
 // the *last* declaring layer's entry (`declaredBy`); `constraintOverrides`
-// overlays then apply on top, whatever their depth — matching
-// `resolveConstraints`. The two disable flags normalize into one
-// `disabled: Projected<boolean>` here: the declaration's `enabled: false` is
-// the base, overlay `disabled` touches stack on it, and the value in force is
-// their OR (an overlay `disabled: false` cannot re-enable a rule its own
-// declaration switched off — v1 behavior, property-tested).
+// overlays then apply on top, whatever their depth. The two disable flags
+// normalize into one `disabled: Projected<boolean>` here: the declaration's
+// `enabled: false` is the base, overlay `disabled` touches stack on it, and
+// the value in force is their OR (an overlay `disabled: false` cannot
+// re-enable a rule its own declaration switched off — v1 behavior,
+// property-tested).
 
 import {
   FIELD_SPECS,
