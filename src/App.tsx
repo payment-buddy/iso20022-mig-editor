@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { SpinnerGapIcon } from "@phosphor-icons/react"
 import { AppShell } from "@/app/AppShell"
+import { ErrorBoundary } from "@/app/ErrorBoundary"
 import { RecoveryScreen } from "@/app/RecoveryScreen"
 import { ResetScreen } from "@/app/ResetScreen"
 import { RouteView } from "@/app/RouteView"
@@ -78,13 +79,17 @@ export function App() {
 
   return (
     <AppShell headerExtra={<GlobalSearch repo={gate.repo} />}>
-      <RouteView
-        route={route}
-        repo={gate.repo}
-        onUpdateRepository={() =>
-          setGate({ phase: "updating", current: gate.repo })
-        }
-      />
+      {/* Inside the shell, so a screen that throws leaves the header — and the
+          loaded repository — standing, and the nav still works. */}
+      <ErrorBoundary>
+        <RouteView
+          route={route}
+          repo={gate.repo}
+          onUpdateRepository={() =>
+            setGate({ phase: "updating", current: gate.repo })
+          }
+        />
+      </ErrorBoundary>
     </AppShell>
   )
 }
