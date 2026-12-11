@@ -93,12 +93,22 @@ export function transpileConstraintExpression(
  * from its raw `isoExpression`, in place. Idempotent: a constraint that already
  * has an `expression`, or no `isoExpression`, is left untouched. Paths resolve
  * relative to the element each constraint is attached to.
+ *
+ * A type used in several places contributes the *same* element objects to each
+ * of them, so the tree is really a graph with heavily shared sub-trees. Each
+ * element is visited once: its rules resolve against its own sub-tree only, so
+ * the outcome can't differ by the route taken to it — and that includes the
+ * failures, which (leaving no `expression` behind) used to be transpiled again
+ * on every route. The same set stops a recursive type from looping.
  */
 export function enrichMessageDsl(
   message: MessageDefinition,
   resolveCodeList?: Resolver
 ): void {
-  const walk = (el: MessageElement, ancestors: Set<string>): void => {
+  const visited = new Set<MessageElement>()
+  const walk = (el: MessageElement): void => {
+    if (visited.has(el)) return
+    visited.add(el)
     for (const c of el.constraints ?? []) {
       if (c.expression || !c.isoExpression) continue
       const dsl = transpileConstraintExpression(
@@ -108,9 +118,7 @@ export function enrichMessageDsl(
       )
       if (dsl) c.expression = dsl
     }
-    if (ancestors.has(el.id)) return // guard against recursive type cycles
-    const next = new Set(ancestors).add(el.id)
-    for (const child of el.elements ?? []) walk(child, next)
+    for (const child of el.elements ?? []) walk(child)
   }
-  walk(message.rootElement, new Set())
+  walk(message.rootElement)
 }

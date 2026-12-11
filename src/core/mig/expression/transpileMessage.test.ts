@@ -158,4 +158,87 @@ describe("enrichMessageDsl", () => {
     expect(msg.rootElement.constraints[0].expression).toBeUndefined()
     expect(msg.rootElement.constraints[1].expression).toBe("already-set")
   })
+
+  // The parser gives every use of a type the same element objects, so a message
+  // tree is a graph: shared sub-trees, and for a recursive type a cycle.
+  describe("shared and recursive elements", () => {
+    /** A rule that can't be transpiled, counting how often it is read. */
+    function failingRule() {
+      const reads = { count: 0 }
+      const rule: Constraint = { name: "Bad", definition: "rule" }
+      Object.defineProperty(rule, "isoExpression", {
+        enumerable: true,
+        get() {
+          reads.count++
+          return "Some free-text rule."
+        },
+      })
+      return { rule, reads }
+    }
+
+    const readsFor = (uses: number): number => {
+      const { rule, reads } = failingRule()
+      const shared = el({
+        name: "Party",
+        xmlTag: "Pty",
+        constraints: [rule],
+        elements: [el({ name: "Name", xmlTag: "Nm" })],
+      })
+      const msg = message([])
+      msg.rootElement.elements = Array.from({ length: uses }, (_, i) =>
+        el({ name: `Role${i}`, xmlTag: `Role${i}`, elements: [shared] })
+      )
+      enrichMessageDsl(msg)
+      expect(rule.expression).toBeUndefined()
+      return reads.count
+    }
+
+    it("attempts a shared element's rules once, however many routes reach it", () => {
+      expect(readsFor(25)).toBe(readsFor(1))
+    })
+
+    it("still derives the DSL for a rule on a shared element", () => {
+      const rule: Constraint = {
+        name: "R",
+        definition: "rule",
+        isoExpression: simpleRule(
+          '<BooleanRule xsi:type="Presence"><leftOperand>/Name</leftOperand></BooleanRule>'
+        ),
+      }
+      const shared = el({
+        name: "Party",
+        xmlTag: "Pty",
+        constraints: [rule],
+        elements: [el({ name: "Name", xmlTag: "Nm" })],
+      })
+      const msg = message([])
+      msg.rootElement.elements = [
+        el({ name: "Debtor", xmlTag: "Dbtr", elements: [shared] }),
+        el({ name: "Creditor", xmlTag: "Cdtr", elements: [shared] }),
+      ]
+      enrichMessageDsl(msg)
+      expect(rule.expression).toBe("Nm")
+    })
+
+    it("terminates on a type that contains itself", () => {
+      const rule: Constraint = {
+        name: "R",
+        definition: "rule",
+        isoExpression: simpleRule(
+          '<BooleanRule xsi:type="Presence"><leftOperand>/Name</leftOperand></BooleanRule>'
+        ),
+      }
+      const node = el({
+        name: "Node",
+        xmlTag: "Nd",
+        constraints: [rule],
+        elements: [el({ name: "Name", xmlTag: "Nm" })],
+      })
+      node.elements.push(node)
+      const msg = message([])
+      msg.rootElement.elements = [node]
+      enrichMessageDsl(msg)
+      expect(rule.expression).toBe("Nm")
+    })
+  })
 })
