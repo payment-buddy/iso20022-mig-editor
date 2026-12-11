@@ -26,6 +26,7 @@ export function RouteView({
       return (
         <ERepositoryBrowser
           repo={repo}
+          route={route}
           onUpdateRepository={onUpdateRepository}
         />
       )

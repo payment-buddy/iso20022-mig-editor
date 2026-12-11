@@ -2,15 +2,23 @@
 import "fake-indexeddb/auto"
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
 import { saveMig } from "@/core/storage/migStore"
+import type { ComponentProps } from "react"
 import type {
   BusinessArea,
   ERepository,
   MessageDefinition,
 } from "@/core/types/types"
+import { useRoute } from "@/app/useRoute"
 import { ERepositoryBrowser } from "./ERepositoryBrowser"
 
 function msg(
@@ -59,14 +67,36 @@ const REPO: ERepository = {
   ],
 }
 
+/**
+ * Mounted the way the app mounts it: the browser's tab, open group and filter
+ * come from the route and are written back to it, so it needs a live one.
+ */
+function Browser(
+  props: Omit<ComponentProps<typeof ERepositoryBrowser>, "route">
+) {
+  const route = useRoute()
+  return (
+    <ERepositoryBrowser
+      {...props}
+      route={route.name === "browse" ? route : { name: "browse" }}
+    />
+  )
+}
+
+/** Put the address bar somewhere before mounting — a link followed, or Back. */
+function arriveAt(hash: string) {
+  window.history.replaceState(null, "", hash)
+}
+
 afterEach(async () => {
   cleanup()
+  arriveAt("#")
   await deleteDatabase()
 })
 
 describe("ERepositoryBrowser", () => {
   it("lists business areas collapsed, then reveals messages on click", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
 
     expect(screen.getByText("Payments Clearing")).toBeInTheDocument()
     // pacs has two groups: pacs.002 and pacs.008
@@ -85,7 +115,7 @@ describe("ERepositoryBrowser", () => {
 
   it("keeps collapsed groups in the DOM with hidden='until-found' for native find", () => {
     const { container } = render(
-      <ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />
+      <Browser repo={REPO} onUpdateRepository={vi.fn()} />
     )
     const group = container.querySelector("ul[role=group]")!
     expect(group).toHaveAttribute("hidden", "until-found")
@@ -96,7 +126,7 @@ describe("ERepositoryBrowser", () => {
   })
 
   it("filters to matching messages and force-expands their area", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     await userEvent.type(screen.getByRole("searchbox"), "camt.053")
 
     expect(
@@ -108,7 +138,7 @@ describe("ERepositoryBrowser", () => {
   })
 
   it("navigates the tree with arrow keys (roving tabindex)", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     const user = userEvent.setup()
 
     const camt = screen
@@ -128,7 +158,7 @@ describe("ERepositoryBrowser", () => {
 
   it("flags groups that already have a MIG", async () => {
     render(
-      <ERepositoryBrowser
+      <Browser
         repo={REPO}
         onUpdateRepository={vi.fn()}
         migMessageIds={new Set(["pacs.008.001.10"])}
@@ -149,7 +179,7 @@ describe("ERepositoryBrowser", () => {
       elementOverrides: {},
     })
 
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     await userEvent.click(screen.getByText("Payments Clearing"))
 
     const pacs008 = screen.getByRole("treeitem", { name: /pacs\.008/ })
@@ -164,7 +194,7 @@ describe("ERepositoryBrowser", () => {
 
   it("invokes onUpdateRepository from the page header action", async () => {
     const onUpdate = vi.fn()
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={onUpdate} />)
+    render(<Browser repo={REPO} onUpdateRepository={onUpdate} />)
     await userEvent.click(
       screen.getByRole("button", { name: /update e-repository/i })
     )
@@ -176,7 +206,7 @@ describe("ERepositoryBrowser — tabs", () => {
   const tab = (name: RegExp) => screen.getByRole("tab", { name })
 
   it("wires each tab to its panel", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
 
     const areas = tab(/business areas/i)
     expect(areas).toHaveAttribute("aria-selected", "true")
@@ -190,7 +220,7 @@ describe("ERepositoryBrowser — tabs", () => {
   })
 
   it("moves selection with arrow keys, Home and End, wrapping at the ends", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     const user = userEvent.setup()
 
     tab(/business areas/i).focus()
@@ -215,7 +245,7 @@ describe("ERepositoryBrowser — tabs", () => {
   })
 
   it("keeps a single tab stop in the tab list", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     expect(tab(/business areas/i)).toHaveAttribute("tabindex", "0")
     expect(tab(/message sets/i)).toHaveAttribute("tabindex", "-1")
 
@@ -227,12 +257,12 @@ describe("ERepositoryBrowser — tabs", () => {
 
 describe("ERepositoryBrowser — Message Sets tab", () => {
   const openSetsTab = async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     await userEvent.click(screen.getByRole("tab", { name: /message sets/i }))
   }
 
   it("lists sets when the tab is selected", async () => {
-    render(<ERepositoryBrowser repo={REPO} onUpdateRepository={vi.fn()} />)
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     // Business Areas is the default tab.
     expect(screen.getByText("Payments Clearing")).toBeInTheDocument()
 
@@ -269,7 +299,7 @@ describe("ERepositoryBrowser — Message Sets tab", () => {
 
   it("flags set members that already have a MIG", async () => {
     render(
-      <ERepositoryBrowser
+      <Browser
         repo={REPO}
         onUpdateRepository={vi.fn()}
         migMessageIds={new Set(["pacs.008.001.08"])}
@@ -281,5 +311,133 @@ describe("ERepositoryBrowser — Message Sets tab", () => {
     )
     const member = screen.getByRole("link", { name: /pacs\.008\.001\.08/ })
     expect(within(member).getByText("MIG")).toBeInTheDocument()
+  })
+})
+
+describe("ERepositoryBrowser — state in the URL", () => {
+  const areaRow = (name: string) =>
+    screen.getByText(name).closest("[role=treeitem]")!
+
+  it("records the expanded area, so Back from a message can restore it", async () => {
+    arriveAt("#browse")
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    await userEvent.click(screen.getByText("Cash Management"))
+    expect(window.location.hash).toBe("#browse?area=camt")
+
+    // Collapsing the only open area leaves nothing to name.
+    await userEvent.click(screen.getByText("Cash Management"))
+    expect(window.location.hash).toBe("#browse")
+  })
+
+  it("names the area last expanded, and falls back when it closes", async () => {
+    arriveAt("#browse")
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    await userEvent.click(screen.getByText("Payments Clearing"))
+    await userEvent.click(screen.getByText("Cash Management"))
+    expect(window.location.hash).toBe("#browse?area=camt")
+    // Both stay open — the URL only has room to name one.
+    expect(areaRow("Payments Clearing")).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    )
+
+    await userEvent.click(screen.getByText("Cash Management"))
+    expect(window.location.hash).toBe("#browse?area=pacs")
+  })
+
+  it("rewrites the entry in place rather than adding history", async () => {
+    arriveAt("#browse")
+    const before = window.history.length
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    await userEvent.click(screen.getByText("Cash Management"))
+    await userEvent.type(screen.getByRole("searchbox"), "camt")
+    await userEvent.click(screen.getByRole("tab", { name: /message sets/i }))
+
+    expect(window.history.length).toBe(before)
+  })
+
+  it("arrives with the named area open, focusable and scrolled to", () => {
+    const scrolled: Element[] = []
+    Element.prototype.scrollIntoView = function () {
+      scrolled.push(this)
+    }
+    try {
+      arriveAt("#browse?area=camt")
+      render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+      const camt = areaRow("Cash Management")
+      expect(camt).toHaveAttribute("aria-expanded", "true")
+      expect(areaRow("Payments Clearing")).toHaveAttribute(
+        "aria-expanded",
+        "false"
+      )
+      expect(camt).toHaveAttribute("tabindex", "0")
+      expect(scrolled).toEqual([camt])
+    } finally {
+      // jsdom has no `scrollIntoView`; put it back that way.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it("keeps the filter in the URL and restores it on arrival", async () => {
+    arriveAt("#browse")
+    const { unmount } = render(
+      <Browser repo={REPO} onUpdateRepository={vi.fn()} />
+    )
+    await userEvent.type(screen.getByRole("searchbox"), "camt.053")
+    expect(window.location.hash).toBe("#browse?q=camt.053")
+
+    // Leave and come back, as Back from a message does.
+    unmount()
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+    expect(screen.getByRole("searchbox")).toHaveValue("camt.053")
+    expect(
+      screen.queryByRole("treeitem", { name: /pacs\.008/ })
+    ).not.toBeInTheDocument()
+  })
+
+  it("opens on the Message Sets tab with the named set expanded", () => {
+    arriveAt("#browse/sets?set=Credit%20Transfer%20Scheme")
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    expect(screen.getByRole("tab", { name: /message sets/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+    expect(
+      screen.getByRole("button", { name: /credit transfer scheme/i })
+    ).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getByRole("link", { name: /pacs\.008\.001\.08/ })
+    ).toBeInTheDocument()
+  })
+
+  it("records the tab and the expanded set", async () => {
+    arriveAt("#browse?area=pacs&q=x")
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    // Switching tabs starts the other view clean.
+    await userEvent.click(screen.getByRole("tab", { name: /message sets/i }))
+    expect(window.location.hash).toBe("#browse/sets")
+
+    await userEvent.click(screen.getByRole("button", { name: /reporting/i }))
+    expect(window.location.hash).toBe("#browse/sets?set=Reporting")
+  })
+
+  it("follows the route when it changes under a mounted browser", async () => {
+    arriveAt("#browse")
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+
+    // A link to another area, followed while the browser is on screen.
+    window.location.hash = "#browse?area=camt"
+    await waitFor(() =>
+      expect(areaRow("Cash Management")).toHaveAttribute(
+        "aria-expanded",
+        "true"
+      )
+    )
   })
 })

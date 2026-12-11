@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest"
-import { hashFor, parseHash, type Route } from "./routes"
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest"
+import {
+  browseRoute,
+  hashFor,
+  parseHash,
+  replaceRoute,
+  ROUTE_REPLACED_EVENT,
+  type Route,
+} from "./routes"
 
 describe("parseHash", () => {
   it("maps empty / '#' / '/' to home", () => {
@@ -10,6 +18,39 @@ describe("parseHash", () => {
 
   it("parses browse", () => {
     expect(parseHash("#browse")).toEqual({ name: "browse" })
+  })
+
+  it("parses the browser's tab, open group and filter", () => {
+    expect(parseHash("#browse?area=pacs")).toEqual({
+      name: "browse",
+      open: "pacs",
+    })
+    expect(parseHash("#browse?area=pacs&q=credit%20transfer")).toEqual({
+      name: "browse",
+      open: "pacs",
+      q: "credit transfer",
+    })
+    expect(parseHash("#browse/sets")).toEqual({ name: "browse", tab: "sets" })
+    expect(parseHash("#browse/sets?set=SEPA%20%26%20Co&q=x")).toEqual({
+      name: "browse",
+      tab: "sets",
+      open: "SEPA & Co",
+      q: "x",
+    })
+  })
+
+  it("reads only the group parameter that belongs to the tab", () => {
+    // `?set=` means nothing on the areas tab, and `?area=` nothing on sets.
+    expect(parseHash("#browse?set=Reporting")).toEqual({ name: "browse" })
+    expect(parseHash("#browse/sets?area=pacs")).toEqual({
+      name: "browse",
+      tab: "sets",
+    })
+  })
+
+  it("drops empty browse parameters", () => {
+    expect(parseHash("#browse?area=&q=")).toEqual({ name: "browse" })
+    expect(parseHash("#browse?")).toEqual({ name: "browse" })
   })
 
   it("parses trash", () => {
@@ -90,6 +131,12 @@ describe("hashFor", () => {
   it("serializes each route", () => {
     expect(hashFor({ name: "home" })).toBe("#")
     expect(hashFor({ name: "browse" })).toBe("#browse")
+    expect(hashFor({ name: "browse", open: "pacs", q: "a b" })).toBe(
+      "#browse?area=pacs&q=a%20b"
+    )
+    expect(hashFor({ name: "browse", tab: "sets", open: "A & B" })).toBe(
+      "#browse/sets?set=A%20%26%20B"
+    )
     expect(hashFor({ name: "trash" })).toBe("#trash")
     expect(hashFor({ name: "reset" })).toBe("#reset")
     expect(hashFor({ name: "message", code: "pacs.008.001.08" })).toBe(
@@ -125,6 +172,10 @@ describe("round-trip", () => {
   const routes: Route[] = [
     { name: "home" },
     { name: "browse" },
+    { name: "browse", open: "pacs" },
+    { name: "browse", q: "credit transfer " },
+    { name: "browse", tab: "sets" },
+    { name: "browse", tab: "sets", open: "SEPA & Co = 100%", q: "a&b=c" },
     { name: "trash" },
     { name: "reset" },
     { name: "message", code: "pacs.008.001.08" },
@@ -142,6 +193,42 @@ describe("round-trip", () => {
   it("parseHash(hashFor(route)) === route", () => {
     for (const route of routes) {
       expect(parseHash(hashFor(route))).toEqual(route)
+    }
+  })
+})
+
+describe("browseRoute", () => {
+  it("leaves out everything at its default", () => {
+    expect(browseRoute("areas")).toEqual({ name: "browse" })
+    expect(browseRoute("areas", "", "")).toEqual({ name: "browse" })
+    expect(browseRoute("sets", "Reporting", "x")).toEqual({
+      name: "browse",
+      tab: "sets",
+      open: "Reporting",
+      q: "x",
+    })
+  })
+})
+
+describe("replaceRoute", () => {
+  afterEach(() => window.history.replaceState(null, "", "#"))
+
+  it("rewrites the current entry and announces it, without adding history", () => {
+    window.history.replaceState(null, "", "#browse")
+    const before = window.history.length
+    const onReplaced = vi.fn()
+    window.addEventListener(ROUTE_REPLACED_EVENT, onReplaced)
+    try {
+      replaceRoute({ name: "browse", open: "pacs" })
+      expect(window.location.hash).toBe("#browse?area=pacs")
+      expect(window.history.length).toBe(before)
+      expect(onReplaced).toHaveBeenCalledOnce()
+
+      // Already there: nothing to rewrite, nothing to announce.
+      replaceRoute({ name: "browse", open: "pacs" })
+      expect(onReplaced).toHaveBeenCalledOnce()
+    } finally {
+      window.removeEventListener(ROUTE_REPLACED_EVENT, onReplaced)
     }
   })
 })

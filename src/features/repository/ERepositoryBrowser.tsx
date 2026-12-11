@@ -22,7 +22,12 @@ import {
 } from "@/core/erepository/messageGroups"
 import { loadAllMigs } from "@/core/storage/migStore"
 import type { BusinessArea, ERepository } from "@/core/types/types"
-import { hashFor } from "@/app/routes"
+import {
+  browseRoute,
+  hashFor,
+  replaceRoute,
+  type BrowseRoute,
+} from "@/app/routes"
 import { useKeymap } from "@/app/keymap"
 import { cn } from "@/lib/utils"
 
@@ -33,12 +38,70 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "sets", label: "Message Sets" },
 ]
 
+/**
+ * A view's share of the browse route: the group last expanded and the filter.
+ * Both are written back with `replaceRoute`, so the address always describes
+ * what is on screen and Back from a message restores it.
+ */
+interface ViewState {
+  open?: string
+  q: string
+  onChange: (open: string | undefined, q: string) => void
+}
+
+/**
+ * Expansion for one view. Several groups can be open at once, but the URL has
+ * room for one — the one last expanded, which is where the user was looking.
+ * So the set lives here, seeded from the route, and reports which group the
+ * route should name after each toggle.
+ */
+function useExpansion(open: string | undefined) {
+  const [expanded, setExpanded] = useState<Set<string>>(
+    () => new Set(open ? [open] : [])
+  )
+  // The route can name another group while this view stays mounted (a link to
+  // `#browse?area=…` followed from the palette, say) — open that one too.
+  const [seenOpen, setSeenOpen] = useState(open)
+  if (open !== seenOpen) {
+    setSeenOpen(open)
+    if (open && !expanded.has(open)) setExpanded(new Set(expanded).add(open))
+  }
+
+  /** Flip `id`; returns the group the route should now name. */
+  const toggle = (id: string): string | undefined => {
+    const next = new Set(expanded)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setExpanded(next)
+    // Closing falls back to the one opened before it, if any is still open.
+    return next.has(id) ? id : [...next].at(-1)
+  }
+
+  return { expanded, toggle }
+}
+
+/** Bring the group a link (or Back) named into view, once, on arrival. */
+function useScrollToOpened(
+  open: string | undefined,
+  elementFor: (id: string) => HTMLElement | undefined
+) {
+  const initial = useRef({ open, elementFor })
+  useEffect(() => {
+    const { open, elementFor } = initial.current
+    // Optional call: jsdom has no layout, and so no `scrollIntoView`.
+    if (open) elementFor(open)?.scrollIntoView?.({ block: "start" })
+  }, [])
+}
+
 export function ERepositoryBrowser({
   repo,
+  route,
   onUpdateRepository,
   migMessageIds,
 }: {
   repo: ERepository
+  /** The browse route: which tab, which group is open, the filter. */
+  route: BrowseRoute
   /** Re-upload a newer e-Repository file (page header action). */
   onUpdateRepository: () => void
   /**
@@ -47,7 +110,12 @@ export function ERepositoryBrowser({
    */
   migMessageIds?: Set<string>
 }) {
-  const [tab, setTab] = useState<Tab>("areas")
+  const tab: Tab = route.tab ?? "areas"
+  const view: ViewState = {
+    open: route.open,
+    q: route.q ?? "",
+    onChange: (open, q) => replaceRoute(browseRoute(tab, open, q)),
+  }
   const [loadedMigIds, setLoadedMigIds] = useState<Set<string>>(() => new Set())
 
   // Load MIG'd message identifiers from storage unless the caller supplied them.
@@ -80,7 +148,8 @@ export function ERepositoryBrowser({
 
       <Tabs
         value={tab}
-        onValueChange={(value) => setTab(value as Tab)}
+        // Each tab has its own groups and filter, so switching starts clean.
+        onValueChange={(value) => replaceRoute(browseRoute(value as Tab))}
         className="gap-4"
       >
         <TabsList
@@ -103,10 +172,10 @@ export function ERepositoryBrowser({
         </TabsList>
 
         <TabsContent value="areas" className="flex flex-col gap-4">
-          <BusinessAreasView repo={repo} migIds={migIds} />
+          <BusinessAreasView repo={repo} migIds={migIds} view={view} />
         </TabsContent>
         <TabsContent value="sets" className="flex flex-col gap-4">
-          <MessageSetsView repo={repo} migIds={migIds} />
+          <MessageSetsView repo={repo} migIds={migIds} view={view} />
         </TabsContent>
       </Tabs>
     </div>
@@ -146,13 +215,19 @@ function matches(text: string, q: string) {
 function BusinessAreasView({
   repo,
   migIds,
+  view,
 }: {
   repo: ERepository
   migIds: Set<string>
+  view: ViewState
 }) {
-  const [filter, setFilter] = useState("")
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
-  const [focusedId, setFocusedId] = useState<string | null>(null)
+  const filter = view.q
+  const setFilter = (q: string) => view.onChange(view.open, q)
+  const { expanded, toggle: toggleExpanded } = useExpansion(view.open)
+  // Arriving with a group named puts the tree's one tab stop on it.
+  const [focusedId, setFocusedId] = useState<string | null>(
+    view.open ? areaId(view.open) : null
+  )
 
   const filterRef = useRef<HTMLInputElement>(null)
   const nodeRefs = useRef(new Map<string, HTMLElement>())
@@ -229,15 +304,11 @@ function BusinessAreasView({
       ? focusedId
       : (flatNodes[0]?.id ?? null)
 
-  const toggle = (code: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(code)) next.delete(code)
-      else next.add(code)
-      return next
-    })
+  const toggle = (code: string) => view.onChange(toggleExpanded(code), filter)
 
-  const open = (code: string) => setExpanded((prev) => new Set(prev).add(code))
+  const open = (code: string) => {
+    if (!expanded.has(code)) toggle(code)
+  }
 
   const focusNode = (id: string) => {
     setFocusedId(id)
@@ -311,6 +382,8 @@ function BusinessAreasView({
     else nodeRefs.current.delete(id)
   }
 
+  useScrollToOpened(view.open, (code) => nodeRefs.current.get(areaId(code)))
+
   return (
     <>
       <FilterInput
@@ -346,7 +419,7 @@ function BusinessAreasView({
                 ref={setRef(areaId(area.code))}
                 onClick={() => toggle(area.code)}
                 onFocus={() => setFocusedId(areaId(area.code))}
-                className="flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
+                className="flex cursor-pointer scroll-mt-14 items-center gap-1.5 rounded-md px-1.5 py-1.5 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
               >
                 <CaretRightIcon
                   className={cn(
@@ -418,9 +491,11 @@ function BusinessAreasView({
 function MessageSetsView({
   repo,
   migIds,
+  view,
 }: {
   repo: ERepository
   migIds: Set<string>
+  view: ViewState
 }) {
   const sets = useMemo(() => repo.messageSets ?? [], [repo.messageSets])
 
@@ -433,9 +508,13 @@ function MessageSetsView({
     return names
   }, [repo.businessAreas])
 
-  const [filter, setFilter] = useState("")
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
+  const filter = view.q
+  const setFilter = (q: string) => view.onChange(view.open, q)
+  const { expanded, toggle: toggleExpanded } = useExpansion(view.open)
   const filterRef = useRef<HTMLInputElement>(null)
+  const setRefs = useRef(new Map<string, HTMLElement>())
+
+  useScrollToOpened(view.open, (name) => setRefs.current.get(name))
 
   const q = filter.trim().toLowerCase()
   const filtering = q !== ""
@@ -457,13 +536,7 @@ function MessageSetsView({
       .map((set) => ({ set, open: true }))
   }, [sets, filtering, q, expanded, messageNames])
 
-  const toggle = (name: string) =>
-    setExpanded((prev) => {
-      const next = new Set(prev)
-      if (next.has(name)) next.delete(name)
-      else next.add(name)
-      return next
-    })
+  const toggle = (name: string) => view.onChange(toggleExpanded(name), filter)
 
   useKeymap([
     {
@@ -510,8 +583,12 @@ function MessageSetsView({
                 <button
                   type="button"
                   aria-expanded={open}
+                  ref={(el) => {
+                    if (el) setRefs.current.set(set.name, el)
+                    else setRefs.current.delete(set.name)
+                  }}
                   onClick={() => toggle(set.name)}
-                  className="flex w-full items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
+                  className="flex w-full scroll-mt-14 items-center gap-1.5 rounded-md px-1.5 py-1.5 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   <CaretRightIcon
                     className={cn(
