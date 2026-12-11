@@ -1,5 +1,5 @@
 import sax from "sax"
-import { unzipToStream } from "@/core/utils/unzip"
+import { unzipToStream, zipEntrySize } from "@/core/utils/unzip"
 import type { RepoCodeSet } from "@/core/mig/expression/codeListResolver"
 import type {
   BusinessArea,
@@ -13,7 +13,15 @@ import type {
   SimpleType,
 } from "@/core/types/types"
 
-export async function parseRepository(file: File): Promise<ERepository> {
+/**
+ * Parse an uploaded e-Repository file. `onProgress` is called after each chunk
+ * with the fraction of the file consumed so far (0–1), or `null` when the total
+ * isn't known (a ZIP64 archive).
+ */
+export async function parseRepository(
+  file: File,
+  onProgress?: (fraction: number | null) => void
+): Promise<ERepository> {
   const parser = sax.parser(true) // strict mode — attribute names kept as-is
 
   const dataTypes: DataTypes = {} // xmi:id → DataType
@@ -303,14 +311,19 @@ export async function parseRepository(file: File): Promise<ERepository> {
     }
   }
 
-  const stream = file.name.endsWith(".zip")
-    ? unzipToStream(file)
-    : file.stream()
+  // Progress is measured in bytes of XML consumed: the file's own size, or for
+  // a zip the uncompressed size its central directory records.
+  const isZip = file.name.endsWith(".zip")
+  const totalBytes = isZip ? await zipEntrySize(file) : file.size
+  let readBytes = 0
+  const stream = isZip ? unzipToStream(file) : file.stream()
   const reader = stream.getReader()
   const decoder = new TextDecoder("utf-8")
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
+    readBytes += value.byteLength
+    onProgress?.(totalBytes ? Math.min(readBytes / totalBytes, 1) : null)
     parser.write(
       decoder.decode(value, { stream: true }).replace(/&#xD;&#xA;/g, "&#xA;")
     )

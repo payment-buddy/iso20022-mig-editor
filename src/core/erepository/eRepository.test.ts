@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest"
+import { zipSync } from "fflate"
 import { parseRepository } from "./eRepository"
 import type { ERepository } from "@/core/types/types"
 
@@ -412,5 +413,35 @@ describe("parseRepository — constraint expressions & code sets", () => {
     expect(rule.trace).toBe("cs-real")
     // Validation-rule codes carry only `name`; the wire value is resolved via trace.
     expect(rule.codes).toEqual([{ name: "Received", codeName: undefined }])
+  })
+})
+
+describe("parseRepository progress", () => {
+  it("reports the fraction of the file consumed, ending at 1", async () => {
+    const fractions: (number | null)[] = []
+    await parseRepository(makeFile(MINIMAL_XML), (fraction) =>
+      fractions.push(fraction)
+    )
+    expect(fractions.length).toBeGreaterThan(0)
+    expect(fractions.at(-1)).toBe(1)
+    for (const fraction of fractions) {
+      expect(fraction).toBeGreaterThan(0)
+      expect(fraction).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+describe("parseRepository from a zip", () => {
+  it("parses the archived repository and reports progress against its size", async () => {
+    const zipped = zipSync({
+      "repo.iso20022": new TextEncoder().encode(MINIMAL_XML),
+    })
+    const fractions: (number | null)[] = []
+    const repo = await parseRepository(
+      new File([zipped.slice()], "repo.zip"),
+      (fraction) => fractions.push(fraction)
+    )
+    expect(repo.businessAreas).toHaveLength(1)
+    expect(fractions.at(-1)).toBe(1)
   })
 })

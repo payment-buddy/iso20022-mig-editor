@@ -6,12 +6,18 @@ import {
 } from "@phosphor-icons/react"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { parseRepository } from "@/core/erepository/eRepository"
-import { saveERepository } from "@/core/storage/eRepositoryStore"
 import type { ERepository } from "@/core/types/types"
 import { cn } from "@/lib/utils"
+import {
+  isLoadCancelled,
+  loadRepositoryFile,
+  type LoadProgress,
+} from "./repositoryLoader"
 
 type Status = "idle" | "parsing" | "error"
+
+/** Until the worker's first event: parsing, nothing read yet. */
+const STARTING: LoadProgress = { stage: "parsing", percent: 0 }
 
 const ACCEPT = ".iso20022,.zip"
 const ISO_SOURCE_URL =
@@ -35,7 +41,10 @@ export function RepositoryUpload({
   const [error, setError] = useState<string | null>(null)
   const [fileName, setFileName] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [progress, setProgress] = useState<LoadProgress>(STARTING)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Cancels the load in flight; `null` when none is.
+  const abortRef = useRef<AbortController | null>(null)
 
   const handleFile = useCallback(
     async (file: File) => {
@@ -47,11 +56,20 @@ export function RepositoryUpload({
       }
       setStatus("parsing")
       setError(null)
+      setProgress(STARTING)
+      const abort = new AbortController()
+      abortRef.current = abort
       try {
-        const repo = await parseRepository(file)
-        await saveERepository(repo)
+        const repo = await loadRepositoryFile(file, {
+          onProgress: setProgress,
+          signal: abort.signal,
+        })
         onLoaded(repo)
       } catch (err) {
+        if (isLoadCancelled(err)) {
+          setStatus("idle")
+          return
+        }
         console.error("Failed to load e-Repository:", err)
         setStatus("error")
         setError(
@@ -59,14 +77,22 @@ export function RepositoryUpload({
             ? `Could not parse the file: ${err.message}`
             : "Could not parse the file."
         )
+      } finally {
+        abortRef.current = null
       }
     },
     [onLoaded]
   )
 
+  const handleAbort = useCallback(() => abortRef.current?.abort(), [])
+
   const openPicker = () => inputRef.current?.click()
 
   const parsing = status === "parsing"
+  const saving = progress.stage === "saving"
+  // `null` while the total is unknown (or the single write is under way): the
+  // bar is then indeterminate rather than stuck at a made-up number.
+  const percent = progress.stage === "parsing" ? progress.percent : null
 
   return (
     <div className="mx-auto flex min-h-svh max-w-xl flex-col justify-center gap-6 p-6">
@@ -129,8 +155,10 @@ export function RepositoryUpload({
               className="size-6 animate-spin text-muted-foreground"
               aria-hidden
             />
+            {/* The live region names the stage only; the percentage belongs to
+                the progress bar, so it isn't announced at every step. */}
             <p className="text-sm text-muted-foreground" role="status">
-              Parsing{" "}
+              {saving ? "Saving" : "Parsing"}{" "}
               {fileName ? (
                 <span className="font-medium">{fileName}</span>
               ) : (
@@ -138,9 +166,41 @@ export function RepositoryUpload({
               )}
               …
             </p>
-            <p className="text-xs text-muted-foreground">
-              This can take a few seconds.
-            </p>
+            <div className="flex w-full max-w-xs items-center gap-2">
+              <div
+                role="progressbar"
+                aria-label={saving ? "Saving" : "Parsing"}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={percent ?? undefined}
+                className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className={cn(
+                    "h-full rounded-full bg-primary",
+                    percent === null && "animate-pulse"
+                  )}
+                  style={{ width: `${percent ?? 100}%` }}
+                />
+              </div>
+              {percent !== null && (
+                <span
+                  className="w-9 text-right text-xs text-muted-foreground tabular-nums"
+                  aria-hidden
+                >
+                  {percent}%
+                </span>
+              )}
+            </div>
+            {/* Once the write has started there is nothing left to cancel. */}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleAbort}
+              disabled={saving}
+            >
+              Stop
+            </Button>
           </>
         ) : (
           <>

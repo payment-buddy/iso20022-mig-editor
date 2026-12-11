@@ -1,16 +1,43 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ERepository } from "@/core/types/types"
 import { RepositoryUpload } from "./RepositoryUpload"
+import type { LoadProgress } from "./repositoryLoader"
 
-const parseRepository = vi.hoisted(() => vi.fn())
-const saveERepository = vi.hoisted(() => vi.fn())
+const loadRepositoryFile = vi.hoisted(() => vi.fn())
 
-vi.mock("@/core/erepository/eRepository", () => ({ parseRepository }))
-vi.mock("@/core/storage/eRepositoryStore", () => ({ saveERepository }))
+// The real module starts a Web Worker; the screen only needs its contract.
+vi.mock("./repositoryLoader", () => ({
+  loadRepositoryFile,
+  isLoadCancelled: (err: unknown) =>
+    err instanceof DOMException && err.name === "AbortError",
+}))
+
+type LoadOptions = {
+  onProgress: (progress: LoadProgress) => void
+  signal: AbortSignal
+}
+
+/** A load that stays in flight until the test settles it or aborts it. */
+function pendingLoad() {
+  let options!: LoadOptions
+  loadRepositoryFile.mockImplementation(
+    (_file: File, given: LoadOptions) =>
+      new Promise<ERepository>((_resolve, reject) => {
+        options = given
+        given.signal.addEventListener("abort", () =>
+          reject(new DOMException("cancelled", "AbortError"))
+        )
+      })
+  )
+  return {
+    progress: (progress: LoadProgress) =>
+      act(() => options.onProgress(progress)),
+  }
+}
 
 const REPO: ERepository = { businessAreas: [] }
 
@@ -24,9 +51,8 @@ afterEach(() => {
 })
 
 describe("RepositoryUpload", () => {
-  it("parses, persists, and reports a valid file", async () => {
-    parseRepository.mockResolvedValue(REPO)
-    saveERepository.mockResolvedValue(undefined)
+  it("loads a valid file and reports the repository", async () => {
+    loadRepositoryFile.mockResolvedValue(REPO)
     const onLoaded = vi.fn()
     render(<RepositoryUpload onLoaded={onLoaded} />)
 
@@ -34,8 +60,47 @@ describe("RepositoryUpload", () => {
     await userEvent.upload(input, makeFile("repo.iso20022"))
 
     await waitFor(() => expect(onLoaded).toHaveBeenCalledWith(REPO))
-    expect(parseRepository).toHaveBeenCalledOnce()
-    expect(saveERepository).toHaveBeenCalledWith(REPO)
+    expect(loadRepositoryFile).toHaveBeenCalledOnce()
+  })
+
+  it("shows the parse percentage, then an indeterminate save", async () => {
+    const load = pendingLoad()
+    render(<RepositoryUpload onLoaded={vi.fn()} />)
+    await userEvent.upload(
+      screen.getByLabelText("e-Repository file"),
+      makeFile("repo.iso20022")
+    )
+
+    load.progress({ stage: "parsing", percent: 42 })
+    expect(screen.getByRole("progressbar")).toHaveAttribute(
+      "aria-valuenow",
+      "42"
+    )
+    expect(screen.getByRole("status")).toHaveTextContent(/parsing/i)
+
+    load.progress({ stage: "saving" })
+    expect(screen.getByRole("progressbar")).not.toHaveAttribute("aria-valuenow")
+    expect(screen.getByRole("status")).toHaveTextContent(/saving/i)
+    // The write can't be taken back, so neither can the load.
+    expect(screen.getByRole("button", { name: /stop/i })).toBeDisabled()
+  })
+
+  it("stops a load in flight and returns to the picker", async () => {
+    pendingLoad()
+    const onLoaded = vi.fn()
+    render(<RepositoryUpload onLoaded={onLoaded} />)
+    await userEvent.upload(
+      screen.getByLabelText("e-Repository file"),
+      makeFile("repo.iso20022")
+    )
+
+    await userEvent.click(screen.getByRole("button", { name: /stop/i }))
+
+    expect(
+      await screen.findByRole("button", { name: /choose file/i })
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(onLoaded).not.toHaveBeenCalled()
   })
 
   it("rejects files with the wrong extension before parsing", async () => {
@@ -54,12 +119,12 @@ describe("RepositoryUpload", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /not a .iso20022 or .zip file/i
     )
-    expect(parseRepository).not.toHaveBeenCalled()
+    expect(loadRepositoryFile).not.toHaveBeenCalled()
     expect(onLoaded).not.toHaveBeenCalled()
   })
 
   it("surfaces a parse failure as an error and does not report success", async () => {
-    parseRepository.mockRejectedValue(new Error("bad xml"))
+    loadRepositoryFile.mockRejectedValue(new Error("bad xml"))
     const onLoaded = vi.fn()
     render(<RepositoryUpload onLoaded={onLoaded} />)
 
@@ -69,7 +134,6 @@ describe("RepositoryUpload", () => {
     )
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/bad xml/i)
-    expect(saveERepository).not.toHaveBeenCalled()
     expect(onLoaded).not.toHaveBeenCalled()
   })
 
