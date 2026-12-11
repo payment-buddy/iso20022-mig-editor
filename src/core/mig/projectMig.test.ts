@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { fieldValue, FIELD_KEYS } from "@/core/model/fields"
 import { mergeOverrides } from "./effectiveMig"
 import { buildPathOrder } from "./serializeMig"
@@ -346,6 +346,22 @@ describe("projectMig — provenance", () => {
     const [iso] = proj.byPath.get(P.ustrd)!.constraints
     expect(iso.overlaidBy.map((l) => l.name)).toEqual(["A"])
     expect(proj.byPath.get(P.msgId)!.constraints).toEqual([])
+  })
+
+  it("cuts a cyclic element instead of recursing forever", () => {
+    // A is its own grandchild. The repository never produces this, but a
+    // projection that recursed on it would hang the tab.
+    const a = el("A")
+    const b = el("B", {}, [a])
+    a.elements = [b]
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+    const proj = projectMig(messageOf(el("Doc", {}, [a])), [])
+    expect([...proj.byPath.keys()]).toEqual(["/Doc", "/Doc/A", "/Doc/A/B"])
+    expect(proj.byPath.get("/Doc/A/B")!.children).toEqual([])
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining("cyclic element re-entry at /Doc/A/B/A")
+    )
+    warn.mockRestore()
   })
 
   it("gives DAG-shared elements a distinct node per path", () => {
