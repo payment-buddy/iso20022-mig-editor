@@ -197,7 +197,11 @@ cells carry a glyph plus a screen-reader word.
   packages before internal modules.
 - Add shadcn components with `npx shadcn@latest add <name>` (config in
   `components.json`; style `base-mira`, base color neutral, Phosphor icons).
-- Keep `core/` free of React/DOM imports so logic stays unit-testable in isolation.
+- Keep `core/` free of React/DOM imports so logic stays unit-testable in isolation
+  — ESLint enforces it (`no-restricted-imports` under `src/core`).
+- ESLint is type-aware for three rules: `no-floating-promises` and
+  `no-misused-promises` (which is what gives the `void` convention below its
+  meaning), and `consistent-type-imports`.
 
 ### Naming
 
