@@ -9,6 +9,27 @@
     <title>ISO 20022 MIG Editor</title>
     <link rel="icon" type="image/svg+xml" href="icon.svg">
     <link rel="manifest" href="manifest.json">
+    <script id="theme-boot">
+      // Apply the stored theme before the first paint. ThemeProvider
+      // (src/components/theme-provider.tsx) sets the same class from an effect,
+      // which runs only after React has rendered — a light flash for anyone on
+      // the dark theme. Keep the storage key, the values and the "system"
+      // default in step with it.
+      (function () {
+        var theme = null
+        try {
+          theme = localStorage.getItem('theme')
+        } catch (err) {
+          // Storage is blocked: fall through to the system preference.
+        }
+        if (theme !== 'dark' && theme !== 'light') {
+          theme = window.matchMedia('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+        }
+        document.documentElement.classList.add(theme)
+      })()
+    </script>
     <script>
       // Register the offline service worker. Browsers only allow this in a secure
       // context (https / localhost); elsewhere register() rejects and we ignore it.
