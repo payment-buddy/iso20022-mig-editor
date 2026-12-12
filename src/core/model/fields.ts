@@ -271,7 +271,11 @@ export const TYPE_FACET_KEYS: readonly FieldKey[] = FIELD_SPECS.filter(
   (s) => s.typeFacet
 ).map((s) => s.key)
 
-/** Shallow, order-sensitive equality of two string lists. */
+/**
+ * Shallow, order-sensitive equality of two string lists — the one rule for
+ * "are these two list values the same", shared by the editor's commit
+ * handlers, the import normalizer and the diff engine.
+ */
 export function arraysEqual(
   a: readonly string[],
   b: readonly string[]

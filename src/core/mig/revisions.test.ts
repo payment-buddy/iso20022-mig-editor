@@ -35,6 +35,14 @@ describe("summarizeChange", () => {
     expect(summarizeChange(prev, next)).toBe("1 changed, 1 added, 1 removed")
   })
 
+  it("counts a reordered list as a change", () => {
+    const withValues = (allowedValues: string[]) =>
+      mig({ elementOverrides: { "/Doc/Ccy": { allowedValues } } })
+    expect(
+      summarizeChange(withValues(["EUR", "USD"]), withValues(["USD", "EUR"]))
+    ).toBe("1 changed")
+  })
+
   it("notes metadata touches", () => {
     expect(summarizeChange(mig(), mig({ description: "x" }))).toBe(
       "description"

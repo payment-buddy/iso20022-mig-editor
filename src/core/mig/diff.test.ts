@@ -155,6 +155,20 @@ describe("diffProjection — field classification against ISO", () => {
     expect(widened.fields.map(isLoosening)).toEqual([false])
   })
 
+  it("reports a reordered code list as a change that moves neither way", () => {
+    const reordered = only({
+      "/Doc/Sts": { allowedValues: ["PEND", "ACTV", "INAC"] },
+    })
+    expect(row(reordered.fields[0])).toEqual({
+      label: "Allowed values",
+      kind: "changed",
+      a: "ACTV, INAC, PEND",
+      b: "PEND, ACTV, INAC",
+    })
+    expect(reordered.fields[0].direction).toBeUndefined()
+    expect(reordered.fields.map(isLoosening)).toEqual([false])
+  })
+
   it("reads a cleared enumeration as 'any', not as 'none'", () => {
     expect(
       row(only({ "/Doc/Sts": { allowedValues: null } }).fields[0])
@@ -467,11 +481,31 @@ describe("diffOverrides — declared documents", () => {
     expect(diffOverrides(o, o)).toEqual([])
   })
 
-  it("treats allowedValues as a set (order-insensitive)", () => {
+  // A list is stored, exported and shown in its order, and the editor keeps a
+  // reorder as an override — so two orders are two values here as well.
+  it("reports a reordered list as a change", () => {
     const a = { "/Doc/Ccy": { allowedValues: ["EUR", "USD"] } }
+    expect(diffOverrides(a, a)).toEqual([])
     expect(
-      diffOverrides(a, { "/Doc/Ccy": { allowedValues: ["USD", "EUR"] } })
-    ).toEqual([])
+      diffOverrides(a, {
+        "/Doc/Ccy": { allowedValues: ["USD", "EUR"] },
+      })[0].fields.map(row)
+    ).toEqual([
+      {
+        label: "Allowed values",
+        kind: "changed",
+        a: "EUR, USD",
+        b: "USD, EUR",
+      },
+    ])
+    expect(
+      diffOverrides(
+        { "/Doc/Ccy": { examples: ["EUR", "USD"] } },
+        { "/Doc/Ccy": { examples: ["USD", "EUR"] } }
+      )[0].fields.map(row)
+    ).toEqual([
+      { label: "Examples", kind: "changed", a: "EUR, USD", b: "USD, EUR" },
+    ])
     const c = { "/Doc/Ccy": { allowedValues: ["USD", "EUR", "GBP"] } }
     expect(diffOverrides(a, c)[0].fields[0]).toMatchObject({
       label: "Allowed values",

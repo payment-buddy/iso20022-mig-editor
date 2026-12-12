@@ -25,6 +25,7 @@
 //     for the editor's warnings and the diagnostics.
 
 import {
+  arraysEqual,
   FIELDS,
   FIELD_SPECS,
   type FieldKey,
@@ -144,8 +145,15 @@ const subsetOf = (a: readonly string[], b: readonly string[]) => {
   return a.every((x) => sb.has(x))
 }
 
+/**
+ * Lists compare by `arraysEqual` — the rule the editor and the import
+ * normalizer decide "is this an override at all" by. A list is stored, exported
+ * and shown in its order, so a reorder those two keep must be a change here;
+ * a set comparison would hide it from Compare, Merge and revision summaries.
+ * (Which *way* a list moves is a different question: see `directionOf`.)
+ */
 function sameValue(a: SideValue, b: SideValue): boolean {
-  if (Array.isArray(a) && Array.isArray(b)) return sameSet(a, b)
+  if (Array.isArray(a) && Array.isArray(b)) return arraysEqual(a, b)
   return a === b
 }
 
@@ -176,7 +184,8 @@ const limitOf = (side: DiffSide): FieldValue =>
  * the value space. Looser is whatever `loosens` says. A restriction *added*
  * where the baseline had none always tightens; one taken away is a removal, not
  * a direction. A list tightens when it is a subset of the baseline's; any other
- * list is just a change — like two patterns, two lists aren't ordered.
+ * list is just a change — like two patterns, two lists aren't ordered. The
+ * values a list admits are a set, so a mere reorder moves neither way.
  *
  * A direction needs a baseline to move against, so a declared diff (where the
  * `a` side may simply not mention the field) yields none.
