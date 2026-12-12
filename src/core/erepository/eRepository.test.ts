@@ -591,3 +591,37 @@ describe("parseRepository — line ends", () => {
     expect(amount.examples).toEqual(["line one\nline two"])
   })
 })
+
+describe("parseRepository — a reference to a type the file doesn't define", () => {
+  it("keeps the element, untyped, and resolves the rest", async () => {
+    const xml = MINIMAL_XML.replace(
+      `maxOccurs="5"
+                simpleType="simple-type-2"`,
+      `maxOccurs="5"
+                simpleType="no-such-type"`
+    ).replace(
+      "</messageDefinition>",
+      `<messageBuildingBlock xmi:id="bb2" name="Untyped" xmlTag="Untpd"
+                    definition="A block that names no type"/>
+        </messageDefinition>`
+    )
+    for (const file of [makeFile(xml), makeChunkedFile(xml, 64)]) {
+      const repo = await parseRepository(file)
+      const root = repo.businessAreas[0]!.messages[0]!.rootElement
+      expect(root.elements.map((e) => e.name)).toEqual([
+        "GroupHeader",
+        "Untyped",
+      ])
+      const [messageId, amount] = root.elements[0]!.elements
+      expect(messageId).toMatchObject({ type: "Max35Text", maxLength: 35 })
+      expect(amount).toMatchObject({
+        name: "InstructedAmount",
+        typeId: "no-such-type",
+        type: "",
+        baseType: null,
+        elements: [],
+      })
+      expect(root.elements[1]).toMatchObject({ type: "", elements: [] })
+    }
+  })
+})

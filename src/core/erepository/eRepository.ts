@@ -344,7 +344,12 @@ export async function parseRepository(
     ba.messages.sort((a, b) => a.identifier.localeCompare(b.identifier))
   }
   for (const { messageElement, typeId } of messageElementTypes) {
-    const type = dataTypes[typeId]
+    const type: DataTypes[string] | undefined = dataTypes[typeId]
+    // A reference to a type the file doesn't define — or to none at all, or
+    // to a BusinessComponent, which isn't kept — leaves the element as it was
+    // built: untyped, a leaf with no facets. One bad reference shouldn't cost
+    // the whole upload.
+    if (!type) continue
     const complexType = type as ComplexType
     const simpleType = type as SimpleType
     messageElement.type = type.name
