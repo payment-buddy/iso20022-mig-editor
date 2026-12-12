@@ -6,6 +6,7 @@ import {
 } from "@phosphor-icons/react"
 import { Alert, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { requestPersistence } from "@/core/storage/persistence"
 import type { ERepository } from "@/core/types/types"
 import { cn } from "@/lib/utils"
 import {
@@ -65,6 +66,11 @@ export function RepositoryUpload({
           onProgress: setProgress,
           signal: abort.signal,
         })
+        // The repository is the user's first stake in this browser's storage,
+        // and their MIGs will follow: ask now for it not to be evicted. Not
+        // awaited — the answer (which Firefox puts to the user) is shown
+        // beside the backup hint on the MIG list, and nothing here turns on it.
+        void requestPersistence()
         onLoaded(repo)
       } catch (err) {
         if (isLoadCancelled(err)) {

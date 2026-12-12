@@ -3,6 +3,7 @@ import "@testing-library/jest-dom/vitest"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { requestPersistence } from "@/core/storage/persistence"
 import type { ERepository } from "@/core/types/types"
 import { RepositoryUpload } from "./RepositoryUpload"
 import type { LoadProgress } from "./repositoryLoader"
@@ -16,6 +17,10 @@ vi.mock("./repositoryLoader", () => ({
     err instanceof DOMException && err.name === "AbortError",
   isSaveFailure: (err: unknown) =>
     err instanceof Error && err.name === "RepositorySaveError",
+}))
+
+vi.mock("@/core/storage/persistence", () => ({
+  requestPersistence: vi.fn(async () => "persisted"),
 }))
 
 type LoadOptions = {
@@ -63,6 +68,34 @@ describe("RepositoryUpload", () => {
 
     await waitFor(() => expect(onLoaded).toHaveBeenCalledWith(REPO))
     expect(loadRepositoryFile).toHaveBeenCalledOnce()
+  })
+
+  it("asks the browser to keep the data once a repository is stored", async () => {
+    loadRepositoryFile.mockResolvedValue(REPO)
+    const onLoaded = vi.fn()
+    render(<RepositoryUpload onLoaded={onLoaded} />)
+    expect(requestPersistence).not.toHaveBeenCalled()
+
+    await userEvent.upload(
+      screen.getByLabelText("e-Repository file"),
+      makeFile("repo.iso20022")
+    )
+    await waitFor(() => expect(onLoaded).toHaveBeenCalled())
+    expect(requestPersistence).toHaveBeenCalledOnce()
+  })
+
+  it("doesn't ask when nothing was stored", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {})
+    loadRepositoryFile.mockRejectedValue(new Error("not a repository"))
+    render(<RepositoryUpload onLoaded={vi.fn()} />)
+
+    await userEvent.upload(
+      screen.getByLabelText("e-Repository file"),
+      makeFile("repo.iso20022")
+    )
+    await screen.findByRole("alert")
+    expect(requestPersistence).not.toHaveBeenCalled()
+    vi.mocked(console.error).mockRestore()
   })
 
   it("shows the parse percentage, then an indeterminate save", async () => {
