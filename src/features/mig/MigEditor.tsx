@@ -191,6 +191,22 @@ export function MigEditor({
     )
   }
 
+  // Rename an added rule out of a clash with a standard one, from the banner
+  // for the same reason: its name opens the standard rule, so the tree can't
+  // reach it. It keeps its name and takes the next free number.
+  const renameClash = (d: Diagnostic) => {
+    if (!mig || !d.constraint) return
+    const taken = [
+      ...(projection?.byPath.get(d.path)?.element.constraints ?? []).map(
+        (c) => c.name
+      ),
+      ...Object.keys(mig.elementOverrides[d.path]?.additionalConstraints ?? {}),
+    ]
+    const name = nextConstraintName(taken, d.constraint)
+    persist(updateConstraint(mig, d.path, d.constraint, { name }))
+    treeRef.current?.select(constraintPath(d.path, name))
+  }
+
   // The n/p jump ring: every changed element/constraint path, document order.
   const changed = useMemo(
     () => (projection ? changedPaths(projection) : []),
@@ -560,6 +576,7 @@ export function MigEditor({
         diagnostics={diagnostics}
         onSelect={(path) => treeRef.current?.select(path)}
         onRemove={removeOrphan}
+        onRename={renameClash}
       />
 
       <ChangesPanel

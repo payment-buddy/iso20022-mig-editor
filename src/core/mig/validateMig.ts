@@ -7,6 +7,7 @@
 import { createLeafValidator, patternWarning } from "./fieldValidation"
 import { looseningWarning } from "./loosening"
 import { getMigKey } from "./migKey"
+import { clashingRuleNames } from "./ruleNameClash"
 import {
   FIELDS,
   NUMERIC_FIELD_SPECS,
@@ -35,10 +36,15 @@ import type { ElementOverride } from "@/core/types/types"
  * `orphan` — the override has nothing to apply to: a path this message version
  * doesn't have, or an overlay on a rule the element doesn't carry. Inert rather
  * than wrong, but silently so, which is why it earns a row.
+ * `clash` — the MIG adds a rule under the name of a standard rule of the same
+ * element (`ruleNameClash.ts`). Its own kind because the fix is its own: the
+ * rule can't be opened to rename — the name selects the standard one — so the
+ * banner renames it.
  * `chain` — a MIG-level finding about the parent link rather than any one
  * override, e.g. a parent that targets another message version.
  */
-export type DiagnosticKind = "loosening" | "consistency" | "orphan" | "chain"
+export type DiagnosticKind =
+  "loosening" | "consistency" | "orphan" | "clash" | "chain"
 
 export type Diagnostic = {
   /** Empty for a MIG-level finding, which is about no path at all. */
@@ -58,8 +64,9 @@ export type Diagnostic = {
   orphan: boolean
   /**
    * The constraint a rule-level diagnostic is about — which, for an orphan, is
-   * also the overlay to delete. Absent on element-field diagnostics, where the
-   * whole override entry at `path` is the unit.
+   * also the overlay to delete, and for a clash the added rule to rename.
+   * Absent on element-field diagnostics, where the whole override entry at
+   * `path` is the unit.
    */
   constraint?: string
 }
@@ -268,6 +275,21 @@ export function validateMigConsistency(
         message,
         kind,
         orphan: false,
+      })
+    }
+
+    // Only the leaf's own additions: a parent's clash is the parent's to fix.
+    for (const name of clashingRuleNames(own, node.element)) {
+      out.push({
+        path,
+        elementName: node.element.name,
+        field: "Constraint",
+        message:
+          `Adds a "${name}" rule, but the standard already has one by that ` +
+          `name here — the two can't be told apart.`,
+        kind: "clash",
+        orphan: false,
+        constraint: name,
       })
     }
 

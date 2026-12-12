@@ -302,6 +302,74 @@ describe("MigHome", () => {
     expect((await loadAllMigs()).map((m) => m.name)).toEqual(["B"])
   })
 
+  it("refuses a MIG that adds a rule under a standard rule's name", async () => {
+    const element = {
+      id: "Doc",
+      name: "Doc",
+      xmlTag: "Doc",
+      isAttribute: false,
+      definition: "",
+      minOccurs: 1,
+      maxOccurs: 1,
+      typeId: "",
+      type: "",
+      baseType: null,
+      minInclusive: null,
+      maxInclusive: null,
+      totalDigits: null,
+      fractionDigits: null,
+      length: null,
+      minLength: null,
+      maxLength: null,
+      pattern: null,
+      baseValue: null,
+      codes: [],
+      constraints: [{ name: "R1", definition: "std" }],
+      examples: [],
+      elements: [],
+    }
+    const repo: ERepository = {
+      businessAreas: [
+        {
+          name: "Payments Clearing",
+          code: "pacs",
+          definition: "",
+          messages: [
+            {
+              name: "CreditTransferV08",
+              shortCode: "pacs.008",
+              identifier: "pacs.008.001.08",
+              rootElement: element,
+            },
+          ],
+        },
+      ],
+    }
+    render(
+      <Toaster>
+        <MigHome repo={repo} />
+      </Toaster>
+    )
+    const clashing =
+      "---\nname: A\nversion: '1'\nmessageIdentifier: pacs.008.001.08\n" +
+      "elementOverrides:\n  /Doc:\n    additionalConstraints:\n" +
+      "      R1:\n        definition: mine\n"
+    await userEvent.upload(
+      screen.getByLabelText("MIG YAML file"),
+      new File([clashing + "---\n" + migYaml("B", "1")], "batch.yaml", {
+        type: "text/yaml",
+      })
+    )
+
+    // Stored, the two R1s could not be told apart; the rest still comes in.
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(
+      /batch\.yaml: "A:1" adds a rule named "R1" at \/Doc/
+    )
+    expect(await screen.findByRole("link", { name: "B" })).toBeInTheDocument()
+    expect((await loadAllMigs()).map((m) => m.name)).toEqual(["B"])
+  })
+
   it("Upload as new keeps a child under the parent it was uploaded with", async () => {
     const user = userEvent.setup()
     await renderWith(migObj("P", "1"))

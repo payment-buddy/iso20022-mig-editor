@@ -413,6 +413,40 @@ describe("validateMigConsistency", () => {
     ])
   })
 
+  it("flags an added rule that takes the name of a standard one", () => {
+    // GrpHdr carries the ISO rule R1. Rules are told apart by name alone, so
+    // a second R1 could be neither opened nor overlaid on its own.
+    const d = run({
+      "/Doc/GrpHdr": {
+        additionalConstraints: {
+          R1: { definition: "mine" },
+          Extra: { definition: "fine" },
+        },
+      },
+    })
+    expect(d).toEqual([
+      {
+        path: "/Doc/GrpHdr",
+        elementName: "GrpHdr",
+        field: "Constraint",
+        message: expect.stringMatching(/adds a "R1" rule.*already has/i),
+        kind: "clash",
+        orphan: false,
+        // Names the added rule to rename.
+        constraint: "R1",
+      },
+    ])
+  })
+
+  it("leaves a parent's clashing rule to the parent", () => {
+    expect(
+      run(
+        { "/Doc/GrpHdr": { maxLength: 20 } },
+        { "/Doc/GrpHdr": { additionalConstraints: { R1: { definition: "" } } } }
+      )
+    ).toEqual([])
+  })
+
   it("does not flag an overlay on a rule the chain itself added", () => {
     // `additionalConstraints` land in the projection, so overlaying one is fine.
     expect(

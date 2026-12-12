@@ -202,6 +202,11 @@ describe("nextConstraintName", () => {
       "New constraint 3"
     )
   })
+
+  it("numbers from a given name instead", () => {
+    expect(nextConstraintName(["R1"], "R1")).toBe("R1 2")
+    expect(nextConstraintName(["R1", "R1 2"], "R1")).toBe("R1 3")
+  })
 })
 
 describe("addConstraint", () => {

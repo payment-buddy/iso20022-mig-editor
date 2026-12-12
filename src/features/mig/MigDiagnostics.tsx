@@ -20,6 +20,10 @@ import { cn } from "@/lib/utils"
  * it. Removal goes through the editor's normal undo stack, so it doesn't
  * confirm.
  *
+ * `onRename` adds a Rename button to each **clash** row — an added rule under
+ * a standard rule's name. The tree can't offer that fix either: the name
+ * opens the standard rule, never the added one.
+ *
  * Built on `components/ui/alert` for its container — border, radius, surface,
  * warning tint and text scale — but not its inner layout. Alert only switches to
  * `grid-cols-[auto_1fr]` when it has a *direct* `>svg` child; the icon here lives
@@ -32,11 +36,13 @@ export function MigDiagnostics({
   diagnostics,
   onSelect,
   onRemove,
+  onRename,
   subject = "This MIG",
 }: {
   diagnostics: Diagnostic[]
   onSelect: (path: string) => void
   onRemove?: (diagnostic: Diagnostic) => void
+  onRename?: (diagnostic: Diagnostic) => void
   subject?: string
 }) {
   const [open, setOpen] = useState(false)
@@ -113,6 +119,16 @@ export function MigDiagnostics({
                   className="mt-1 shrink-0 rounded-sm border border-warning/40 px-1.5 py-0.5 text-[0.625rem] outline-none hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring/30"
                 >
                   Remove
+                </button>
+              )}
+              {onRename && d.kind === "clash" && (
+                <button
+                  type="button"
+                  onClick={() => onRename(d)}
+                  aria-label={`Rename the added "${d.constraint}" rule at ${d.path}`}
+                  className="mt-1 shrink-0 rounded-sm border border-warning/40 px-1.5 py-0.5 text-[0.625rem] outline-none hover:bg-warning/20 focus-visible:ring-2 focus-visible:ring-ring/30"
+                >
+                  Rename
                 </button>
               )}
             </li>

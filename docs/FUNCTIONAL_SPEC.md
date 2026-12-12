@@ -116,6 +116,10 @@ Design values, in priority order:
   stream (one MIG mapping per YAML document; there is no array form); per-file
   error reporting; duplicate handling with the choices _skip / overwrite /
   import as new / merge interactively_.
+- **must** Refuse an imported MIG that adds a rule under the name of a
+  standard rule of the same element, with one error line per clash: stored,
+  the two could not be told apart. A MIG for a message the repository doesn't
+  hold can't be judged and imports as before.
 - **must** On import, normalize no-op overrides (values equal to their
   inherited/ISO baseline are dropped) — the stored MIG stays minimal.
 - **must** Export: single MIG as canonical YAML (schema-ordered,
@@ -254,6 +258,12 @@ Design values, in priority order:
   reached, the tree having no node for it. A rule orphan drops just that
   overlay; a path orphan drops the whole entry, inert in full. It is an
   ordinary edit (autosaved, undoable), so it doesn't confirm.
+- **must** A **rule-name clash** finding in the same banner: one of the
+  MIG's _own_ added rules carries the name of a standard rule of its element
+  — left by a newer repository that introduced the name, import being
+  refused. The banner offers **Rename** (the rule keeps its name and takes
+  the next free number), the tree being unable to open it: the name selects
+  the standard rule. An ordinary, undoable edit.
 - **must** Formal constraint expressions in the app's DSL: paths relative
   to the owning element, `and/or`, comparisons, `not()`, `count()`,
   `matches()`, `all-equal()`, `at-least-one()/at-most-one()/exactly-one()`.

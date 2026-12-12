@@ -104,13 +104,17 @@ const NEW_CONSTRAINT_BASE = "New constraint"
  * A constraint name not already in `existing` — "New constraint", then
  * "New constraint 2", "New constraint 3", … . `existing` should include both the
  * element's standard constraints and any already-added MIG ones, since constraint
- * names must be unique within an element.
+ * names must be unique within an element. `base` is the name to start from:
+ * renaming a rule out of a clash keeps its own name and takes the next number.
  */
-export function nextConstraintName(existing: Iterable<string>): string {
+export function nextConstraintName(
+  existing: Iterable<string>,
+  base: string = NEW_CONSTRAINT_BASE
+): string {
   const used = new Set(existing)
-  if (!used.has(NEW_CONSTRAINT_BASE)) return NEW_CONSTRAINT_BASE
+  if (!used.has(base)) return base
   for (let i = 2; ; i++) {
-    const name = `${NEW_CONSTRAINT_BASE} ${i}`
+    const name = `${base} ${i}`
     if (!used.has(name)) return name
   }
 }

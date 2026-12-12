@@ -2186,6 +2186,64 @@ describe("MigEditor", () => {
     })
   })
 
+  it("renames an added rule out of a clash with a standard one, from the banner", async () => {
+    const user = userEvent.setup()
+    const repo: ERepository = {
+      businessAreas: [
+        {
+          name: "A",
+          code: "a",
+          definition: "",
+          messages: [
+            {
+              name: "Msg",
+              identifier: "pacs.008.001.10",
+              shortCode: "pacs.008",
+              rootElement: el("Document", {
+                constraints: [{ name: "StdRule", definition: "Spec rule" }],
+              }),
+            },
+          ],
+        },
+      ],
+    }
+    // Only an import (or a newer repository) can leave this behind: the
+    // editor never offers a taken name.
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag": {
+          additionalConstraints: { StdRule: { definition: "Mine" } },
+        },
+      },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={repo} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await user.click(
+      screen.getByRole("button", { name: /this mig has 1 issue/i })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: /rename the added "StdRule" rule/i,
+      })
+    )
+
+    // The rule keeps its content under the next free name, and the banner —
+    // the clash was the only issue — is gone.
+    expect(
+      screen.queryByRole("button", { name: /this mig has/i })
+    ).not.toBeInTheDocument()
+    expect((await loadMigByKey(getMigKey(MIG)))!.elementOverrides).toEqual({
+      "/DocumentTag": {
+        additionalConstraints: { "StdRule 2": { definition: "Mine" } },
+      },
+    })
+    expect(
+      await screen.findByRole("button", { name: "Constraint StdRule 2" })
+    ).toBeInTheDocument()
+  })
+
   it("excludes loosening warnings from the consistency banner", async () => {
     // GrpHdr maxLength 35 → overriding to 50 loosens it — advisory, not a banner
     // issue (it's still flagged inline on the field).
