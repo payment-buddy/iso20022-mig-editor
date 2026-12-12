@@ -157,6 +157,32 @@ describe("validateMessageInstance", () => {
     })
   })
 
+  it("says nothing more about an excluded element than that it is there", () => {
+    // A bad code in an excluded leaf, and an excluded choice holding no branch
+    // and an undeclared child: one diagnostic each, the exclusion.
+    const d = run(
+      node("Doc", {
+        children: [
+          leaf("GrpHdr", "ABC"),
+          leaf("Amt", "500"),
+          leaf("Sts", "ZZZ"),
+          node("Pty", { children: [leaf("Bogus", "x")] }),
+        ],
+      }),
+      { "/Doc/Sts": { maxOccurs: 0 }, "/Doc/Pty": { maxOccurs: 0 } }
+    )
+    expect(d).toEqual([
+      expect.objectContaining({
+        path: "/Doc/Sts",
+        message: expect.stringMatching(/excluded/i),
+      }),
+      expect.objectContaining({
+        path: "/Doc/Pty",
+        message: expect.stringMatching(/excluded/i),
+      }),
+    ])
+  })
+
   it("flags a value outside the code set, length, and inclusive range", () => {
     expect(
       run(

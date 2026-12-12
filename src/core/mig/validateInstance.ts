@@ -213,23 +213,25 @@ function walk(schema: MigNode, node: InstanceNode, context: WalkContext) {
           message: `Excluded by the MIG but appears ${count} time(s).`,
         })
       }
-    } else {
-      // In a choice, exactly one branch is chosen, so the non-chosen branches
-      // aren't "missing" — the choice rule below covers presence instead.
-      if (!el.isChoice && count < minOccurs) {
-        out.push({
-          path: childPath,
-          elementName: child.name,
-          message: `Appears ${count} time(s); minimum is ${minOccurs}.`,
-        })
-      }
-      if (maxOccurs !== null && count > maxOccurs) {
-        out.push({
-          path: childPath,
-          elementName: child.name,
-          message: `Appears ${count} time(s); maximum is ${maxOccurs}.`,
-        })
-      }
+      // That is all there is to say: the MIG has no opinion on the contents of
+      // something it rules out, so they are not walked.
+      continue
+    }
+    // In a choice, exactly one branch is chosen, so the non-chosen branches
+    // aren't "missing" — the choice rule below covers presence instead.
+    if (!el.isChoice && count < minOccurs) {
+      out.push({
+        path: childPath,
+        elementName: child.name,
+        message: `Appears ${count} time(s); minimum is ${minOccurs}.`,
+      })
+    }
+    if (maxOccurs !== null && count > maxOccurs) {
+      out.push({
+        path: childPath,
+        elementName: child.name,
+        message: `Appears ${count} time(s); maximum is ${maxOccurs}.`,
+      })
     }
     for (const inst of instances) walk(childSchema, inst, context)
   }
