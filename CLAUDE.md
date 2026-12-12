@@ -270,3 +270,9 @@ cells carry a glyph plus a screen-reader word.
 `public/sw.js`, `icon.svg`) are static, not bundled; `src/app/pwa.test.ts` guards
 that they stay valid, self-contained, and relative (no external URLs that would
 fail offline). The service worker is registered inline in `index.html`.
+
+The one thing the build does to a sidecar: it stamps a per-build id into
+`dist/sw.js` (`buildStamp` in `vite.config.ts`) and defines the same id as
+`__BUILD_ID__` in the app. That is what makes each build's worker a new one; the
+worker announces its id, and a tab running another build shows "Reload to
+update" (`src/app/appUpdate.ts`).

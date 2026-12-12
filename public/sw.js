@@ -4,7 +4,13 @@
 // shell when the network is unavailable, so an offline reload still works.
 // Relative URLs (resolved against the SW's scope) keep it deploy-location-agnostic.
 
-const CACHE = "iso20022-mig-editor-v1"
+// The build this worker belongs to. The build rewrites this line (see
+// `stampServiceWorker` in vite.config.ts), which is also what makes the file
+// differ from one build to the next — the only thing a browser looks at to
+// decide a new worker should be installed. Unstamped, it serves `npm run dev`.
+const BUILD = "dev"
+
+const CACHE = `iso20022-mig-editor-${BUILD}`
 const SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"]
 
 self.addEventListener("install", (event) => {
@@ -19,6 +25,23 @@ self.addEventListener("activate", (event) => {
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))),
   )
   self.clients.claim()
+  // A tab left open on an older build keeps running it: tell every tab which
+  // build is current now, so a stale one can offer to reload.
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: "window", includeUncontrolled: true })
+      .then((clients) => clients.forEach(announceBuild)),
+  )
+})
+
+function announceBuild(client) {
+  client.postMessage({ type: "build", build: BUILD })
+}
+
+// A page asks on start-up, in case it was loaded stale (from an HTTP cache)
+// after this worker had already taken over and announced itself.
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "build?" && event.source) announceBuild(event.source)
 })
 
 self.addEventListener("fetch", (event) => {

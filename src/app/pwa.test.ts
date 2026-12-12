@@ -35,6 +35,17 @@ describe("PWA assets", () => {
     expect(sw).toContain("caches.open")
   })
 
+  // The build finds this exact line and writes its id into it; that id is how
+  // a tab left open learns a newer build exists (`src/app/appUpdate.ts`).
+  it("service worker carries the build id the build stamps, and announces it", () => {
+    const sw = read("public/sw.js")
+    expect(sw).toContain('const BUILD = "dev"')
+    expect(read("vite.config.ts")).toContain(`'const BUILD = "dev"'`)
+    // A cache per build, so activating a new worker drops the old shell.
+    expect(sw).toMatch(/const CACHE = `[^`]*\$\{BUILD\}`/)
+    expect(sw).toContain('postMessage({ type: "build", build: BUILD })')
+  })
+
   // `cache.addAll` rejects on a single 404, which fails the install and leaves
   // the app with no offline support at all. Everything in public/ is copied to
   // the build's root beside index.html, so that is where each entry must be.

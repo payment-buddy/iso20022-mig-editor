@@ -1,11 +1,16 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen, within } from "@testing-library/react"
+import { act, cleanup, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { ThemeProvider } from "@/components/theme-provider"
+import { reloadPage } from "@/lib/reload"
 import { AppShell } from "./AppShell"
+import { watchForUpdate } from "./appUpdate"
 import type { Route } from "./routes"
+
+vi.mock("./appUpdate", () => ({ watchForUpdate: vi.fn(() => () => {}) }))
+vi.mock("@/lib/reload", () => ({ reloadPage: vi.fn() }))
 
 // jsdom doesn't implement matchMedia, which ThemeProvider reads.
 beforeAll(() => {
@@ -132,5 +137,20 @@ describe("AppShell", () => {
     expect(
       screen.getByRole("button", { name: /theme: light/i })
     ).toBeInTheDocument()
+  })
+
+  it("offers a reload only once a newer build is being served", async () => {
+    renderShell()
+    expect(
+      screen.queryByRole("button", { name: "Reload to update" })
+    ).toBeNull()
+
+    const announce = vi.mocked(watchForUpdate).mock.lastCall![0]
+    act(() => announce())
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Reload to update" })
+    )
+    expect(reloadPage).toHaveBeenCalledOnce()
   })
 })

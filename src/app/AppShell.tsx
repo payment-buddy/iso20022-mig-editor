@@ -1,5 +1,6 @@
-import { useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
+  ArrowClockwiseIcon,
   DesktopIcon,
   GithubLogoIcon,
   HouseIcon,
@@ -15,7 +16,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { useTheme } from "@/components/theme-provider"
+import { reloadPage } from "@/lib/reload"
 import { cn } from "@/lib/utils"
+import { watchForUpdate } from "./appUpdate"
 import { hashFor, type Route } from "./routes"
 import { ShortcutOverlay } from "./ShortcutOverlay"
 
@@ -125,6 +128,7 @@ export function AppShell({
             </div>
 
             <div className="flex items-center justify-end gap-2">
+              <UpdateButton />
               <Tooltip>
                 <TooltipTrigger
                   render={
@@ -161,6 +165,39 @@ export function AppShell({
         </div>
       </TooltipProvider>
     </Toaster>
+  )
+}
+
+/**
+ * Appears once a newer build of the app is being served than the one this tab
+ * runs, and reloads into it. Nothing is lost by pressing it — edits are saved
+ * as they are made — and nothing breaks by ignoring it.
+ */
+function UpdateButton() {
+  const [available, setAvailable] = useState(false)
+  useEffect(() => watchForUpdate(() => setAvailable(true)), [])
+
+  if (!available) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={reloadPage}
+            aria-label="Reload to update"
+          >
+            <ArrowClockwiseIcon data-icon="inline-start" aria-hidden />
+            {/* The icon alone where the bar is narrow. */}
+            <span className="max-sm:sr-only">Update</span>
+          </Button>
+        }
+      />
+      <TooltipContent>
+        A new version is available — reload to update
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
