@@ -488,10 +488,10 @@ describe("buildMigExportRows — overrides", () => {
       message
     )
     const element = rows.find((r) => r.cells[col(columns, "Name")] === "Amt")
-    expect(element?.cells[col(columns, "Type")]).toBe("Amount[18.5, 0..]")
+    expect(element?.cells[col(columns, "Type")]).toBe("Amount[18.5] [0..]")
     const rule = rows.find((r) => r.cells[col(columns, "Rule")] === "Type")
     expect(rule?.cells[col(columns, "Definition")]).toBe(
-      "Amount[18.2, 0.01..99999]"
+      "Amount[18.2] [0.01..99999]"
     )
   })
 
