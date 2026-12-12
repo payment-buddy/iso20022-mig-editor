@@ -4,6 +4,7 @@ import type {
   ElementOverride,
   MessageImplementationGuide,
 } from "@/core/types/types"
+import { isReservedName } from "./reservedName"
 
 // Immutable helpers for editing a MIG's element overrides. Override fields are
 // tri-state: absent = inherit, `null` = remove the
@@ -122,7 +123,8 @@ export function nextConstraintName(
 /**
  * Add a MIG-specific (additional) constraint under `name` at `path`, returning a
  * new MIG. No-op if a constraint of the same name is already in the override's
- * `additionalConstraints` (names must be unique within an element).
+ * `additionalConstraints` (names must be unique within an element), or if the
+ * name is one a map can't hold (`reservedName.ts`).
  */
 export function addConstraint(
   mig: MessageImplementationGuide,
@@ -132,7 +134,7 @@ export function addConstraint(
 ): MessageImplementationGuide {
   const prev = mig.elementOverrides[path] ?? {}
   const existing = prev.additionalConstraints ?? {}
-  if (name in existing) return mig
+  if (isReservedName(name) || name in existing) return mig
   return {
     ...mig,
     elementOverrides: {
@@ -170,7 +172,10 @@ export function updateConstraint(
   const { name: renamed, ...fields } = changes
   const nextName = renamed ?? name
   // Rename onto another existing constraint would collide — names are unique.
-  if (nextName !== name && nextName in map) return mig
+  // (`in` is also true of a reserved name; said outright so it doesn't rest
+  // on that.)
+  if (nextName !== name && (isReservedName(nextName) || nextName in map))
+    return mig
 
   const merged: AdditionalConstraint = { ...map[name], ...fields }
   if (merged.expression === "") delete merged.expression

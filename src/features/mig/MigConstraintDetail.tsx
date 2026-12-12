@@ -8,6 +8,7 @@ import {
 import type { Constraint, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
 import type { ConstraintChanges } from "@/core/mig/overrides"
+import { isReservedName } from "@/core/mig/reservedName"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
@@ -73,8 +74,9 @@ export function ConstraintActions({
 /**
  * Editable body of a MIG-specific (additional) constraint in the constraint
  * list: inline-edit name, definition, expression and custom properties. The
- * name stays unique within the element — a rename that is blank, unchanged, or
- * already taken by a sibling constraint is rejected (the field reverts).
+ * name stays unique within the element — a rename that is blank, unchanged,
+ * already taken by a sibling constraint, or a name no map can hold
+ * (`reservedName.ts`) is rejected (the field reverts).
  * Standard and inherited constraints use the overlay view instead.
  *
  * The rule's header (in the list) shows its name, state and actions
@@ -100,7 +102,12 @@ export function MigConstraintDetail({
 }) {
   const commitName = (text: string) => {
     const name = text.trim()
-    if (name === "" || name === constraint.name || takenNames.includes(name))
+    if (
+      name === "" ||
+      name === constraint.name ||
+      isReservedName(name) ||
+      takenNames.includes(name)
+    )
       return
     onUpdate({ name })
   }

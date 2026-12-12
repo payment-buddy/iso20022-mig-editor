@@ -11,6 +11,7 @@
 // return unchanged. With `canonical: false` the empties are generated too.
 
 import fc from "fast-check"
+import { isReservedName } from "@/core/mig/reservedName"
 import { FIELD_SPECS, type FieldSpec } from "@/core/model/fields"
 import type {
   AdditionalConstraint,
@@ -71,12 +72,11 @@ export const text: fc.Arbitrary<string> = fc.oneof(
 /**
  * A rule or annotation name — free text, as the editor lets a user type it.
  *
- * Not `__proto__`: the name-keyed maps are plain objects, so that one name is
- * assigned to the prototype instead of stored, and the entry is lost by the
- * serializer, the import schema and the fold alike. A known gap, kept out of
- * the generator until the name is rejected or the maps are made safe for it.
+ * Not a reserved one (`reservedName.ts`): the name-keyed maps are plain
+ * objects, which cannot hold `__proto__` and misreport `constructor`, so the
+ * import and the editor refuse those names and no MIG carries one.
  */
-const name = text.filter((s) => s !== "__proto__")
+const name = text.filter((s) => !isReservedName(s))
 
 /** The values of the two fields that are bounds on a value, not counts. */
 const VALUE_BOUNDS = new Set(["minInclusive", "maxInclusive"])
@@ -189,7 +189,7 @@ const notBlank = text.filter((s) => s.trim() !== "")
 export function migDocument(
   options: ArbitraryOptions
 ): fc.Arbitrary<MigDocument> {
-  const names = fc.array(text, {
+  const names = fc.array(name, {
     minLength: options.canonical ? 1 : 0,
     maxLength: 3,
   })

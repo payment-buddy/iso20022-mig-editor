@@ -31,6 +31,13 @@ describe("addAnnotation", () => {
     expect(addAnnotation(base, "   ")).toBe(base)
     expect(addAnnotation(base, "Usage")).toBe(base)
   })
+
+  it("ignores a name no map can hold", () => {
+    // `annotations.__proto__ = value` would set a prototype, not store a value.
+    const base = mig()
+    expect(addAnnotation(base, "__proto__")).toBe(base)
+    expect(addConstraintAnnotation(base, "constructor")).toBe(base)
+  })
 })
 
 describe("removeAnnotation", () => {

@@ -2,6 +2,7 @@ import type {
   ElementOverrides,
   MessageImplementationGuide,
 } from "@/core/types/types"
+import { isReservedName } from "./reservedName"
 
 // Annotations are MIG-level custom properties. Elements and constraints carry
 // independent sets: their names are declared once and shared
@@ -10,14 +11,17 @@ import type {
 // (`annotations`). These immutable helpers keep the declared-name lists and the
 // per-target values in sync.
 
-/** Declare a new annotation name (trimmed, de-duplicated). */
+/**
+ * Declare a new annotation name (trimmed, de-duplicated). No-op for a name a
+ * map can't hold (`reservedName.ts`).
+ */
 export function addAnnotation(
   mig: MessageImplementationGuide,
   name: string
 ): MessageImplementationGuide {
   const trimmed = name.trim()
   const names = mig.elementAnnotationNames ?? []
-  if (!trimmed || names.includes(trimmed)) return mig
+  if (!trimmed || isReservedName(trimmed) || names.includes(trimmed)) return mig
   return { ...mig, elementAnnotationNames: [...names, trimmed] }
 }
 
@@ -58,7 +62,7 @@ export function addConstraintAnnotation(
 ): MessageImplementationGuide {
   const trimmed = name.trim()
   const names = mig.constraintAnnotationNames ?? []
-  if (!trimmed || names.includes(trimmed)) return mig
+  if (!trimmed || isReservedName(trimmed) || names.includes(trimmed)) return mig
   return { ...mig, constraintAnnotationNames: [...names, trimmed] }
 }
 

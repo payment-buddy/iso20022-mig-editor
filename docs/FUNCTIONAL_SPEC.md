@@ -116,6 +116,10 @@ Design values, in priority order:
   stream (one MIG mapping per YAML document; there is no array form); per-file
   error reporting; duplicate handling with the choices _skip / overwrite /
   import as new / merge interactively_.
+- **must** Reject an imported MIG that names a rule or an annotation
+  `__proto__`, `constructor` or another property every object has — such a
+  name cannot key a map, and the entry would be lost without a word. The
+  editor refuses the same names (the field reverts, as for a taken name).
 - **must** On import, normalize no-op overrides (values equal to their
   inherited/ISO baseline are dropped) — the stored MIG stays minimal.
 - **must** Export: single MIG as canonical YAML (schema-ordered,

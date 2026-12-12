@@ -155,6 +155,91 @@ describe("validateMigImport — values the shape alone would let through", () =>
     expect(Object.keys(override)).toEqual(["maxLength"])
   })
 
+  describe("reserved names", () => {
+    // What YAML hands over for a `__proto__:` key: an own property. An object
+    // literal would set the prototype instead and show nothing.
+    const keyed = (name: string, value: unknown) =>
+      Object.fromEntries([[name, value]])
+
+    it("rejects a rule named __proto__ instead of losing it", () => {
+      const result = validateMigImport(
+        withOverride({
+          additionalConstraints: keyed("__proto__", { definition: "x" }),
+        })
+      )
+      expect(result).toEqual({
+        ok: false,
+        errors: [
+          'elementOverrides./Doc/Amt.additionalConstraints: "__proto__" ' +
+            "cannot be used as a name",
+        ],
+      })
+    })
+
+    it("rejects it wherever a name is a key, or declared", () => {
+      const result = validateMigImport({
+        ...base,
+        elementAnnotationNames: ["Usage", "__proto__"],
+        constraintAnnotationNames: ["constructor"],
+        elementOverrides: {
+          "/Doc/Amt": {
+            annotations: keyed("__proto__", "x"),
+            additionalConstraints: {
+              R: { definition: "", annotations: keyed("toString", "x") },
+            },
+            constraintOverrides: {
+              ...keyed("valueOf", { disabled: true }),
+              S: { annotations: keyed("__proto__", null) },
+            },
+          },
+        },
+      })
+      expect(result.ok).toBe(false)
+      if (result.ok) return
+      expect(result.errors).toEqual([
+        'elementAnnotationNames: "__proto__" cannot be used as a name',
+        'constraintAnnotationNames: "constructor" cannot be used as a name',
+        'elementOverrides./Doc/Amt.annotations: "__proto__" cannot be used as a name',
+        'elementOverrides./Doc/Amt.additionalConstraints.R.annotations: "toString" cannot be used as a name',
+        'elementOverrides./Doc/Amt.constraintOverrides: "valueOf" cannot be used as a name',
+        'elementOverrides./Doc/Amt.constraintOverrides.S.annotations: "__proto__" cannot be used as a name',
+      ])
+    })
+
+    it("rejects an override keyed __proto__, which is no path", () => {
+      const result = validateMigImport({
+        ...base,
+        elementOverrides: keyed("__proto__", { maxLength: 5 }),
+      })
+      expect(result).toEqual({
+        ok: false,
+        errors: ['elementOverrides: "__proto__" cannot be used as a path'],
+      })
+    })
+
+    it("reports them beside the shape errors, and survives a wrong shape", () => {
+      const result = validateMigImport({
+        ...base,
+        version: 3,
+        elementAnnotationNames: "nope",
+        elementOverrides: {
+          "/Doc/Amt": {
+            additionalConstraints: keyed("__proto__", { definition: "x" }),
+            constraintOverrides: 7,
+          },
+          "/Doc/Ccy": null,
+        },
+      })
+      expect(result.ok).toBe(false)
+      if (result.ok) return
+      expect(result.errors).toContain(
+        'elementOverrides./Doc/Amt.additionalConstraints: "__proto__" ' +
+          "cannot be used as a name"
+      )
+      expect(result.errors.some((e) => e.startsWith("version:"))).toBe(true)
+    })
+  })
+
   it("drops an override left empty by that", () => {
     const result = validateMigImport(withOverride({ allowedValues: [] }))
     expect(result.ok && result.doc.elementOverrides).toEqual({})

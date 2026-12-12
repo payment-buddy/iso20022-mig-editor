@@ -966,6 +966,41 @@ describe("MigEditor", () => {
     expect(node).toHaveAttribute("aria-expanded", "true")
   })
 
+  it("rejects a rename to a name no map can hold", async () => {
+    const user = userEvent.setup()
+    await saveMig({
+      ...MIG,
+      elementOverrides: {
+        "/DocumentTag": {
+          additionalConstraints: { Mine: { definition: "" } },
+        },
+      },
+    })
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    await openRule(user, /constraint mine/i)
+    const panel = screen.getByRole("region", { name: /constraint details/i })
+
+    await user.click(
+      within(panel).getByRole("button", { name: "Edit Constraint name" })
+    )
+    const field = within(panel).getByRole("textbox", {
+      name: "Constraint name",
+    })
+    await user.clear(field)
+    await user.type(field, "__proto__")
+    await user.tab()
+
+    // Stored, the rule would be lost: the name sets a prototype, not a key.
+    expect(
+      await screen.findByRole("button", { name: "Constraint Mine" })
+    ).toBeInTheDocument()
+    expect(
+      (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
+        ?.additionalConstraints
+    ).toEqual({ Mine: { definition: "" } })
+  })
+
   it("rejects a rename that duplicates a sibling constraint name", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)

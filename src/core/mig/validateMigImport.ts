@@ -12,10 +12,16 @@
 // cannot: counts are non-negative integers, name and version are not blank,
 // and the name holds no ":" (see `migNameProblem`). An empty list is read as
 // absent, as MIG_FORMAT.md §5 says.
+//
+// One check runs on the raw value, before the schema: a rule, annotation or
+// path named `__proto__` (`reservedName.ts`). `z.record` leaves that key out of
+// its result without a word, so by the time the schema has run there is
+// nothing left to object to.
 
 import { z } from "zod"
 import type { CompositeKey, FieldKey } from "@/core/model/fields"
 import type { MigDocument } from "@/core/types/types"
+import { isReservedName } from "./reservedName"
 
 const additionalConstraint = z.object({
   definition: z.string(),
@@ -117,6 +123,49 @@ function dropEmptyLists(doc: MigDocument): MigDocument {
   return { ...doc, elementOverrides }
 }
 
+const isMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+/**
+ * Error lines for every reserved name in a raw document: a key of a
+ * name-keyed map, an entry of a declared-names list, or an override's path.
+ * Reads only what has the right shape — a wrong one is the schema's to report.
+ */
+function reservedNameErrors(doc: Record<string, unknown>): string[] {
+  const errors: string[] = []
+  const check = (where: string, names: unknown[], what = "name") => {
+    for (const name of names)
+      if (typeof name === "string" && isReservedName(name))
+        errors.push(`${where}: "${name}" cannot be used as a ${what}`)
+  }
+  const checkKeys = (where: string, map: unknown) => {
+    if (isMap(map)) check(where, Object.keys(map))
+  }
+
+  for (const list of ["elementAnnotationNames", "constraintAnnotationNames"]) {
+    const names = doc[list]
+    if (Array.isArray(names)) check(list, names)
+  }
+
+  const overrides = doc.elementOverrides
+  if (!isMap(overrides)) return errors
+  check("elementOverrides", Object.keys(overrides), "path")
+  for (const [path, override] of Object.entries(overrides)) {
+    if (!isMap(override)) continue
+    const at = `elementOverrides.${path}`
+    checkKeys(`${at}.annotations`, override.annotations)
+    for (const key of ["additionalConstraints", "constraintOverrides"]) {
+      const rules = override[key]
+      if (!isMap(rules)) continue
+      check(`${at}.${key}`, Object.keys(rules))
+      for (const [rule, entry] of Object.entries(rules))
+        if (isMap(entry))
+          checkKeys(`${at}.${key}.${rule}.annotations`, entry.annotations)
+    }
+  }
+  return errors
+}
+
 /** The one format version this app reads and writes (MIG_FORMAT.md §1/§3). */
 const FORMAT_VERSION = 1
 
@@ -124,6 +173,7 @@ const FORMAT_VERSION = 1
  * Validate one parsed YAML object as a MIG document. On success returns the
  * (extra-key-stripped) document; on failure, readable error lines for the
  * upload UI to surface.
+ * A reserved name is an error of its own, reported beside the schema's.
  * `formatVersion` is enforced first: absent or the supported version proceeds
  * (and is stripped like any unknown key); anything else is a clear error
  * instead of a silently mis-read newer file.
@@ -142,8 +192,15 @@ export function validateMigImport(value: unknown): ImportResult {
       ],
     }
   }
+  const reserved = isMap(value) ? reservedNameErrors(value) : []
   const result = migSchema.safeParse(value)
-  return result.success
-    ? { ok: true, doc: dropEmptyLists(result.data) }
-    : { ok: false, errors: formatIssues(result.error) }
+  if (result.success && reserved.length === 0)
+    return { ok: true, doc: dropEmptyLists(result.data) }
+  return {
+    ok: false,
+    errors: [
+      ...reserved,
+      ...(result.success ? [] : formatIssues(result.error)),
+    ],
+  }
 }

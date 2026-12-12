@@ -124,7 +124,8 @@ constraintOverrides:      # map; overlays on standard/inherited constraints, key
   on the constraint itself, not in a `constraintOverrides` entry (that map is only for standard/inherited rules). `true`
   is the default and never written. A name must not be that of a **standard (ISO)** constraint of the same element:
   rules are addressed by name alone. Such a document still imports; the validator flags the clash and the editor offers
-  to rename the added rule. Repeating the name of a rule a *parent* MIG
+  to rename the added rule. Nor may a rule or annotation name be `__proto__`, `constructor`, `toString` or another
+  property every JavaScript object has: those cannot key a map, and a document that uses one is rejected. Repeating the name of a rule a *parent* MIG
   added is allowed — that redeclares it.
 - `constraintOverrides` overlay fields onto a **standard (ISO) or inherited** constraint of the same name (it does not
   create one): `definition` and `expression` are tri-state (§5), plus a `disabled` **bool** (`true` skips the rule

@@ -251,6 +251,16 @@ describe("addConstraint", () => {
   })
 })
 
+describe("addConstraint, reserved names", () => {
+  it("adds nothing under a name no map can hold", () => {
+    const base = mig()
+    for (const name of ["__proto__", "constructor"])
+      expect(addConstraint(base, "/Doc/Amt", name, { definition: "" })).toBe(
+        base
+      )
+  })
+})
+
 describe("updateConstraint", () => {
   const withConstraints = (...names: string[]) =>
     mig({
@@ -269,6 +279,12 @@ describe("updateConstraint", () => {
       Z: { definition: "" },
       B: { definition: "" },
     })
+  })
+
+  it("refuses a rename to a name no map can hold", () => {
+    const base = withConstraints("A")
+    for (const name of ["__proto__", "toString"])
+      expect(updateConstraint(base, "/Doc/Amt", "A", { name })).toBe(base)
   })
 
   it("updates the definition", () => {
