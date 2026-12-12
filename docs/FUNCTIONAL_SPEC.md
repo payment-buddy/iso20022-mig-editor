@@ -1,8 +1,7 @@
 # ISO 20022 MIG Editor — Functional Specification (v2)
 
-> What the product does, independent of how it is built. This is the target
-> for the staged v1 → v2 refactoring; the companion
-> [REFACTORING_PLAN.md](./REFACTORING_PLAN.md) says how. The on-disk MIG
+> What the product does, independent of how it is built. This was the target
+> of the staged v1 → v2 refactoring. The on-disk MIG
 > file format is specified in [MIG_FORMAT.md](./MIG_FORMAT.md) (unchanged in
 > v2), and the ISO constraint-rule XML grammar in [RULES.md](./RULES.md).
 >

@@ -14,13 +14,9 @@ use. No backend: everything parses, persists, and runs in the browser.
 ## v2 refactoring (complete)
 
 The codebase was refactored in place to the v2 target described in
-[`docs/FUNCTIONAL_SPEC.md`](./docs/FUNCTIONAL_SPEC.md) (what it does) and
-[`docs/REFACTORING_PLAN.md`](./docs/REFACTORING_PLAN.md) (how — six
-always-green stages, all landed, each with a note recording how it was
-actually interpreted). The target data model is what the code now is: a
-single provenance-carrying projection derived from one field registry. Read
-the plan's stage notes before changing anything in the areas they cover —
-they explain choices the code can't. Stable across the whole refactor: the
+[`docs/FUNCTIONAL_SPEC.md`](./docs/FUNCTIONAL_SPEC.md). The target data model
+is what the code now is: a single provenance-carrying projection derived from
+one field registry. Stable across the whole refactor: the
 MIG YAML file format ([`docs/MIG_FORMAT.md`](./docs/MIG_FORMAT.md)), the
 tri-state override semantics, the expression DSL, and the
 conventions/commands in this file.
