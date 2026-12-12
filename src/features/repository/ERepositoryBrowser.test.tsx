@@ -241,6 +241,22 @@ describe("ERepositoryBrowser — tabs", () => {
     expect(within(panel).getByText("Payments Clearing")).toBeInTheDocument()
   })
 
+  it("focuses the filter with / or f on either tab", async () => {
+    render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
+    const user = userEvent.setup()
+
+    for (const key of ["/", "f"]) {
+      await user.keyboard(key)
+      expect(screen.getByRole("searchbox")).toHaveFocus()
+      await user.keyboard("{Escape}")
+      ;(document.activeElement as HTMLElement).blur()
+    }
+
+    tab(/message sets/i).click()
+    await user.keyboard("f")
+    expect(screen.getByRole("searchbox")).toHaveFocus()
+  })
+
   it("moves selection with arrow keys, Home and End, wrapping at the ends", async () => {
     render(<Browser repo={REPO} onUpdateRepository={vi.fn()} />)
     const user = userEvent.setup()

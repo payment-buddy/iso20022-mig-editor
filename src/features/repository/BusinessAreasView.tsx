@@ -224,6 +224,13 @@ export function BusinessAreasView({
       group: "Browser",
       onTrigger: () => filterRef.current?.focus(),
     },
+    {
+      // `/` is a shifted key on some layouts; `f` is the same on all of them.
+      combo: "f",
+      description: "Focus the browser filter",
+      group: "Browser",
+      onTrigger: () => filterRef.current?.focus(),
+    },
   ])
 
   const setRef = (id: string) => (el: HTMLElement | null) => {

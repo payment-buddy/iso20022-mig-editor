@@ -73,6 +73,13 @@ export function MessageSetsView({
       group: "Browser",
       onTrigger: () => filterRef.current?.focus(),
     },
+    {
+      // `/` is a shifted key on some layouts; `f` is the same on all of them.
+      combo: "f",
+      description: "Focus the message-set filter",
+      group: "Browser",
+      onTrigger: () => filterRef.current?.focus(),
+    },
   ])
 
   if (sets.length === 0) {
