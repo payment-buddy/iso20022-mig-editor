@@ -64,8 +64,8 @@ import type {
 
 // Provenance of a row, driving both the Provenance column and its background tint.
 //   element   — an element row that the MIG does not exclude (uncolored)
-//   excluded  — an element the MIG removes (effective maxOccurs 0), or one
-//               beneath it: gray + muted
+//   excluded  — an element the MIG removes (effective maxOccurs 0), one
+//               beneath it, or a rule on either: gray + muted
 //   iso       — an ISO rule the MIG leaves untouched (uncolored)
 //   own       — a rule this MIG sets / overlays: light green ("added")
 //   inherited — a rule inherited from an ancestor MIG: light blue ("changed")
@@ -329,6 +329,10 @@ export function buildMigExportRows(
     // In its own right or under an excluded ancestor — the projection carries
     // exclusion down the subtree, as the tree does.
     const excluded = node.excluded.effective
+    // A rule on an excluded element is moot, so its row goes gray with the
+    // element's — unless it is `live`.
+    const pushRule = (row: ExportRow, live = false) =>
+      rows.push(excluded && !live ? { ...row, kind: "excluded" } : row)
 
     // What the chain leaves in force, read from the projection — so a removed
     // limit (`null`) prints as removed, not as the ISO value it replaced.
@@ -381,7 +385,7 @@ export function buildMigExportRows(
       const disabled = pc.disabled.effective === true
       if (overlaid) {
         const prov = provenanceOf(...facets, ...Object.values(pc.annotations))
-        rows.push(
+        pushRule(
           ruleRow(
             disabled ? "disabled" : prov.kind,
             prov.name,
@@ -391,7 +395,7 @@ export function buildMigExportRows(
           )
         )
       } else {
-        rows.push(
+        pushRule(
           ruleRow(
             "iso",
             "ISO",
@@ -406,21 +410,24 @@ export function buildMigExportRows(
     // Multiplicity override.
     if (touched(node, MULTIPLICITY_KEYS)) {
       const prov = provenanceOf(node.fields.minOccurs, node.fields.maxOccurs)
-      rows.push(
+      pushRule(
         ruleRow(
           prov.kind,
           prov.name,
           "Multiplicity",
           effectiveMultiplicity,
           blankAnnotations
-        )
+        ),
+        // The override that excludes the element is the one live statement
+        // about it, so it keeps its provenance tint.
+        !node.excluded.viaAncestor
       )
     }
 
     // Type override (any simple-type facet).
     if (touched(node, TYPE_FACET_KEYS)) {
       const prov = provenanceOf(...TYPE_FACET_KEYS.map((k) => node.fields[k]))
-      rows.push(
+      pushRule(
         ruleRow(prov.kind, prov.name, "Type", effectiveType, blankAnnotations)
       )
     }
@@ -432,7 +439,7 @@ export function buildMigExportRows(
     )) {
       const declaredBy = pc.declaredBy!
       const disabled = pc.disabled.effective === true
-      rows.push(
+      pushRule(
         ruleRow(
           disabled
             ? "disabled"
@@ -564,7 +571,7 @@ const LEGEND: { kind: RowKind; label: string; meaning: string }[] = [
     kind: "disabled",
     label: "Removed",
     meaning:
-      "A disabled rule, or an element excluded from the message (maximum 0 occurrences) and the elements beneath it.",
+      "A disabled rule, or an element excluded from the message (maximum 0 occurrences) with its rules and everything beneath it.",
   },
 ]
 

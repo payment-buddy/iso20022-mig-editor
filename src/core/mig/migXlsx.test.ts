@@ -288,6 +288,30 @@ describe("buildMigExportRows — element rows", () => {
     expect(kindOf("Amt")).toBe("element") // a sibling is untouched
   })
 
+  it("grays the rules of an excluded element, but not the override excluding it", () => {
+    const { columns, rows } = buildMigExportRows(
+      mig("M", {
+        "/Doc/GrpHdr": { maxOccurs: 0 },
+        "/Doc/GrpHdr/MsgId": {
+          maxLength: 20,
+          additionalConstraints: { Mine: { definition: "custom" } },
+        },
+      }),
+      [],
+      MESSAGE
+    )
+    const kindsOf = (rule: string) =>
+      rows
+        .filter((r) => r.cells[col(columns, "Rule")] === rule)
+        .map((r) => r.kind)
+    // GrpHdr's own excluding override stays tinted as this MIG's.
+    expect(kindsOf("Multiplicity")).toEqual(["own"])
+    // Everything on MsgId beneath it is moot: ISO rule, override, added rule.
+    expect(kindsOf("Format")).toEqual(["excluded"])
+    expect(kindsOf("Type")).toEqual(["excluded"])
+    expect(kindsOf("Mine")).toEqual(["excluded"])
+  })
+
   it("omits the Annotations column when no element annotation names are configured", () => {
     const { columns } = buildMigExportRows(
       mig("M", { "/Doc/Amt": { annotations: { Purpose: "Payment" } } }),
