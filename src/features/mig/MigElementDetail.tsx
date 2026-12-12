@@ -1,5 +1,5 @@
 import { type ReactNode } from "react"
-import { ArrowCounterClockwiseIcon, WarningIcon } from "@phosphor-icons/react"
+import { WarningIcon } from "@phosphor-icons/react"
 import type { ElementOverride } from "@/core/types/types"
 import {
   createExampleValidator,
@@ -26,6 +26,7 @@ import { EditableList } from "@/components/ui/editable-list"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailPanel, Field } from "@/components/ui/detail-panel"
 import { ProvenanceChip } from "./ProvenanceChip"
+import { ResetButton } from "./ResetButton"
 
 /**
  * Element detail/edit panel for the MIG Editor. Read-only
@@ -103,6 +104,11 @@ export function MigElementDetail({
       />
     )
   }
+  /** What a reset restores, as the field's chip spells it. */
+  const resetTo = (
+    field: FieldKey,
+    render?: (v: FieldValue) => string
+  ): string => (render ?? FIELDS[field].render)(baselineOf(field))
   // Per-field state for a numeric facet: baseline (inherited-or-ISO),
   // own-override flag, and the effective value in force.
   const numField = (field: NumericFieldKey) => {
@@ -299,6 +305,7 @@ export function MigElementDetail({
         label="Definition"
         overridden={defOverridden}
         provenance={chipFor("definition")}
+        resetTo={resetTo("definition")}
         onReset={() => onClear("definition")}
       >
         <InlineEdit
@@ -317,6 +324,7 @@ export function MigElementDetail({
           baseline={minOccurs.baseline}
           overridden={minOccurs.overridden}
           provenance={chipFor("minOccurs")}
+          resetTo={resetTo("minOccurs")}
           warning={minOccursWarn}
           effective={minOccurs.effective}
           allowNull={false}
@@ -330,6 +338,7 @@ export function MigElementDetail({
           baseline={maxOccurs.baseline}
           overridden={maxOccurs.overridden}
           provenance={chipFor("maxOccurs")}
+          resetTo={resetTo("maxOccurs")}
           warning={maxOccursWarn}
           effective={maxOccurs.effective}
           allowNull
@@ -347,6 +356,7 @@ export function MigElementDetail({
             baseline={minLength.baseline}
             overridden={minLength.overridden}
             provenance={chipFor("minLength")}
+            resetTo={resetTo("minLength")}
             warning={minLengthWarn}
             effective={minLength.effective}
             allowNull
@@ -360,6 +370,7 @@ export function MigElementDetail({
             baseline={maxLength.baseline}
             overridden={maxLength.overridden}
             provenance={chipFor("maxLength")}
+            resetTo={resetTo("maxLength")}
             warning={maxLengthWarn}
             effective={maxLength.effective}
             allowNull
@@ -378,6 +389,7 @@ export function MigElementDetail({
             baseline={minInclusive.baseline}
             overridden={minInclusive.overridden}
             provenance={chipFor("minInclusive")}
+            resetTo={resetTo("minInclusive")}
             warning={minInclusiveWarn}
             effective={minInclusive.effective}
             allowNull
@@ -392,6 +404,7 @@ export function MigElementDetail({
             baseline={maxInclusive.baseline}
             overridden={maxInclusive.overridden}
             provenance={chipFor("maxInclusive")}
+            resetTo={resetTo("maxInclusive")}
             warning={maxInclusiveWarn}
             effective={maxInclusive.effective}
             allowNull
@@ -411,6 +424,7 @@ export function MigElementDetail({
             baseline={totalDigits.baseline}
             overridden={totalDigits.overridden}
             provenance={chipFor("totalDigits")}
+            resetTo={resetTo("totalDigits")}
             warning={totalDigitsWarn}
             effective={totalDigits.effective}
             allowNull
@@ -424,6 +438,7 @@ export function MigElementDetail({
             baseline={fractionDigits.baseline}
             overridden={fractionDigits.overridden}
             provenance={chipFor("fractionDigits")}
+            resetTo={resetTo("fractionDigits")}
             warning={fractionDigitsWarn}
             effective={fractionDigits.effective}
             allowNull
@@ -439,6 +454,7 @@ export function MigElementDetail({
           label="Pattern"
           overridden={patternOverridden}
           provenance={chipFor("pattern")}
+          resetTo={resetTo("pattern")}
           warning={patternWarn}
           onReset={() => onClear("pattern")}
         >
@@ -456,6 +472,7 @@ export function MigElementDetail({
           label="Allowed values"
           overridden={allowedOverridden}
           provenance={chipFor("allowedValues", summarizeList)}
+          resetTo={resetTo("allowedValues", summarizeList)}
           onReset={() => onClear("allowedValues")}
         >
           <EditableList
@@ -473,6 +490,7 @@ export function MigElementDetail({
           label="Examples"
           overridden={examplesOverridden}
           provenance={chipFor("examples", summarizeList)}
+          resetTo={resetTo("examples", summarizeList)}
           onReset={() => onClear("examples")}
         >
           <EditableList
@@ -556,6 +574,7 @@ function NumberOverrideField({
   baseline,
   overridden,
   provenance = null,
+  resetTo,
   warning = null,
   effective,
   allowNull,
@@ -570,6 +589,8 @@ function NumberOverrideField({
   overridden: boolean
   /** The field's layer chip + blame popover. */
   provenance?: ReactNode
+  /** The baseline a reset restores, rendered for display. */
+  resetTo: string
   warning?: string | null
   effective: number | null
   allowNull: boolean
@@ -605,6 +626,7 @@ function NumberOverrideField({
       label={label}
       overridden={overridden}
       provenance={provenance}
+      resetTo={resetTo}
       warning={warning}
       onReset={onClear}
     >
@@ -629,6 +651,7 @@ function OverrideRow({
   label,
   overridden,
   provenance = null,
+  resetTo,
   warning = null,
   onReset,
   children,
@@ -637,6 +660,8 @@ function OverrideRow({
   overridden: boolean
   /** The field's layer chip + blame popover. */
   provenance?: ReactNode
+  /** The baseline a reset restores, rendered for display. */
+  resetTo: string
   /** Advisory loosening warning shown beneath the field. */
   warning?: string | null
   onReset: () => void
@@ -644,23 +669,12 @@ function OverrideRow({
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
-            {label}
-          </span>
-          {provenance}
-        </div>
-        {overridden && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="flex items-center gap-1 rounded-sm text-[0.625rem] text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            <ArrowCounterClockwiseIcon className="size-3" aria-hidden />
-            Reset
-          </button>
-        )}
+      <div className="flex items-center gap-1.5">
+        <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
+          {label}
+        </span>
+        {provenance}
+        {overridden && <ResetButton resetTo={resetTo} onReset={onReset} />}
       </div>
       {children}
       {warning && (

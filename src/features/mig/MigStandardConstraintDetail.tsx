@@ -1,10 +1,5 @@
 import type { ReactNode } from "react"
-import {
-  ArrowCounterClockwiseIcon,
-  CheckIcon,
-  ProhibitIcon,
-  WarningIcon,
-} from "@phosphor-icons/react"
+import { CheckIcon, ProhibitIcon, WarningIcon } from "@phosphor-icons/react"
 import type { ConstraintOverride, MessageElement } from "@/core/types/types"
 import { validateConstraintExpression } from "@/core/mig/expression"
 import {
@@ -18,6 +13,7 @@ import { DotsMenu } from "@/components/ui/dots-menu"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { DetailSection } from "@/components/ui/detail-panel"
 import { ProvenanceChip } from "./ProvenanceChip"
+import { ResetButton } from "./ResetButton"
 
 /**
  * How a rule's panel edits the overlay (`constraintOverrides` entry) this MIG
@@ -151,6 +147,7 @@ export function MigStandardConstraintDetail({
         label="Definition"
         overridden={definition.overridden}
         provenance={chipFor(projected.definition, "Definition")}
+        resetTo={definition.baseline || "—"}
         onReset={() => onClear("definition")}
       >
         <InlineEdit
@@ -166,6 +163,7 @@ export function MigStandardConstraintDetail({
         label="Expression"
         overridden={expression.overridden}
         provenance={chipFor(projected.expression, "Expression")}
+        resetTo={expression.baseline || "—"}
         onReset={() => onClear("expression")}
       >
         <InlineEdit
@@ -247,6 +245,7 @@ function OverrideField({
   label,
   overridden,
   provenance = null,
+  resetTo,
   onReset,
   children,
 }: {
@@ -254,28 +253,19 @@ function OverrideField({
   overridden: boolean
   /** The facet's layer chip + blame popover. */
   provenance?: ReactNode
+  /** The baseline a reset restores, rendered for display. */
+  resetTo: string
   onReset: () => void
   children: ReactNode
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
-            {label}
-          </span>
-          {provenance}
-        </div>
-        {overridden && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="flex items-center gap-1 rounded-sm text-[0.625rem] text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
-          >
-            <ArrowCounterClockwiseIcon className="size-3" aria-hidden />
-            Reset
-          </button>
-        )}
+      <div className="flex items-center gap-1.5">
+        <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
+          {label}
+        </span>
+        {provenance}
+        {overridden && <ResetButton resetTo={resetTo} onReset={onReset} />}
       </div>
       {children}
     </div>
