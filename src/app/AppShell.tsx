@@ -94,8 +94,9 @@ export function AppShell({
                   className="size-4 text-muted-foreground"
                   aria-hidden
                 />
-                {/* The name gives way to the nav on a phone; the icon stays. */}
-                <span className="max-sm:sr-only">ISO 20022 MIG Editor</span>
+                {/* The name shows only where the bar has room for it *and* a
+                    centred search (`lg`); below that the icon stands alone. */}
+                <span className="max-lg:sr-only">ISO 20022 MIG Editor</span>
               </a>
 
               <nav aria-label="Primary" className="flex items-center gap-1">
