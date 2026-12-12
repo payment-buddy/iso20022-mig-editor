@@ -5,8 +5,9 @@
 //
 // Scope on purpose: inline string cells (no shared-string table) and plain
 // numbers (no date typing or number formats), per-row solid background fills and font colors with
-// per-cell font overrides (color, strikethrough), a bold frozen header row, and
-// word-wrapped top-aligned body cells. Every sheet prints landscape, fitted to
+// per-cell font overrides (color, bold, strikethrough), a bold frozen header row
+// (which a free-form sheet can opt out of), and word-wrapped top-aligned body
+// cells. Every sheet prints landscape, fitted to
 // one page wide, with its header row repeated on each page. Pure TypeScript — no
 // DOM — so it stays unit-testable in isolation.
 
@@ -24,6 +25,8 @@ export interface XlsxCellStyle {
   fontColor?: string
   /** Strike the cell's text through. */
   strike?: boolean
+  /** Set the cell's text bold (a heading on a headerless sheet). */
+  bold?: boolean
 }
 
 export interface XlsxRow {
@@ -44,18 +47,27 @@ export interface XlsxSheet {
   name: string
   columns: XlsxColumn[]
   rows: XlsxRow[]
+  /**
+   * `false` for a free-form sheet (a cover page): the column titles are not
+   * written, so nothing is frozen or repeated in print, and `rows` start at
+   * row 1. Columns still give the widths. Default: a header row.
+   */
+  header?: boolean
 }
 
-/** A distinct (fill, fontColor, strike) combination a cell can carry. */
+/** A distinct (fill, fontColor, strike, bold) combination a cell can carry. */
 interface StyleSpec {
   fill: string | null
   fontColor: string | null
   strike: boolean
+  bold: boolean
 }
 
-const fontKey = (s: StyleSpec) => `${s.fontColor ?? ""}${s.strike ? " s" : ""}`
+const fontKey = (s: StyleSpec) =>
+  `${s.fontColor ?? ""}${s.strike ? " s" : ""}${s.bold ? " b" : ""}`
 const specKey = (s: StyleSpec) => `${s.fill ?? ""} ${fontKey(s)}`
-const isPlain = (s: StyleSpec) => !s.fill && !s.fontColor && !s.strike
+const isDefaultFont = (s: StyleSpec) => !s.fontColor && !s.strike && !s.bold
+const isPlain = (s: StyleSpec) => !s.fill && isDefaultFont(s)
 
 /** The style of one cell: its row's, under the cell's own font override. */
 function cellSpec(row: XlsxRow, column: number): StyleSpec {
@@ -64,6 +76,7 @@ function cellSpec(row: XlsxRow, column: number): StyleSpec {
     fill: row.fill ?? null,
     fontColor: own?.fontColor ?? row.fontColor ?? null,
     strike: own?.strike ?? false,
+    bold: own?.bold ?? false,
   }
 }
 
@@ -108,7 +121,7 @@ const solidFill = (rgb: string) =>
  * Build `styles.xml` plus a lookup from a cell's style spec to its cellXf
  * index. Reserved Excel slots come first — fonts: 0 = default, 1 = bold (header);
  * fills: 0 = none, 1 = gray125, 2 = header. Then one font per distinct
- * (color, strike) pair and one fill per distinct background, and one cellXf per
+ * (color, strike, bold) combination and one fill per distinct background, and one cellXf per
  * distinct spec.
  */
 function buildStyles(specs: StyleSpec[]): {
@@ -117,18 +130,18 @@ function buildStyles(specs: StyleSpec[]): {
 } {
   const fillColors = [...new Set(specs.map((s) => s.fill).filter(Boolean))]
   const fillToId = new Map(fillColors.map((c, i) => [c, 3 + i]))
-  // Non-default fonts, one per distinct (color, strike) pair.
+  // Non-default fonts, one per distinct (color, strike, bold) combination.
   const fonts = new Map<string, StyleSpec>()
-  for (const s of specs) if (s.fontColor || s.strike) fonts.set(fontKey(s), s)
+  for (const s of specs) if (!isDefaultFont(s)) fonts.set(fontKey(s), s)
   const fontToId = new Map([...fonts.keys()].map((key, i) => [key, 2 + i]))
 
-  // Children in the order Excel itself writes them: strike, sz, color, name.
+  // Children in the order Excel itself writes them: b, strike, sz, color, name.
   const fontXml = [
     '<font><sz val="11"/><name val="Calibri"/></font>',
     '<font><b/><sz val="11"/><name val="Calibri"/></font>',
     ...[...fonts.values()].map(
       (s) =>
-        `<font>${s.strike ? "<strike/>" : ""}<sz val="11"/>${
+        `<font>${s.bold ? "<b/>" : ""}${s.strike ? "<strike/>" : ""}<sz val="11"/>${
           s.fontColor ? `<color rgb="${argb(s.fontColor)}"/>` : ""
         }<name val="Calibri"/></font>`
     ),
@@ -201,9 +214,12 @@ function rowXml(
 
 function sheetXml(sheet: XlsxSheet, styles: ReturnType<typeof buildStyles>) {
   const colCount = sheet.columns.length
-  const lastRef = `${columnLetter(Math.max(0, colCount - 1))}${
-    sheet.rows.length + 1
-  }`
+  const hasHeader = sheet.header !== false
+  const firstBodyRow = hasHeader ? 2 : 1
+  const lastRef = `${columnLetter(Math.max(0, colCount - 1))}${Math.max(
+    1,
+    sheet.rows.length + firstBodyRow - 1
+  )}`
 
   const cols = sheet.columns.some((c) => c.width != null)
     ? "<cols>" +
@@ -219,14 +235,16 @@ function sheetXml(sheet: XlsxSheet, styles: ReturnType<typeof buildStyles>) {
       "</cols>"
     : ""
 
-  const header = rowXml(
-    1,
-    sheet.columns.map((c) => c.title),
-    colCount,
-    () => 1
-  )
+  const header = hasHeader
+    ? rowXml(
+        1,
+        sheet.columns.map((c) => c.title),
+        colCount,
+        () => 1
+      )
+    : ""
   const body = sheet.rows.map((r, i) =>
-    rowXml(i + 2, r.cells, colCount, (c) =>
+    rowXml(i + firstBodyRow, r.cells, colCount, (c) =>
       styles.styleIndexFor(cellSpec(r, c))
     )
   )
@@ -238,7 +256,9 @@ function sheetXml(sheet: XlsxSheet, styles: ReturnType<typeof buildStyles>) {
     '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
     `<dimension ref="A1:${lastRef}"/>` +
     '<sheetViews><sheetView workbookViewId="0">' +
-    '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+    (hasHeader
+      ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>'
+      : "") +
     "</sheetView></sheetViews>" +
     cols +
     `<sheetData>${header}${body.join("")}</sheetData>` +
@@ -275,11 +295,15 @@ function collectSpecs(sheets: XlsxSheet[]): StyleSpec[] {
   return specs
 }
 
-/** Excel sheet names must be unique (case-insensitively) and ≤31 chars. */
-function uniqueSheetNames(sheets: XlsxSheet[]): string[] {
+/**
+ * The tab names a workbook gives sheets asked for under `names`, in order: Excel
+ * sheet names must be unique (case-insensitively) and ≤31 chars. Exported so a
+ * sheet that lists its siblings (a cover page) names them as the tabs do.
+ */
+export function xlsxSheetNames(names: string[]): string[] {
   const used = new Set<string>()
-  return sheets.map((s) => {
-    const base = sanitizeSheetName(s.name)
+  return names.map((requested) => {
+    const base = sanitizeSheetName(requested)
     let name = base
     let n = 2
     while (used.has(name.toLowerCase())) {
@@ -303,7 +327,7 @@ export function writeXlsx(sheet: XlsxSheet): Uint8Array {
  */
 export function writeXlsxWorkbook(sheets: XlsxSheet[]): Uint8Array {
   const styles = buildStyles(collectSpecs(sheets))
-  const names = uniqueSheetNames(sheets)
+  const names = xlsxSheetNames(sheets.map((s) => s.name))
   const sheetPart = (i: number) => `xl/worksheets/sheet${i + 1}.xml`
   const stylesRid = sheets.length + 1
 
@@ -330,6 +354,17 @@ export function writeXlsxWorkbook(sheets: XlsxSheet[]): Uint8Array {
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
     "</Relationships>"
 
+  // Repeat each sheet's header row on every printed page.
+  const printTitles = names
+    .map((nm, i) =>
+      sheets[i].header === false
+        ? ""
+        : `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${escapeXml(
+            `'${nm.replace(/'/g, "''")}'!$1:$1`
+          )}</definedName>`
+    )
+    .join("")
+
   const workbook =
     XML_HEADER +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
@@ -343,17 +378,7 @@ export function writeXlsxWorkbook(sheets: XlsxSheet[]): Uint8Array {
       )
       .join("") +
     "</sheets>" +
-    // Repeat each sheet's header row on every printed page.
-    "<definedNames>" +
-    names
-      .map(
-        (nm, i) =>
-          `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${escapeXml(
-            `'${nm.replace(/'/g, "''")}'!$1:$1`
-          )}</definedName>`
-      )
-      .join("") +
-    "</definedNames>" +
+    (printTitles ? `<definedNames>${printTitles}</definedNames>` : "") +
     "</workbook>"
 
   const workbookRels =
