@@ -216,7 +216,7 @@ export function MigMetadata({
         </button>
       )}
       {open && (
-        <div id={panelId} className="group/props flex flex-col gap-3">
+        <div id={panelId} className="flex flex-col gap-3">
           {/* The MIG's name and version are edited inline in the editor header. */}
           <Row label="Parent MIG">
             <div className="flex flex-col gap-1">
@@ -273,15 +273,15 @@ export function MigMetadata({
           {/* Closing is a text link in the value column, like the long
               description's "Show less" — the rows above have taken the
               Properties row's place, so there is no header left to click.
-              Like a field's pencil it stays out of sight until the pointer or
-              keyboard focus is somewhere in the panel. */}
+              Always visible: it is the only way to close the panel, so it
+              can't be something the pointer has to find first. */}
           <button
             ref={focusAfterToggle}
             type="button"
             aria-expanded
             aria-controls={panelId}
             onClick={toggle}
-            className="self-start rounded-sm px-2 text-xs text-primary opacity-0 transition-opacity outline-none group-focus-within/props:opacity-100 group-hover/props:opacity-100 hover:underline focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/30 sm:ml-31"
+            className="self-start rounded-sm px-2 text-xs text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30 sm:ml-31"
           >
             Hide properties
           </button>
