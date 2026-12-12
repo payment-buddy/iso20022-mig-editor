@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest"
 import { ruleDefinitionToDsl } from "./ruleDefinitionToDsl"
 import { parseExpression } from "./parser"
+import { evaluateExpression, type EvalNode } from "./evaluate"
 
 /** Convenience: assert a successful transpile and return the DSL. */
 function dsl(xml: string): string {
@@ -140,13 +141,87 @@ describe("ruleDefinitionToDsl — supported shapes", () => {
     expect(r.ok && r.dsl).toBe("Cd = 'a)b' or M")
   })
 
-  it("DifferentFromValue becomes !=", () => {
+  it("DifferentFromValue becomes a negated equality, not !=", () => {
     const xml = simple(
       `<mustBe><connector>AND</connector>` +
         `<BooleanRule xsi:type="DifferentFromValue"><leftOperand>/Tp</leftOperand>` +
         `<rightOperand>OPEN</rightOperand></BooleanRule></mustBe>`
     )
-    expect(dsl(xml)).toBe("Tp != 'OPEN'")
+    expect(dsl(xml)).toBe("not(Tp = 'OPEN')")
+  })
+
+  it("DifferentFromNode becomes a negated equality of two paths", () => {
+    const xml = simple(
+      `<mustBe><connector>AND</connector>` +
+        `<BooleanRule xsi:type="DifferentFromNode"><leftOperand>/Amt/@Ccy</leftOperand>` +
+        `<rightOperand>/TtlAmt/@Ccy</rightOperand></BooleanRule></mustBe>`
+    )
+    expect(dsl(xml)).toBe("not(Amt/@Ccy = TtlAmt/@Ccy)")
+  })
+
+  describe("DifferentFromValue on an absent operand", () => {
+    const different = (path: string, value: string) =>
+      `<BooleanRule xsi:type="DifferentFromValue"><leftOperand>${path}</leftOperand>` +
+      `<rightOperand>${value}</rightOperand></BooleanRule>`
+    const el = (localName: string, text = ""): EvalNode => ({
+      localName,
+      text,
+      attributes: {},
+      children: [],
+    })
+    const holds = (xml: string, ...children: EvalNode[]) => {
+      const parsed = parseExpression(dsl(xml))
+      if (!parsed.ok) throw new Error("the transpiled rule does not parse")
+      const context = { ...el("Ctx"), children }
+      return evaluateExpression(parsed.ast, context)
+    }
+
+    // Real MultipleDemandIndicatorRule: "If MultipleDemandIndicator is true,
+    // then PartialDemandIndicator cannot be false."
+    const consequent = complex(
+      `<mustBe><connector>AND</connector>${different("/PrtlDmndInd", "false")}</mustBe>`,
+      `<onCondition><connector>AND</connector>` +
+        `<BooleanRule xsi:type="EqualToValue"><leftOperand>/MltplDmndInd</leftOperand>` +
+        `<rightOperand>true</rightOperand></BooleanRule></onCondition>`
+    )
+
+    it("as the consequent, is satisfied: nothing is there to be the value", () => {
+      expect(dsl(consequent)).toBe(
+        "not(MltplDmndInd = 'true') or not(PrtlDmndInd = 'false')"
+      )
+      const multiple = el("MltplDmndInd", "true")
+      expect(holds(consequent, multiple)).toEqual({ ok: true, value: true })
+      expect(holds(consequent, multiple, el("PrtlDmndInd", "true"))).toEqual({
+        ok: true,
+        value: true,
+      })
+      expect(holds(consequent, multiple, el("PrtlDmndInd", "false"))).toEqual({
+        ok: true,
+        value: false,
+      })
+    })
+
+    // Real Conversion2Rule: "If TransferType/Code/CONV is not present, then
+    // Conversion is not allowed."
+    const condition = complex(
+      `<mustBe><connector>AND</connector>` +
+        `<BooleanRule xsi:type="Absence"><leftOperand>/Convs</leftOperand></BooleanRule></mustBe>`,
+      `<onCondition><connector>AND</connector>${different("/Tp", "CONV")}</onCondition>`
+    )
+
+    it("as the condition, holds: the rule applies when the code is not there", () => {
+      expect(dsl(condition)).toBe("Tp = 'CONV' or not(Convs)")
+      expect(holds(condition, el("Convs"))).toEqual({ ok: true, value: false })
+      expect(holds(condition, el("Tp", "OTHR"), el("Convs"))).toEqual({
+        ok: true,
+        value: false,
+      })
+      expect(holds(condition, el("Tp", "CONV"), el("Convs"))).toEqual({
+        ok: true,
+        value: true,
+      })
+      expect(holds(condition)).toEqual({ ok: true, value: true })
+    })
   })
 
   it("skips a value comparison whose right operand is prose, not a literal", () => {

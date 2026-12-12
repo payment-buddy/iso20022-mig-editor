@@ -22,14 +22,25 @@
 //   Presence(X[n≥2])       → count(X) >= n        (leaf occurrence-count idiom)
 //   Absence(X[n≥2])        → count(X) < n
 //   EqualToValue(p, v)     → p = 'v'
-//   DifferentFromValue     → p != 'v'
+//   DifferentFromValue     → not(p = 'v')         (see "Different is not-equal" below)
 //   EqualToNode(p, q)      → p = q
 //   EqualToNode(X[*]/p, X[1]/p) → all-equal(X/p)  (uniformity: every occurrence shares a value)
-//   DifferentFromNode      → p != q
+//   DifferentFromNode      → not(p = q)
 //   block of rules + AND   → r1 and r2 and …
 //   block of rules + OR    → r1 or r2 or …
 //   SimpleRule(mustBe)     → <mustBe>
 //   ComplexRule(cond⟹must) → not(<cond>) or <must>   (no implication op in the DSL)
+//
+// DIFFERENT IS NOT-EQUAL. `DifferentFrom…` is the negation of `EqualTo…`, not
+// the DSL's `!=`. The two part ways on an operand that is absent: `!=` is an
+// XPath general comparison, false when there is nothing to compare, while the
+// repository's own rules read an absent operand as "not that value" — on both
+// sides of an implication. "If MultipleDemandIndicator is true, then
+// PartialDemandIndicator cannot be false" is DifferentFromValue as the
+// consequent, and an absent indicator is not false; "If TransferType/Code/CONV
+// is not present, then Conversion is not allowed" is DifferentFromValue as the
+// condition, and it must hold when the code is not there at all. `not(p = v)`
+// is true in both; `p != v` in neither. (`NotWithInList` is negated likewise.)
 //
 // FAIL CLOSED. A transpiler that emits plausible-but-wrong DSL is far more
 // dangerous than one that declines — a silently wrong rule is undetectable. So
@@ -264,8 +275,11 @@ function renderRule(rule: XmlNode, resolve?: Resolver): Rendered | null {
       // A prose "value" (a description, not a literal) would yield an
       // always-false comparison — skip it (fail closed).
       if (looksLikeProse(value)) return null
-      const op = type === "EqualToValue" ? "=" : "!="
-      return { expr: `${left} ${op} ${quote(value)}`, compound: false }
+      const equal = `${left} = ${quote(value)}`
+      return {
+        expr: type === "EqualToValue" ? equal : negate(equal),
+        compound: false,
+      }
     }
     case "EqualToNode": {
       const lr = (leftRaw ?? "").trim()
@@ -282,7 +296,7 @@ function renderRule(rule: XmlNode, resolve?: Resolver): Rendered | null {
       if (!left) return null
       const right = dslPath(child(rule, "rightOperand")?.text)
       if (!right) return null
-      return { expr: `${left} != ${right}`, compound: false }
+      return { expr: negate(`${left} = ${right}`), compound: false }
     }
     case "WithInList":
     case "NotWithInList": {

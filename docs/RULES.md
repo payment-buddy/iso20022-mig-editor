@@ -56,10 +56,19 @@ Used for conditional rules where the `mustBe` constraint applies only when the `
 | `Absence`            | The element must not exist in the document                                                  |
 | `EqualToNode`        | The value/attribute of `leftOperand` must equal the value/attribute of `rightOperand`       |
 | `EqualToValue`       | The value/attribute of `leftOperand` must equal the literal value in `rightOperand`         |
-| `DifferentFromNode`  | The value/attribute of `leftOperand` must differ from the value/attribute of `rightOperand` |
-| `DifferentFromValue` | The value/attribute of `leftOperand` must differ from the literal value in `rightOperand`   |
+| `DifferentFromNode`  | The value/attribute of `leftOperand` must not equal the value/attribute of `rightOperand`   |
+| `DifferentFromValue` | The value/attribute of `leftOperand` must not equal the literal value in `rightOperand`     |
 | `WithInList`         | The value/attribute of `leftOperand` must be in the list defined in `rightOperand`          |
 | `NotWithInList`      | The value/attribute of `leftOperand` must not be in the list defined in `rightOperand`      |
+
+`DifferentFrom…` is the negation of `EqualTo…`: an operand that is absent
+equals nothing, so the rule holds. The repository's own definitions read it
+that way on both sides of a conditional rule — "If MultipleDemandIndicator is
+true, then PartialDemandIndicator cannot be false" does not fail a message
+without a PartialDemandIndicator, and "If TransferType/Code/CONV is not
+present, then Conversion is not allowed" applies when there is no code at all.
+The app therefore transpiles it to `not(left = right)`, not to the DSL's `!=`
+(which, as in XPath, is false when there is nothing to compare).
 
 ### Connectors
 
