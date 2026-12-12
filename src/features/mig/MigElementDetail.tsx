@@ -29,6 +29,14 @@ import { ProvenanceChip } from "./ProvenanceChip"
 import { ResetButton } from "./ResetButton"
 
 /**
+ * A min/max pair of numeric fields, side by side. The columns are capped
+ * rather than half the panel each: the values are a few digits, so on a wide
+ * panel a half-width column leaves the second field stranded far from the
+ * first. Below twice the cap they share the width evenly, as before.
+ */
+const PAIR_GRID = "grid grid-cols-[repeat(2,minmax(0,14rem))] gap-3"
+
+/**
  * Element detail/edit panel for the MIG Editor. Read-only
  * identity fields plus editable override fields, each carrying its layer chip
  * with the blame popover (ISO → layer values → effective, from the
@@ -317,7 +325,7 @@ export function MigElementDetail({
         />
       </OverrideRow>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className={PAIR_GRID}>
         <NumberOverrideField
           label="Min occurs"
           ariaLabel="Min occurs"
@@ -349,7 +357,7 @@ export function MigElementDetail({
       </div>
 
       {showLength && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className={PAIR_GRID}>
           <NumberOverrideField
             label="Min length"
             ariaLabel="Min length"
@@ -382,7 +390,7 @@ export function MigElementDetail({
       )}
 
       {showInclusive && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className={PAIR_GRID}>
           <NumberOverrideField
             label="Min inclusive"
             ariaLabel="Min inclusive"
@@ -417,7 +425,7 @@ export function MigElementDetail({
       )}
 
       {showDigits && (
-        <div className="grid grid-cols-2 gap-3">
+        <div className={PAIR_GRID}>
           <NumberOverrideField
             label="Total digits"
             ariaLabel="Total digits"
