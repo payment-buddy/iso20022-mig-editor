@@ -743,33 +743,41 @@ function TreeRowItem({
         >
           {label}
         </span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          {cardinality(row.minOccurs, row.maxOccurs)}
-        </span>
         {row.excluded && <MutedBadge>excluded</MutedBadge>}
         {row.node.element.isChoice && <MutedBadge>choice</MutedBadge>}
         {/* The element's rules live in the detail pane; the row only says
             there are some, so they can be found from the tree. */}
         {row.constraintCount > 0 && (
+          // A badge like its neighbours, not bare text: unenclosed, the count
+          // ran into the cardinality beside it as one string of digits.
           <span
             title={constraintCountLabel(row.constraintCount)}
-            className="flex shrink-0 items-center gap-0.5 text-xs text-muted-foreground tabular-nums"
+            className="flex shrink-0"
           >
-            <GavelIcon className="size-3" aria-hidden />
-            {row.constraintCount}
+            <MutedBadge className="gap-0.5 tabular-nums">
+              <GavelIcon aria-hidden />
+              {row.constraintCount}
+            </MutedBadge>
           </span>
         )}
-        {row.layerDepths.length > 0 && (
-          <span className="ml-auto flex shrink-0 items-center gap-0.5 pl-1.5">
-            {row.layerDepths.map((depth) => (
-              <LayerChip
-                key={depth}
-                identity={identityAt(identities, depth)}
-                className="size-3.5"
-              />
-            ))}
+        {/* The row's trailing edge: the layer chips, then the cardinality in
+            a fixed-width cell so it reads down the tree as one column. */}
+        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-1.5">
+          {row.layerDepths.length > 0 && (
+            <span className="flex items-center gap-0.5">
+              {row.layerDepths.map((depth) => (
+                <LayerChip
+                  key={depth}
+                  identity={identityAt(identities, depth)}
+                  className="size-3.5"
+                />
+              ))}
+            </span>
+          )}
+          <span className="min-w-9 text-right text-xs text-muted-foreground tabular-nums">
+            {cardinality(row.minOccurs, row.maxOccurs)}
           </span>
-        )}
+        </span>
       </div>
     </li>
   )
