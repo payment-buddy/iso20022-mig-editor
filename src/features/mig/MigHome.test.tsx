@@ -302,7 +302,7 @@ describe("MigHome", () => {
     expect((await loadAllMigs()).map((m) => m.name)).toEqual(["B"])
   })
 
-  it("refuses a MIG that adds a rule under a standard rule's name", async () => {
+  it("imports a MIG that adds a rule under a standard rule's name", async () => {
     const element = {
       id: "Doc",
       name: "Doc",
@@ -351,23 +351,23 @@ describe("MigHome", () => {
       </Toaster>
     )
     const clashing =
-      "---\nname: A\nversion: '1'\nmessageIdentifier: pacs.008.001.08\n" +
+      "name: A\nversion: '1'\nmessageIdentifier: pacs.008.001.08\n" +
       "elementOverrides:\n  /Doc:\n    additionalConstraints:\n" +
       "      R1:\n        definition: mine\n"
     await userEvent.upload(
       screen.getByLabelText("MIG YAML file"),
-      new File([clashing + "---\n" + migYaml("B", "1")], "batch.yaml", {
-        type: "text/yaml",
-      })
+      new File([clashing], "a.yaml", { type: "text/yaml" })
     )
 
-    // Stored, the two R1s could not be told apart; the rest still comes in.
-    const alert = await screen.findByRole("alert")
-    expect(alert).toHaveTextContent(
-      /batch\.yaml: "A:1" adds a rule named "R1" at \/Doc/
+    // Not refused: the clash is the editor's to report and rename, as it is
+    // when a newer repository causes one.
+    await waitFor(async () =>
+      expect(
+        (await loadMigByKey("A:1"))?.elementOverrides["/Doc"]
+          ?.additionalConstraints
+      ).toEqual({ R1: { definition: "mine" } })
     )
-    expect(await screen.findByRole("link", { name: "B" })).toBeInTheDocument()
-    expect((await loadAllMigs()).map((m) => m.name)).toEqual(["B"])
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
   it("Upload as new keeps a child under the parent it was uploaded with", async () => {

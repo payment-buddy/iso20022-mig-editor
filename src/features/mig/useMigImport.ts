@@ -10,7 +10,6 @@ import {
 import { adoptMigDocuments } from "@/core/mig/migDocument"
 import { getMigKey } from "@/core/mig/migKey"
 import { normalizeMig } from "@/core/mig/normalizeMig"
-import { rejectRuleNameClashes } from "@/core/mig/ruleNameClash"
 import { saveMig } from "@/core/storage/migStore"
 import type {
   ERepository,
@@ -63,8 +62,8 @@ export interface MigImport {
 }
 
 /**
- * The MIG list's upload flow: parse the files, refuse what adds a rule under
- * a standard rule's name and what repeats within the upload, stop for the user when something collides with a stored MIG, then
+ * The MIG list's upload flow: parse the files, refuse what repeats within the
+ * upload, stop for the user when something collides with a stored MIG, then
  * adopt, normalize and save. `onImported` runs after a save that stays on the
  * list (a single clean import navigates to its editor instead).
  */
@@ -110,16 +109,10 @@ export function useMigImport(
         for (const doc of parsed) parsedDocs.push({ doc, source: file.name })
         for (const error of errors) problems.push(`${file.name}: ${error}`)
       }
-      // An added rule under a standard rule's name could not be told from it
-      // once stored; refuse the document while the file is still at hand to fix.
-      const { entries: sound, errors: clashes } = rejectRuleNameClashes(
-        parsedDocs,
-        repo
-      )
-      problems.push(...clashes)
       // A key repeated within the upload would be stored twice under one
       // name:version; refuse those before anything else looks at the batch.
-      const { docs: incoming, errors: repeated } = rejectRepeatedKeys(sound)
+      const { docs: incoming, errors: repeated } =
+        rejectRepeatedKeys(parsedDocs)
       problems.push(...repeated)
       // Defer the import to the user when any incoming MIG collides with a stored
       // one; otherwise save straight away.
@@ -130,7 +123,7 @@ export function useMigImport(
       }
       commit(incoming, problems, openKeyForImport(incoming, incoming, problems))
     },
-    [migs, repo, commit]
+    [migs, commit]
   )
 
   const resolve = (resolution: DuplicateResolution) => {

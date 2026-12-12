@@ -123,7 +123,8 @@ constraintOverrides:      # map; overlays on standard/inherited constraints, key
   disables one of its **own** added rules with `enabled: false` (kept in the file but not enforced) — the off switch sits
   on the constraint itself, not in a `constraintOverrides` entry (that map is only for standard/inherited rules). `true`
   is the default and never written. A name must not be that of a **standard (ISO)** constraint of the same element:
-  rules are addressed by name alone, so the import refuses such a document. Repeating the name of a rule a *parent* MIG
+  rules are addressed by name alone. Such a document still imports; the validator flags the clash and the editor offers
+  to rename the added rule. Repeating the name of a rule a *parent* MIG
   added is allowed — that redeclares it.
 - `constraintOverrides` overlay fields onto a **standard (ISO) or inherited** constraint of the same name (it does not
   create one): `definition` and `expression` are tri-state (§5), plus a `disabled` **bool** (`true` skips the rule
