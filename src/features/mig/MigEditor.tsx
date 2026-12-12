@@ -103,6 +103,7 @@ export function MigEditor({
     mig,
     allMigs,
     staleInOtherTab,
+    deletedElsewhere,
     saveState,
     reload,
     apply: applyMig,
@@ -126,7 +127,11 @@ export function MigEditor({
   // Auto-snapshot edits into the MIG's revision history (debounced; flushes on
   // unmount). History follows the MIG's stable id, so a rename doesn't move it;
   // `flushRevisions` still lets the rename flow commit before the route changes.
-  const flushRevisions = useRevisionSnapshots(mig?.id ?? null, mig)
+  // A MIG deleted elsewhere takes no more snapshots: its history went with it.
+  const flushRevisions = useRevisionSnapshots(
+    deletedElsewhere ? null : (mig?.id ?? null),
+    mig
+  )
 
   // One memoized projection per edit — the single source every read-side
   // consumer folds over (tree, detail panels, diagnostics, instance
@@ -497,15 +502,14 @@ export function MigEditor({
         </div>
       </div>
 
-      {staleInOtherTab && (
-        // `role="status"` (not Alert's default `alert`): another tab's write is
-        // worth knowing about but nothing is broken here, so it should wait its
-        // turn rather than interrupt.
+      {deletedElsewhere ? (
+        // Takes the stale banner's place: there is no stored version left to
+        // overwrite. The edits stay on screen so they can still be downloaded.
         <Alert variant="warning" role="status">
           <WarningIcon aria-hidden />
           <AlertTitle>
-            This MIG changed in another tab. Saving here overwrites that
-            version.
+            This MIG was deleted in another tab. Changes made here are no longer
+            saved — download it to keep a copy.
           </AlertTitle>
           <AlertAction>
             <Button variant="outline" size="sm" onClick={reload}>
@@ -513,6 +517,24 @@ export function MigEditor({
             </Button>
           </AlertAction>
         </Alert>
+      ) : (
+        staleInOtherTab && (
+          // `role="status"` (not Alert's default `alert`): another tab's write is
+          // worth knowing about but nothing is broken here, so it should wait its
+          // turn rather than interrupt.
+          <Alert variant="warning" role="status">
+            <WarningIcon aria-hidden />
+            <AlertTitle>
+              This MIG changed in another tab. Saving here overwrites that
+              version.
+            </AlertTitle>
+            <AlertAction>
+              <Button variant="outline" size="sm" onClick={reload}>
+                Reload
+              </Button>
+            </AlertAction>
+          </Alert>
+        )
       )}
 
       {/* The inheritance chain: ISO → ancestors → this MIG. Hovering a layer

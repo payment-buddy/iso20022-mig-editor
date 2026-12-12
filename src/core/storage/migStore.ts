@@ -17,6 +17,28 @@ export async function saveMig(mig: MessageImplementationGuide): Promise<void> {
   publishChange({ store: STORE_MIG, id: mig.id })
 }
 
+/**
+ * Write a MIG that is expected to be stored already — what an open editor
+ * does. Resolves `false`, having written nothing, when no record is stored
+ * under its id: the MIG was deleted, trashed, or displaced by a restore from
+ * the trash since it was loaded, and a plain `saveMig` would quietly bring it
+ * back (next to whatever now holds its `name:version`). The check and the
+ * write share one transaction, so a delete cannot slip in between.
+ */
+export async function updateMig(
+  mig: MessageImplementationGuide
+): Promise<boolean> {
+  const found = await withStores([STORE_MIG], "readwrite", async (stores) => {
+    const store = stores[STORE_MIG]
+    const key = await request<IDBValidKey | undefined>(store.getKey(mig.id))
+    if (key === undefined) return false
+    store.put(migRecord(mig), mig.id)
+    return true
+  })
+  if (found) publishChange({ store: STORE_MIG, id: mig.id })
+  return found
+}
+
 /** Load every stored MIG. */
 export async function loadAllMigs(): Promise<MessageImplementationGuide[]> {
   const records = await withStore<MigRecord[]>(STORE_MIG, (s) => s.getAll())

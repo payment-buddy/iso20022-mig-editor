@@ -8,6 +8,7 @@ import {
   loadMig,
   loadMigByKey,
   saveMig,
+  updateMig,
 } from "./migStore"
 
 function makeMig(
@@ -76,6 +77,27 @@ describe("MIG persistence", () => {
     await saveMig(makeMig("id-1", "EPC", "1.0"))
     await saveMig(makeMig("id-2", "EPC", "2.0"))
     expect(await loadAllMigs()).toHaveLength(2)
+  })
+
+  it("updates a MIG that is stored", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    const updated = await updateMig({
+      ...makeMig("id-epc", "EPC", "1.0"),
+      description: "edited",
+    })
+    expect(updated).toBe(true)
+    expect((await loadMig("id-epc"))?.description).toBe("edited")
+  })
+
+  it("refuses to update a MIG that is gone, rather than re-create it", async () => {
+    await saveMig(makeMig("id-epc", "EPC", "1.0"))
+    await deleteMig("id-epc")
+    const updated = await updateMig({
+      ...makeMig("id-epc", "EPC", "1.0"),
+      description: "edited after the delete",
+    })
+    expect(updated).toBe(false)
+    expect(await loadAllMigs()).toEqual([])
   })
 
   it("deletes a MIG by id", async () => {

@@ -12,7 +12,8 @@ const DEBOUNCE_MS = 1500
  * it's stored (as the first revision) only once a real edit lands, so a view-only
  * open creates nothing. Returns `flush` so the rename flow can commit before it
  * re-routes. History is keyed by the MIG's stable `id`, so a rename leaves it
- * exactly where it is; `null` (no MIG loaded) disables snapshotting.
+ * exactly where it is; `null` (no MIG loaded, or the MIG is gone from storage)
+ * disables snapshotting.
  */
 export function useRevisionSnapshots(
   migId: string | null,
@@ -97,8 +98,15 @@ export function useRevisionSnapshots(
     timerRef.current = setTimeout(() => void flush(), DEBOUNCE_MS)
   }, [mig, flush])
 
-  // Commit a pending burst when the editor unmounts (navigate away).
-  useEffect(() => () => void flush(), [flush])
+  // Commit a pending burst when the editor unmounts (navigate away). Through a
+  // ref, so it is the *current* flush that runs: when `migId` turns `null`
+  // because the MIG was deleted elsewhere, a pending burst must be dropped, not
+  // committed under the id of a MIG that no longer exists.
+  const flushRef = useRef(flush)
+  useEffect(() => {
+    flushRef.current = flush
+  }, [flush])
+  useEffect(() => () => void flushRef.current(), [])
 
   return flush
 }

@@ -12,7 +12,13 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import {
+  deleteMig,
+  loadAllMigs,
+  loadMigByKey,
+  saveMig,
+  updateMig,
+} from "@/core/storage/migStore"
 import { loadRevisions } from "@/core/storage/revisionStore"
 import { getMigKey } from "@/core/mig/migKey"
 import type {
@@ -37,11 +43,11 @@ vi.mock("./downloadMigs", () => ({
   downloadMigExcel: vi.fn(),
 }))
 
-// Wrap (not replace) saveMig so the save-indicator tests below can hold one
+// Wrap (not replace) updateMig so the save-indicator tests below can hold one
 // write open, or fail it, without touching the rest (which save for real).
 vi.mock("@/core/storage/migStore", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/core/storage/migStore")>()
-  return { ...mod, saveMig: vi.fn(mod.saveMig) }
+  return { ...mod, updateMig: vi.fn(mod.updateMig) }
 })
 
 // Wrap (not replace) projectMig so the "renders never re-merge" test below can
@@ -400,8 +406,8 @@ describe("MigEditor", () => {
 
     // Hold the write open so the in-flight state is deterministic.
     let fail!: (err: unknown) => void
-    vi.mocked(saveMig).mockReturnValueOnce(
-      new Promise<void>((_, reject) => {
+    vi.mocked(updateMig).mockReturnValueOnce(
+      new Promise<boolean>((_, reject) => {
         fail = reject
       })
     )
@@ -2647,7 +2653,7 @@ describe("MigEditor", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    vi.mocked(saveMig).mockRejectedValueOnce(new Error("QuotaExceededError"))
+    vi.mocked(updateMig).mockRejectedValueOnce(new Error("QuotaExceededError"))
 
     await user.click(screen.getByRole("button", { name: "Edit MIG name" }))
     const input = screen.getByRole("textbox", { name: "MIG name" })
@@ -2900,6 +2906,56 @@ describe("MigEditor — multi-tab safety", () => {
       expect(screen.queryByRole("status")).not.toBeInTheDocument()
     )
     expect(screen.getByText("from the other tab")).toBeInTheDocument()
+  })
+
+  it("says so when this MIG was deleted elsewhere", async () => {
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    await deleteMig(MIG.id)
+    const bc = new BroadcastChannel("iso20022-storage")
+    bc.postMessage({ store: "mig", id: MIG.id, deleted: true })
+    bc.close()
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /deleted in another tab/i
+    )
+  })
+
+  it("does not re-create a MIG deleted elsewhere, even unannounced", async () => {
+    const user = userEvent.setup()
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {})
+    await saveMig(MIG)
+    const { unmount } = render(
+      <MigEditor migKey={getMigKey(MIG)} repo={REPO} />
+    )
+    await screen.findByRole("treeitem", { name: "Document" })
+
+    // Gone from storage, and no announcement reaches this "tab" (a channel
+    // never echoes to its own context) — the worst case: the editor can only
+    // find out from the store.
+    await deleteMig(MIG.id)
+
+    await user.click(screen.getByRole("button", { name: "Edit Description" }))
+    await user.type(
+      screen.getByRole("textbox", { name: "Description" }),
+      "typed after the delete"
+    )
+    await user.tab() // blur commits
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      /deleted in another tab/i
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent("Not saved")
+    // The edit is still on screen, to be downloaded — but not in storage, and
+    // leaving the editor files no revision under the dead id either.
+    expect(screen.getByText("typed after the delete")).toBeInTheDocument()
+    expect(await loadAllMigs()).toEqual([])
+    unmount()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(await loadRevisions(MIG.id)).toEqual([])
+    logged.mockRestore()
   })
 
   it("stays quiet when the change is to a different MIG", async () => {
