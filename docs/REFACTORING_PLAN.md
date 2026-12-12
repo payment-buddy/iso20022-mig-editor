@@ -11,12 +11,29 @@
 > The MIG YAML format ([MIG_FORMAT.md](./MIG_FORMAT.md), `formatVersion: 1`)
 > does not change at any stage.
 >
-> **Amendment (2026-08-05):** before Stage 2 landed, the format itself was
+> **Amendment (2026-07-04):** before Stage 2 landed, the format itself was
 > rebuilt once (pre-ship, no users): files became sorted multi-document YAML
 > streams with per-MIG schema ordering and alphabetical annotation maps, the
 > array form was removed, and `formatVersion` is now enforced on import. The
 > golden corpus was regenerated once for this sanctioned change; the
 > no-format-change rule applies from that baseline onward.
+>
+> **Second amendment (2026-07-05):** the corpus was regenerated once more,
+> between Stages 5 and 6 — an exported file no longer opens with `---`
+> (`0d95e88`; only the second and later documents of a stream carry the
+> marker). Import was unaffected and older files still parse. Nothing since
+> has changed the bytes the serializer writes.
+>
+> **Status (reviewed 2026-12-12 against `ae61538`): complete.** All seven
+> stages (0–6) landed on 2026-07-04 and 2026-07-05. This document is now the
+> record of that refactor, not a to-do list: the stage bullets are the plan as
+> written, the block-quoted notes under each heading say what was actually
+> built, and a **Since** note marks where later work has overtaken a stage
+> note. Work after the refactor is planned in
+> [IMPROVEMENT_PLAN.md](./IMPROVEMENT_PLAN.md); the current architecture is
+> described in the root `CLAUDE.md`. (The stage dates in earlier revisions of
+> this file read 2026-08-05/06; they were a month off and have been corrected
+> to the commit dates.)
 
 ---
 
@@ -35,6 +52,13 @@
   serialize byte-identically after every stage (Stage 1 creates it).
 - Perf budget from Stage 3 on: projecting a `pacs.008`-sized tree < 100 ms;
   tree interaction never re-merges the chain per render.
+
+> **As built:** the second half holds — the editor computes one memoized
+> projection per edit. The first half is not what the suite enforces:
+> `projectMig.perf.test.ts` asserts 500 ms for a 4-deep chain over 500
+> elements, where `pacs.008` has about 2 600. So "the budget holds" in the
+> stage notes below means "nothing felt slow", not "measured under 100 ms".
+> Sizing that test realistically is IMPROVEMENT_PLAN Stage 5, item 2.
 
 ---
 
@@ -67,6 +91,16 @@ export const FIELDS: { [K in FieldKey]: FieldSpec<…> }
 `ElementOverride` stays shape-compatible with v1 (a compile-time assertion
 guards it), but every hand-written field list is replaced by a derivation
 from `FIELDS`.
+
+> **As built** (`core/model/fields.ts` is authoritative; the sketch above is
+> the plan). `FieldSpec` is not generic — values are the one union
+> `FieldValue`. There is no `serializationOrder`: the order *is* the order of
+> the `FIELD_SPECS` array, from which `FIELDS`, `FIELD_KEYS` and
+> `migConstants.ts` derive. There is no `classify`: the spec carries the
+> inputs (`tightenDir`, `constraining`, plus `range` for the empty-range
+> check and `typeFacet` for the Excel type row) and `diff.ts` does the
+> classifying. The compile-time assertion is an exhaustiveness check — every
+> `ElementOverride` key is a registry field or one of the three composites.
 
 ### 1.2 One provenance-carrying projection
 
@@ -104,6 +138,20 @@ path→node map built alongside, and cuts recursion on type re-entry (the v1
 element graph is a shared DAG). It is a computed view — never stored; the
 stored MIG remains the minimal declared overrides exactly as today.
 
+> **As built** (`core/mig/projectMig.ts` is authoritative). The result type
+> is `MigProjection`, not `MigTree`: `root`, the `byPath` map, `layers`,
+> `leafDepth`, the `chain`, `missingParent` (passed in as a third argument,
+> from `resolveParentChain`), the chain's annotation-name lists, and
+> `orphans` — override paths this message version doesn't have, each with
+> its merged override. `MigNode` also carries `ref`, the structured
+> `ElementPath` (Stage 5). `Projected.stack` holds `FieldTouch` entries and
+> `projectedBelow(p, depth)` reads the value in force below a layer — the
+> detail panel's reset baseline. A `ProjectedConstraint` names the layer
+> whose declaration is in force (`declaredBy`) and every layer overlaying it
+> (`overlaidBy`). The fold itself (`overrideFold.ts`) is not reachable from a
+> projection: it sits in a module-private `WeakMap` for
+> `flattenOverridesBelow` alone.
+
 Everything downstream — tree rows, detail panels, changes panel,
 diagnostics, instance validation, Markdown/Excel, the ISO diff — becomes a
 fold over `MigNode`, replacing v1's ~9 parallel representations.
@@ -112,7 +160,12 @@ fold over `MigNode`, replacing v1's ~9 parallel representations.
 
 ## 2. Stages
 
-### Stage 0 — Guardrails *(S)*
+### Stage 0 — Guardrails *(S)* ✅ **done 2026-07-04**
+
+> Landed as specified (`fcd46c0`): three golden files under
+> `core/mig/__fixtures__/` checked by `serializeMig.golden.test.ts`, and
+> `effectiveMig.perf.test.ts` as the merge baseline. No interpretation note
+> was written at the time; this one was added in the 2026-12-12 review.
 
 - Golden YAML corpus: check in fixture MIGs (real-shaped, covering nulls,
   annotations, constraint overlays, deep chains) + a test asserting
@@ -121,7 +174,20 @@ fold over `MigNode`, replacing v1's ~9 parallel representations.
   message, as a baseline to compare Stage 2/3 against.
 - **Exit:** corpus test green against current code.
 
-### Stage 1 — Field registry *(M)*
+### Stage 1 — Field registry *(M)* ✅ **done 2026-07-04**
+
+> Landed in one commit (`1369a7b`); no interpretation note was written at
+> the time, so this one (2026-12-12) records only what the code shows. The
+> two helpers are named `fieldBaseline(field, element, inherited)` and
+> `fieldValue(field, element, ...layers)`, not `baselineOf` /
+> `effectiveValue`. `baseline.ts` was deleted. The import schema's field
+> block is typed against `FieldKey` rather than generated from the registry.
+> See the §1.1 note for how the spec itself differs from the sketch; later
+> stages added to it (`render` in Stage 3, `constraining` in Stage 4).
+>
+> **Since:** the import schema checks values as well as shape, and reads an
+> empty list as absent (`473e0c4`, IMPROVEMENT_PLAN 3.8); `allowedValues:
+> null` removes the value restriction outright (`c4f8d3b`).
 
 Replace the ~8 hand-written field lists with derivations from
 `core/model/fields.ts`:
@@ -150,7 +216,7 @@ Also in this stage (small, enabled by the registry):
 - **Exit:** all v1 tests + golden corpus pass; the duplicate lists are
   deleted, not deprecated.
 
-### Stage 2 — Provenance projection *(L — the pivotal stage)* ✅ **done 2026-08-05**
+### Stage 2 — Provenance projection *(L — the pivotal stage)* ✅ **done 2026-07-04**
 
 > Landed as specified, with two recorded interpretation notes:
 > `validateInstance` keeps its `(root, message, effectiveOverrides)` signature
@@ -160,6 +226,13 @@ Also in this stage (small, enabled by the registry):
 > the way (beyond the plan): provenance dots name the specific contributing
 > MIG, and `ElementTree.test.tsx` is the tree's first direct unit net (the
 > Stage 3 parity baseline).
+>
+> **Since:** the instance validator did not move in Stage 4. It kept taking a
+> flattened override map until 2026-12-11 (`9def4a0`), when it became
+> `validateMessageInstance(root, projection)` walking `MigNode`, and its
+> separate constraint resolver (`constraints.ts`) was deleted — the last
+> consumer to stop reading a flattened map. `ElementTree.test.tsx` was ported
+> to `features/tree/TreeView.test.tsx` in Stage 3.
 
 - Implement `projectMig` (§1.2) in `core/mig/`, built on the existing
   chain-resolution (`resolveParentChain` stays). The merge fold records
@@ -185,7 +258,7 @@ Also in this stage (small, enabled by the registry):
   null-removal, disable/re-enable, annotation overlays); perf test shows
   editor renders no longer re-merge; golden corpus unchanged.
 
-### Stage 3 — Provenance & overview UX *(L)* ✅ **done 2026-08-05**
+### Stage 3 — Provenance & overview UX *(L)* ✅ **done 2026-07-05**
 
 > Landed as specified, with interpretation notes: rows were fast enough
 > without virtualization (the Stage 0 perf budget holds), so `TreeView` is
@@ -207,7 +280,7 @@ Also in this stage (small, enabled by the registry):
 > were rewritten against chips/deltas — the tint's replacement is exactly
 > this stage's intent.
 >
-> **Row delta text, removed (2026-08-06).** `elementDeltas` and the row's
+> **Row delta text, removed (2026-07-05).** `elementDeltas` and the row's
 > secondary text are gone; the rows keep the effective cardinality, the
 > exclusion strikethrough+badge, and the layer chips. The chip already answers
 > "did this change, and who changed it", which is what a tree is good at; the
@@ -215,6 +288,29 @@ Also in this stage (small, enabled by the registry):
 > the label they annotate, and both the detail panel (with the blame popover)
 > and the Changes panel say it in full. `FieldSpec.render` keeps its other
 > consumers (blame popover, Changes panel, diff, override search).
+>
+> **Since** (see IMPROVEMENT_PLAN Stage 2 for the reasoning):
+>
+> - **Rules are no longer tree rows** (`56bce77`, 2026-12-11). Rows are
+>   elements only; an element's rules are listed at the bottom of its detail
+>   panel (`ConstraintList.tsx`), a row's chips cover its rules as well, and
+>   selecting a rule ref (`<element>#<rule>`) selects the element and opens
+>   the rule there. In the filter, a matching rule keeps its *element*.
+> - **The Changes panel is a non-modal side sheet**, not a docked side/bottom
+>   pane, so its entries select in the tree behind it.
+> - **The chain bar** no longer repeats this MIG's name (`55f2a9f`), and its
+>   ⓪ ISO segment opens the message in the read-only explorer (`646ae19`).
+> - **Undo/redo's "session store"** is module state keyed by MIG key
+>   (`editorHistory.ts`, carried across a rename by `moveEditorHistory`),
+>   deliberately not persisted; the editor reaches it through
+>   `useEditorHistory`.
+> - **Virtualization is back on the table.** "Fast enough" was a judgement,
+>   not a measurement (see the §0 note): expand-all on `pacs.008` mounts
+>   about 2 600 rows. IMPROVEMENT_PLAN 2.2 plans windowing over the existing
+>   flat row list.
+> - The single-letter jump keys still fire while a dialog or menu is open,
+>   and `/` misses on layouts where it is a shifted key (IMPROVEMENT_PLAN
+>   2.10, open).
 
 The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 (960 lines) is **replaced**, not massaged:
@@ -248,7 +344,7 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** spec §3.3/§3.5 must-items demoable; component tests for chips,
   blame stack, layer filter, keymap; old `ElementTree.tsx` deleted.
 
-### Stage 4 — One diff engine *(M)* ✅ **done 2026-08-06**
+### Stage 4 — One diff engine *(M)* ✅ **done 2026-07-05**
 
 > Landed as specified, with interpretation notes. The projection mode is
 > `diffProjection(projection)` — a projection against the ISO baseline it
@@ -299,7 +395,7 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** diff parity tests vs v1 outputs for non-overlay cases; new
   tests for the overlay cases; golden corpus unchanged.
 
-### Stage 5 — Identity, paths, storage v3 *(M/L, the only stage with data migration)* ✅ **done 2026-08-06**
+### Stage 5 — Identity, paths, storage v3 *(M/L, the only stage with data migration)* ✅ **done 2026-07-05**
 
 > Landed as specified, with interpretation notes. The file/storage split is
 > explicit in the type system: `MigDocument` (no id, parent by `name:version`)
@@ -332,6 +428,27 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > did **not** tighten onto `ElementPath` — its paths are *relative* to a context
 > node, a different thing from the absolute paths this stage typed, and forcing
 > them together would have muddied both.
+>
+> **Since:** two of this stage's pieces are thinner than the bullets and the
+> note above suggest.
+>
+> - **`ConstraintRef` is not a type any more.** The interface was removed as
+>   dead code (`ea6c281`); the namespace is carried by the spelling —
+>   `constraintPath` writes `<element>#<rule>`, `parseNodeRef` reads it back
+>   as a `NodeRef`.
+> - **`rev` is written and announced, but nothing reads it.** `saveMig` bumps
+>   it and every `BroadcastChannel` message carries it; the editor's
+>   stale-in-another-tab flag works from the message arriving at all (a
+>   channel never delivers to the tab that posted). So the "tell a write I
+>   haven't seen from one this tab made" reasoning describes the channel, not
+>   the stamp. It is kept as the likely reader for the trash-restore race
+>   (IMPROVEMENT_PLAN 3.4).
+> - Open and upgrade still have no `onblocked` / `onversionchange` handling,
+>   so the next schema bump can leave a tab on the old build blocking the new
+>   one (IMPROVEMENT_PLAN 3.11) — a precondition for any v4 migration.
+> - The migration test builds its v1 and v2 databases in the test rather
+>   than loading a dump of a real one, and since `dbb25e7` also covers a
+>   transform that fails midway (the database reads back at version 2).
 
 - **Stable MIG id:** `id` (UUID) becomes the storage key; `name:version`
   stays the human identity (URLs, YAML, uniqueness); parent links by id in
@@ -355,11 +472,11 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 - **Exit:** migration fixture test; rename is a single transaction; all
   cross-store flows (trash/restore/import) atomic.
 
-### Stage 6 — Remaining spec features & polish *(M)* ✅ **done 2026-08-06**
+### Stage 6 — Remaining spec features & polish *(M)* ✅ **done 2026-07-05**
 
 > Landed as specified except item 5, which was declined on its own terms (see
 > below). Item 1, the **re-base assistant**, and the bulk-subtree half of item 4
-> were built as specified and then **removed again on 2026-08-06** — see the
+> were built as specified and then **removed again on 2026-07-05** — see the
 > notes at the end of this stage. Interpretation notes:
 >
 > **Override-state search** landed on two surfaces with different scopes, because
@@ -382,7 +499,7 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > `maxOccurs: 0` (ISO's convention already removes the descendants, so writing 0
 > on each would bloat the document without saying anything new), while restoring
 > was the sweep that cleared an over-eager exclusion pass. Only this MIG's own
-> overrides were touched. They were **removed again on 2026-08-06** — see the
+> overrides were touched. They were **removed again on 2026-07-05** — see the
 > note at the end of this stage. The **breadcrumb** lives in `TreeView`, so the
 > read-only explorer gets it too.
 >
@@ -400,7 +517,7 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > didn't also set. Import has always been exposed to this. A MIG can never
 > legitimately inherit from itself, so the chain now excludes it outright.
 >
-> **Re-base, removed (2026-08-06).** The assistant shipped and was then deleted
+> **Re-base, removed (2026-07-05).** The assistant shipped and was then deleted
 > whole — `core/mig/rebase.ts`, `features/mig/MigRebase.tsx`, the
 > `#rebase/<name:version>` route, and `diff.ts`'s `diffProjections` (its only
 > caller, so the diff engine is back to two entry points). The feature was
@@ -416,7 +533,7 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > caller. Orphaned override paths are still detected — see the diagnostics
 > banner — they just aren't a migration flow.
 >
-> **Bulk subtree exclude/restore, removed (2026-08-06).** `core/mig/subtree.ts`
+> **Bulk subtree exclude/restore, removed (2026-07-05).** `core/mig/subtree.ts`
 > and the detail panel's two buttons are gone. Excluding a branch was never more
 > than `maxOccurs: 0` on its root — the field edit the detail panel already
 > offers — so the action bought a label, not a capability; and the restore sweep
@@ -424,6 +541,27 @@ The user-visible payoff; spec §3.3 + §3.5. This is where `ElementTree.tsx`
 > Nothing else consumed the module, and the semantics it relied on are ISO's,
 > not ours: `maxOccurs: 0` still removes an element and everything beneath it,
 > and the projection still reads that as `ProjectedExclusion.viaAncestor`.
+>
+> **Since:**
+>
+> - **Per-layer instance validation projects the prefix** (`9def4a0`): the
+>   dialog calls `projectMig(message, chain.slice(0, depth))` and validates
+>   against that, instead of flattening the fold below a layer.
+>   `flattenOverridesBelow` survives with one caller, `validateMig.ts`, for
+>   the inherited view a consistency check compares against.
+> - **Override-state search in the tree:** with rules out of the tree (see
+>   Stage 3), "a field query never keeps a constraint row" now reads "a field
+>   query never matches a rule", so it cannot keep an element on a rule's
+>   account.
+> - **Item 5 was reopened, then postponed.** "Nothing warrants it" was said
+>   before anyone measured: the repository is one ~83 MB record, deserialised
+>   in full on every start, even for the MIG list (IMPROVEMENT_PLAN 5.2). The
+>   async-accessor cost named below is still the reason it waits, along with
+>   the missing `onblocked` handling (Stage 5 note). What did land instead:
+>   the upload parses and writes in a Worker (`2fd1cbd`).
+> - **An explicit exclude action is proposed again** (IMPROVEMENT_PLAN 2.7) —
+>   one action on one element, still `maxOccurs: 0` underneath, because users
+>   don't find the field edit. Not the subtree sweep removed here.
 
 In value order, each independent:
 
@@ -464,8 +602,15 @@ In value order, each independent:
   shapes are untouched.)
 - Tri-state override semantics and key-presence merging.
 - Advisory-only validation philosophy; autosave; append-only revisions.
-- The e-Repository SAX parser (Stage 6.5 may re-shape its *output*
-  storage, not its parsing).
+- The e-Repository SAX parser (Stage 6 item 5 could have re-shaped its
+  *output* storage, not its parsing — and was declined). After the refactor
+  the parser moved into a Worker and gained an empty-upload check; its
+  parsing is otherwise as it was.
+
+The same list holds after the refactor, with the exceptions the amendments
+and **Since** notes record: the leading `---`, rule deep links, and the
+expression engine's per-run compile caches (IMPROVEMENT_PLAN Stage 5), which
+changed its speed and not its language.
 
 ## 4. Risks
 
@@ -476,3 +621,14 @@ In value order, each independent:
 | Behavior drift hidden by test edits          | Intentional changes are enumerated per stage (1: nullable lists; 4: overlay diffs, layer names in Markdown); any other test edit is a red flag in review |
 | Storage migration bugs                       | Stage 5 keeps old stores until verify; backup path first; fixture-dump test |
 | Layer palette unreadable for deep chains     | Chips carry ordinals and names, color is redundant by design; >5 layers falls back to neutral chips + names |
+
+**How they turned out.** No stage ended with dual paths; the one consumer
+that outlived its stage was the instance validator (Stage 2 note). The
+projection is memoized per edit, but neither *structural sharing on
+re-project* nor row virtualization was built, and the perf test is too small
+to say whether they are needed (§0 note). The behaviour changes that went
+beyond the two enumerated here are listed in the Stage 3 and 4 notes; whether
+any other test edit slipped through was not re-audited. The migration ran
+inside the `versionchange` transaction rather than beside kept-old stores
+(Stage 5 note). The palette falls back to neutral chips beyond five
+ancestors, as planned (`features/tree/layers.ts`).
