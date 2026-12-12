@@ -1,6 +1,8 @@
 import { Unzip, UnzipInflate } from "fflate"
 
-const ENTRY_SUFFIX = ".iso20022"
+/** The repository's extension, in whatever letter case the archive has it. */
+const isRepositoryEntry = (name: string) =>
+  name.toLowerCase().endsWith(".iso20022")
 
 /** Stream the `.iso20022` entry of a zip, inflated. */
 export function unzipToStream(zipFile: File): ReadableStream<Uint8Array> {
@@ -15,7 +17,7 @@ export function unzipToStream(zipFile: File): ReadableStream<Uint8Array> {
   let found = false
 
   unzipper.onfile = (entry) => {
-    if (!entry.name.endsWith(ENTRY_SUFFIX)) return
+    if (!isRepositoryEntry(entry.name)) return
     found = true
     entry.ondata = (err, data, final) => {
       if (err) {
@@ -86,7 +88,7 @@ export async function zipEntrySize(zipFile: File): Promise<number | null> {
     const name = decoder.decode(
       new Uint8Array(directory.buffer, at + 46, nameLength)
     )
-    if (name.endsWith(ENTRY_SUFFIX)) {
+    if (isRepositoryEntry(name)) {
       const uncompressed = directory.getUint32(at + 24, true)
       return uncompressed === ZIP64 ? null : uncompressed
     }

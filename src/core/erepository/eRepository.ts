@@ -325,7 +325,7 @@ export async function parseRepository(
 
   // Progress is measured in bytes of XML consumed: the file's own size, or for
   // a zip the uncompressed size its central directory records.
-  const isZip = file.name.endsWith(".zip")
+  const isZip = file.name.toLowerCase().endsWith(".zip")
   const totalBytes = isZip ? await zipEntrySize(file) : file.size
   let readBytes = 0
   const stream = isZip ? unzipToStream(file) : file.stream()

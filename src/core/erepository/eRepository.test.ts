@@ -465,6 +465,19 @@ describe("parseRepository from a zip", () => {
     expect(repo.businessAreas).toHaveLength(1)
     expect(fractions.at(-1)).toBe(1)
   })
+
+  it("takes the extensions in any letter case", async () => {
+    const zipped = zipSync({
+      "REPO.ISO20022": new TextEncoder().encode(MINIMAL_XML),
+    })
+    const fractions: (number | null)[] = []
+    const repo = await parseRepository(
+      new File([zipped.slice()], "REPO.ZIP"),
+      (fraction) => fractions.push(fraction)
+    )
+    expect(repo.businessAreas).toHaveLength(1)
+    expect(fractions.at(-1)).toBe(1)
+  })
 })
 
 /** A file whose stream hands the parser `size` bytes at a time. */
