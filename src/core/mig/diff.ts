@@ -1,4 +1,4 @@
-// The one diff engine (REFACTORING_PLAN.md §2, Stage 4) — the single place
+// The one diff engine — the single place
 // that answers "what is different here, and in which direction".
 //
 // Two entry points share one `FieldChange` model:

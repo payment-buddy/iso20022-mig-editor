@@ -1,5 +1,5 @@
 // The field registry — the single source of truth for every overridable
-// element field (REFACTORING_PLAN.md §1.1). Everything any consumer needs to
+// element field. Everything any consumer needs to
 // know about a field is declared here once: its display label, value kind,
 // serialization order, base-type applicability, ISO baseline (including the
 // `length` → min/max fallback), and — for numeric facets — which direction

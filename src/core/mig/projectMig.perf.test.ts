@@ -1,5 +1,4 @@
-// Performance budget for the provenance projection (REFACTORING_PLAN.md
-// Stage 2; Stage 3 tightens toward < 100 ms). Same chain shape as
+// Performance budget for the provenance projection. Same chain shape as
 // effectiveMig.perf.test.ts — a 4-deep rulebook chain touching 500 paths —
 // but projected against a message tree carrying every one of those paths, so
 // the document-order walk and per-node field projection are both exercised.

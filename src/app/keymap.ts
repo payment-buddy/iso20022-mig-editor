@@ -1,4 +1,4 @@
-// The app-wide keyboard registry (REFACTORING_PLAN Stage 3, spec §3.10):
+// The app-wide keyboard registry (spec §3.10):
 // one window-level keydown listener dispatching to registered bindings,
 // replacing the per-component `keydown` effects (the `/`-focus effect alone
 // existed three times). Screens register bindings on mount via `useKeymap`;

@@ -21,10 +21,10 @@ import {
 import type { MessageImplementationGuide } from "@/core/types/types"
 import { TreeView, type TreeViewHandle } from "./TreeView"
 
-// The tree's direct unit net (ported from the Stage 2 ElementTree baseline):
+// The tree's direct unit net:
 // a hand-built two-layer projection — Parent → Leaf — over a small message.
-// Stage 3 replaced the own/inherited colour tints with per-layer chips
-// (ordinal glyph + named tooltip).
+// Provenance shows as per-layer chips (ordinal glyph + named tooltip), not
+// as own/inherited colour tints.
 
 const MESSAGE = messageOf(
   el("Doc", {}, [

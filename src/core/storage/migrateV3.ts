@@ -1,4 +1,4 @@
-// The v2 → v3 data transform (REFACTORING_PLAN.md Stage 5).
+// The v2 → v3 data transform.
 //
 // v1/v2 keyed MIGs — and their histories, and their trash entries — by
 // `name:version`, and a MIG named its parent by that same key. v3 keys by a

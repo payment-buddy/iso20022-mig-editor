@@ -1,4 +1,4 @@
-// Golden-corpus guardrail (REFACTORING_PLAN.md Stage 0).
+// Golden-corpus guardrail.
 //
 // The checked-in `__fixtures__/*.golden.yaml` files are the canonical
 // serialized form of representative MIGs covering every override feature:

@@ -1,4 +1,4 @@
-// The provenance-carrying projection (REFACTORING_PLAN.md §1.2) — one
+// The provenance-carrying projection — one
 // computed view of "ISO message + MIG chain" that every consumer folds over,
 // replacing the scattered effective-override reads. Computed once per edit
 // (memoized by the editor), never stored; the stored MIG remains the minimal

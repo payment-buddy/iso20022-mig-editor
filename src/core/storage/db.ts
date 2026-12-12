@@ -1,6 +1,6 @@
 // Raw IndexedDB wrapper (no dependency). One database, four object stores.
 //
-// Schema v3 (REFACTORING_PLAN.md Stage 5): MIGs are keyed by their stable `id`
+// Schema v3: MIGs are keyed by their stable `id`
 // rather than by `name:version`, revision histories are exploded into one
 // record per revision (`[migId, seq]`), and every record carries the
 // `schemaVersion` that wrote it. The v2 → v3 transform runs inside the

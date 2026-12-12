@@ -4,7 +4,7 @@
 // is never the only cue. Each identity carries that ordinal twice: bare, for
 // the circle `LayerChip` draws, and circled (⓪①★), for running text that has
 // no circle of its own. Chains deeper than the palette fall back to neutral
-// chips + names (REFACTORING_PLAN §4). Pure — no React.
+// chips + names. Pure — no React.
 
 import type { Layer } from "@/core/mig/projectMig"
 

@@ -1,8 +1,8 @@
-// Performance baseline (REFACTORING_PLAN.md Stage 0).
+// Performance baseline for the chain merge.
 //
 // Not a micro-benchmark — a generous budget that catches order-of-magnitude
 // regressions when the merge is reworked into the provenance-carrying
-// projection (Stage 2). The chain and override counts model a realistic
+// projection. The chain and override counts model a realistic
 // worst case: a 4-deep rulebook chain each touching hundreds of paths.
 
 import { describe, expect, it } from "vitest"

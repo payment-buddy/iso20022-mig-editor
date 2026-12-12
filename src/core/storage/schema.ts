@@ -1,4 +1,4 @@
-// The stored shapes — schema v3 (REFACTORING_PLAN.md Stage 5).
+// The stored shapes — schema v3.
 //
 // Kept apart from `db.ts` (the connection) so the migration can name stores and
 // build records without importing the module that opens the database.

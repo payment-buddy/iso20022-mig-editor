@@ -8,7 +8,7 @@
 //     touch wins per scalar by key-presence — never `??`; annotations
 //     accumulate per name; `additionalConstraints` union whole-entry by name,
 //     the last declaration winning; `constraintOverrides` merge per field).
-//   - `projectMig` (Stage 2) turns the same stacks into provenance-carrying
+//   - `projectMig` turns the same stacks into provenance-carrying
 //     `Projected` values without a second merge pass.
 //
 // Fidelity note: only registry fields and the composite keys are folded. A

@@ -11,7 +11,7 @@ export type RenameResult =
     }
 
 /**
- * Compute a MIG rename (a new name and/or version). Since Stage 5 the MIG's
+ * Compute a MIG rename (a new name and/or version). The MIG's
  * identity is its stable `id`, so a rename is *only* a change of the human
  * `name:version` key: the storage record keeps its key, children keep pointing
  * at the same id, and the revision history stays where it is. All that remains

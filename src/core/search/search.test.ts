@@ -3,7 +3,7 @@ import { hitTargetPath, matchesQuery, normalizeQuery } from "./search"
 
 describe("hitTargetPath", () => {
   it("targets a constraint hit's own node, in the constraint namespace", () => {
-    // `#`, not `/` — a rule is not a sibling element (Stage 5).
+    // `#`, not `/` — a rule is not a sibling element.
     expect(hitTargetPath("/Doc/Amt", "constraint", "MyRule")).toBe(
       "/Doc/Amt#MyRule"
     )

@@ -1,4 +1,4 @@
-// Structured paths into a message tree (REFACTORING_PLAN.md Stage 5).
+// Structured paths into a message tree.
 //
 // Everything that names a node — an `elementOverrides` key, a tree row, a
 // `?path=` deep link, a diagnostic — was a slash-joined string that every

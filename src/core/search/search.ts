@@ -93,7 +93,7 @@ export function constraintText(c: Constraint): string {
 
 /**
  * The tree node a hit should select. Constraint hits target the constraint node,
- * which since Stage 5 lives in its own namespace (`<element>#<rule>`, via
+ * which lives in its own namespace (`<element>#<rule>`, via
  * `constraintPath`) — spelling it with a `/` would name a sibling element that
  * doesn't exist. Every other field targets its element.
  */

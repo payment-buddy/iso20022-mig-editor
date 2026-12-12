@@ -9,7 +9,7 @@
 // `additionalConstraints` union by name (the leaf wins on a clash). Removing an
 // inherited annotation value or constraint isn't expressible.
 //
-// Since Stage 2 those semantics live in one place — `overrideFold.ts`, shared
+// Those semantics live in one place — `overrideFold.ts`, shared
 // with the provenance projection (`projectMig.ts`). What is left here is the
 // chain itself: walking parent links into a resolved chain, and flattening
 // one into the classic effective override map. Consumers that need the *whole*

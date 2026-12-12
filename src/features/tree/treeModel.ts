@@ -1,4 +1,4 @@
-// The pure view-model of the element tree (REFACTORING_PLAN Stage 3): flatten
+// The pure view-model of the element tree: flatten
 // + filter over the provenance projection's `MigNode`s, plus the per-row
 // derivations the rows render — contributing-layer depths (the chips) — and
 // the flat change list the Changes panel shows. No React, unit-tested in
