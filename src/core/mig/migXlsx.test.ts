@@ -274,6 +274,20 @@ describe("buildMigExportRows — element rows", () => {
     expect(amt.superseded).toBeUndefined()
   })
 
+  it("tints the whole subtree of an excluded element", () => {
+    const { columns, rows } = buildMigExportRows(
+      mig("M", { "/Doc/GrpHdr": { maxOccurs: 0 } }),
+      [],
+      MESSAGE
+    )
+    const kindOf = (name: string) =>
+      rows.find((r) => r.cells[col(columns, "Name")] === name)!.kind
+    expect(kindOf("GrpHdr")).toBe("excluded")
+    expect(kindOf("MsgId")).toBe("excluded")
+    expect(kindOf("Val")).toBe("excluded") // two levels down
+    expect(kindOf("Amt")).toBe("element") // a sibling is untouched
+  })
+
   it("omits the Annotations column when no element annotation names are configured", () => {
     const { columns } = buildMigExportRows(
       mig("M", { "/Doc/Amt": { annotations: { Purpose: "Payment" } } }),

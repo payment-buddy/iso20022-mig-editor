@@ -9,8 +9,8 @@
 // colors: a rule this MIG sets itself is light green (like an "added" field) and
 // a rule inherited from an ancestor MIG is light blue (like a "changed" field).
 // Removed things are light gray with muted text: a disabled rule and an element
-// excluded by the MIG (effective `maxOccurs: 0`). ISO rows left untouched by the
-// MIG are uncolored.
+// excluded by the MIG (effective `maxOccurs: 0`, on it or an ancestor). ISO
+// rows left untouched by the MIG are uncolored.
 //
 // An element row always states the ISO multiplicity and type; when the chain
 // overrides one to something else, that cell is superseded by the "Multiplicity"
@@ -58,7 +58,8 @@ import type {
 
 // Provenance of a row, driving both the Provenance column and its background tint.
 //   element   — an element row that the MIG does not exclude (uncolored)
-//   excluded  — an element the MIG removes (effective maxOccurs 0): gray + muted
+//   excluded  — an element the MIG removes (effective maxOccurs 0), or one
+//               beneath it: gray + muted
 //   iso       — an ISO rule the MIG leaves untouched (uncolored)
 //   own       — a rule this MIG sets / overlays: light green ("added")
 //   inherited — a rule inherited from an ancestor MIG: light blue ("changed")
@@ -319,11 +320,9 @@ export function buildMigExportRows(
   ) => {
     const el = node.element
     const iso = isoFacetOf(el)
-    const maxOccursP = node.fields.maxOccurs
-    const excluded =
-      maxOccursP !== undefined &&
-      maxOccursP.stack.length > 0 &&
-      maxOccursP.effective === 0
+    // In its own right or under an excluded ancestor — the projection carries
+    // exclusion down the subtree, as the tree does.
+    const excluded = node.excluded.effective
 
     // What the chain leaves in force, read from the projection — so a removed
     // limit (`null`) prints as removed, not as the ISO value it replaced.
