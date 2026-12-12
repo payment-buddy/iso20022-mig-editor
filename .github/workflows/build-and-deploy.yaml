@@ -47,6 +47,23 @@ jobs:
       - name: Build project
         run: npm run build
 
+      # The built single-file app, driven in a real browser. Ahead of the
+      # uploads, so a build that fails here is neither released nor deployed.
+      - name: Install the smoke suite's browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Browser smoke suite
+        run: npm run test:e2e
+
+      - name: Upload the smoke suite's report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
+
       # The whole of dist/, not a hand-picked copy: sw.js precaches every
       # sidecar with cache.addAll, which fails the install on a single 404.
       - name: Upload Pages artifact
