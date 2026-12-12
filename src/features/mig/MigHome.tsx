@@ -229,7 +229,11 @@ export function MigHome({ repo }: { repo: ERepository }) {
               <UploadSimpleIcon data-icon="inline-start" aria-hidden />
               Upload MIG
             </Button>
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setCreateOpen(true)}
+            >
               <PlusIcon data-icon="inline-start" aria-hidden />
               New MIG
             </Button>
