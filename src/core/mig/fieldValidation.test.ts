@@ -4,7 +4,6 @@ import {
   createExampleValidator,
   createLeafValidator,
   createValueValidator,
-  looseningWarning,
   patternWarning,
   rangeWarning,
 } from "./fieldValidation"
@@ -233,24 +232,6 @@ describe("createLeafValidator", () => {
   it("says nothing about a value that satisfies everything", () => {
     const e = el({ baseType: "Amount", minInclusive: 1, fractionDigits: 2 })
     expect(createLeafValidator(e, undefined)("12.34")).toEqual([])
-  })
-})
-
-describe("looseningWarning", () => {
-  it("warns when a min facet drops below the baseline", () => {
-    expect(looseningWarning("min occurs", 1, 0, "min")).toMatch(/below 1/i)
-    expect(looseningWarning("min occurs", 1, 1, "min")).toBeNull()
-    expect(looseningWarning("min occurs", 1, 2, "min")).toBeNull() // raising a min tightens
-  })
-
-  it("warns when a max facet rises above the baseline", () => {
-    expect(looseningWarning("max length", 35, 50, "max")).toMatch(/above 35/i)
-    expect(looseningWarning("max length", 35, 20, "max")).toBeNull() // lowering a max tightens
-  })
-
-  it("is silent when either side is unconstrained", () => {
-    expect(looseningWarning("max length", null, 50, "max")).toBeNull()
-    expect(looseningWarning("max length", 35, null, "max")).toBeNull()
   })
 })
 

@@ -4,15 +4,14 @@
 // Advisory only (all warnings). Pure. Reads the provenance projection: "own"
 // is a leaf-depth touch, the baseline is the value in force below the leaf.
 
-import {
-  createLeafValidator,
-  looseningWarning,
-  patternWarning,
-} from "./fieldValidation"
+import { createLeafValidator, patternWarning } from "./fieldValidation"
+import { looseningWarning } from "./loosening"
 import { getMigKey } from "./migKey"
 import {
+  FIELDS,
   NUMERIC_FIELD_SPECS,
   TYPE_FACET_KEYS,
+  type FieldKey,
   type FieldValue,
   type NumericFieldKey,
 } from "@/core/model/fields"
@@ -114,9 +113,10 @@ function elementDiagnostics(
   // range against its min partner when this MIG touches either side —
   // `maxOccurs: 0` only consistently excludes when min is 0 too, so an
   // exclusion that still requires the element is flagged like the others —
-  // otherwise it loosens when raised (for digits: when allowing more digits).
+  // otherwise it loosens when raised (for digits: when allowing more digits),
+  // or when the limit is taken away altogether (`loosening.ts`).
   for (const spec of NUMERIC_FIELD_SPECS) {
-    const { key, label, tightenDir, range } = spec
+    const { key, label, range } = spec
     const v = values.get(key)!
     if (range) {
       const min = values.get(range.minKey)!
@@ -135,16 +135,25 @@ function elementDiagnostics(
       }
     }
     if (ownHas(key))
-      add(
-        label,
-        looseningWarning(
-          label.toLowerCase(),
-          v.baseline,
-          v.effective,
-          tightenDir
-        ),
-        "loosening"
-      )
+      add(label, looseningWarning(key, v.baseline, v.effective), "loosening")
+  }
+
+  // The restricting fields that aren't numbers loosen one way only: by being
+  // removed over a restriction in force below. Two patterns can't be ordered,
+  // and a list is never held to the list below it (see the note further down).
+  for (const key of ["pattern", "allowedValues"] satisfies FieldKey[]) {
+    const p = node.fields[key]
+    if (!p || !ownHas(key)) continue
+    const below = projectedBelow(p, leafDepth)
+    add(
+      FIELDS[key].label,
+      looseningWarning(
+        key,
+        below.state === "iso" ? p.iso : below.value,
+        p.effective
+      ),
+      "loosening"
+    )
   }
 
   if (ownHas("pattern")) {
@@ -186,6 +195,7 @@ function elementDiagnostics(
   // code set: an override's listed codes are never checked for membership in the
   // standard set (external or not). Such lists are only validated against simple
   // facets (pattern/length) elsewhere, at edit time. See `fieldValidation.ts`.
+  // Only removing the list altogether is a loosening, flagged above.
 
   return out
 }

@@ -227,7 +227,7 @@ Design values, in priority order:
 ### 3.6 Validation (always advisory)
 
 - **must** MIG consistency validation: loosenings (min lowered, max raised,
-  digits raised, rule disabled), inverted ranges (max < min incl. exclusion
+  digits raised, a restriction removed outright, rule disabled), inverted ranges (max < min incl. exclusion
   of a required element), invalid patterns, and examples violating the
   constraints in force (facets, allowed values, inclusive range). A MIG answers
   for every violation of an example it declares itself, and — under inherited
@@ -235,6 +235,14 @@ Design values, in priority order:
   true below it is its ancestor's finding. Findings are listed in a banner and
   inline on the offending field; loosenings inline only. Allowed values are not
   checked for membership in the inherited/ISO code set.
+- **must** One loosening rule for the field warnings, the diagnostics and the
+  report's count. It judges the resulting value, not how it was written: the
+  value in force against the one a layer below (the parent chain's, or ISO for
+  a root MIG; the report compares the whole chain with ISO). "No limit" is the
+  loosest value of any restricting field, so a `null` over a limit loosens,
+  while a limit set where there was none — or put back where a parent removed
+  it — tightens and is silent. Two patterns, and two allowed-values lists, are
+  not ordered against each other.
 - **must** **Orphan** findings in the same banner: an override on a path
   this message version doesn't have, and an overlay on a rule the element
   doesn't carry. Both are inert rather than wrong, and invisible everywhere

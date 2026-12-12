@@ -173,28 +173,6 @@ export function createExampleValidator(
   return (value: string): string | null => check(value)[0] ?? null
 }
 
-/** Which direction loosens a numeric facet: a `min` dropped, or a `max` raised. */
-export type FacetDirection = "min" | "max"
-
-/**
- * Advisory warning when a numeric facet override loosens its baseline (the
- * inherited/original limit): a `min` facet below it, or a `max` facet above it.
- * `null` within the baseline, or when either side is
- * unconstrained (raising or adding a limit only tightens).
- */
-export function looseningWarning(
-  label: string,
-  baseline: number | null,
-  value: number | null,
-  dir: FacetDirection
-): string | null {
-  if (baseline === null || value === null) return null
-  if (dir === "min" ? value < baseline : value > baseline) {
-    return `Looser than the original: ${label} ${value} is ${dir === "min" ? "below" : "above"} ${baseline}.`
-  }
-  return null
-}
-
 /** Warning when a `max` is below the `min` of the same facet (an empty range). */
 export function rangeWarning(
   label: string,

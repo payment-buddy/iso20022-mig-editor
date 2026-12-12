@@ -171,6 +171,14 @@ describe("migMarkdown", () => {
     expect(md).toContain("> ⚠️ Parent `EPC:2023` is not loaded")
   })
 
+  it("counts a removed restriction as a loosening", () => {
+    const md = render([mig({ "/Doc/GrpHdr": { maxLength: null } })])
+    expect(md).toContain("| Max length | 35 | none | removed |")
+    expect(md).toContain(
+      "> ⚠️ 1 field(s) are **looser** than the ISO standard."
+    )
+  })
+
   it("states when a MIG makes no changes", () => {
     expect(render([mig({})])).toContain(
       "_This MIG makes no changes to the ISO message._"

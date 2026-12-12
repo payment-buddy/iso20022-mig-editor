@@ -139,7 +139,7 @@ describe("diffProjection — field classification against ISO", () => {
     expect(d.fields).toEqual([])
   })
 
-  it("treats an allowed-values subset as tightened, a non-subset as loosened", () => {
+  it("treats an allowed-values subset as tightened, any other list as a change", () => {
     expect(
       row(only({ "/Doc/Sts": { allowedValues: ["ACTV"] } }).fields[0])
     ).toEqual({
@@ -148,10 +148,11 @@ describe("diffProjection — field classification against ISO", () => {
       a: "ACTV, INAC, PEND",
       b: "ACTV",
     })
-    expect(
-      row(only({ "/Doc/Sts": { allowedValues: ["ACTV", "NEW"] } }).fields[0])
-        .kind
-    ).toBe("loosened")
+    // Two lists aren't ordered: a MIG may enumerate values ISO doesn't, and
+    // neither the editor nor the diagnostics call that a loosening.
+    const widened = only({ "/Doc/Sts": { allowedValues: ["ACTV", "NEW"] } })
+    expect(row(widened.fields[0]).kind).toBe("changed")
+    expect(widened.fields.map(isLoosening)).toEqual([false])
   })
 
   it("reads a cleared enumeration as 'any', not as 'none'", () => {

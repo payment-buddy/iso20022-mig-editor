@@ -1712,6 +1712,52 @@ describe("MigEditor", () => {
     )
   })
 
+  it("warns when a limit is removed, and not once it is reset", async () => {
+    const user = userEvent.setup()
+    const repo: ERepository = {
+      businessAreas: [
+        {
+          name: "A",
+          code: "a",
+          definition: "",
+          messages: [
+            {
+              name: "Msg",
+              identifier: "pacs.008.001.10",
+              shortCode: "pacs.008",
+              rootElement: el("Document", {
+                elements: [
+                  el("Amt", { baseType: "Amount", fractionDigits: 2 }),
+                ],
+              }),
+            },
+          ],
+        },
+      ],
+    }
+    await saveMig(MIG)
+    render(<MigEditor migKey={getMigKey(MIG)} repo={repo} />)
+    await screen.findByRole("treeitem", { name: "Document" })
+    await user.click(screen.getByRole("treeitem", { name: "Amt" }))
+    const panel = screen.getByRole("region", { name: /element details/i })
+
+    // Emptying the field stores `null` — no limit at all, looser than 2.
+    await user.click(
+      within(panel).getByRole("button", { name: "Edit Fraction digits" })
+    )
+    await user.clear(
+      within(panel).getByRole("spinbutton", { name: "Fraction digits" })
+    )
+    await user.tab()
+    expect(within(panel).getByRole("alert")).toHaveTextContent(
+      /looser than the original: the fraction digits limit of 2 is removed/i
+    )
+
+    // A reset drops the override, so there is nothing left to warn about.
+    await user.click(within(panel).getByRole("button", { name: /reset/i }))
+    expect(within(panel).queryByRole("alert")).not.toBeInTheDocument()
+  })
+
   it("warns when min occurs drops below the original", async () => {
     const user = userEvent.setup()
     await saveMig(MIG)

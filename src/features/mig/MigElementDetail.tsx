@@ -4,10 +4,10 @@ import type { ElementOverride } from "@/core/types/types"
 import {
   createExampleValidator,
   createValueValidator,
-  looseningWarning,
   patternWarning,
   rangeWarning,
 } from "@/core/mig/fieldValidation"
+import { looseningWarning } from "@/core/mig/loosening"
 import {
   effectiveOverrideAt,
   projectedBelow,
@@ -150,67 +150,33 @@ export function MigElementDetail({
   const totalDigits = numField("totalDigits")
   const fractionDigits = numField("fractionDigits")
 
-  // Loosening / range warnings (advisory).
-  const minOccursWarn = looseningWarning(
-    "min occurs",
-    minOccurs.baseline,
-    minOccurs.effective,
-    "min"
-  )
+  // Loosening / range warnings (advisory). A field this MIG doesn't override
+  // sits at its baseline, so it can't loosen — which is also why a reset never
+  // leaves a warning behind.
+  const loosenWarn = (
+    field: NumericFieldKey,
+    {
+      baseline,
+      effective,
+    }: { baseline: number | null; effective: number | null }
+  ) => looseningWarning(field, baseline, effective)
+  const minOccursWarn = loosenWarn("minOccurs", minOccurs)
   // Any max occurs below min occurs is flagged — including `maxOccurs: 0`
   // (exclusion) while min still requires the element. Set min occurs to 0 too for
   // a clean exclusion.
   const maxOccursWarn =
-    maxOccurs.effective !== null &&
-    minOccurs.effective !== null &&
-    maxOccurs.effective < minOccurs.effective
-      ? `Occurs: max ${maxOccurs.effective} is below min ${minOccurs.effective}.`
-      : looseningWarning(
-          "max occurs",
-          maxOccurs.baseline,
-          maxOccurs.effective,
-          "max"
-        )
-  const minLengthWarn = looseningWarning(
-    "min length",
-    minLength.baseline,
-    minLength.effective,
-    "min"
-  )
+    rangeWarning("Occurs", minOccurs.effective, maxOccurs.effective) ??
+    loosenWarn("maxOccurs", maxOccurs)
+  const minLengthWarn = loosenWarn("minLength", minLength)
   const maxLengthWarn =
     rangeWarning("Length", minLength.effective, maxLength.effective) ??
-    looseningWarning(
-      "max length",
-      maxLength.baseline,
-      maxLength.effective,
-      "max"
-    )
-  const minInclusiveWarn = looseningWarning(
-    "min inclusive",
-    minInclusive.baseline,
-    minInclusive.effective,
-    "min"
-  )
+    loosenWarn("maxLength", maxLength)
+  const minInclusiveWarn = loosenWarn("minInclusive", minInclusive)
   const maxInclusiveWarn =
     rangeWarning("Inclusive", minInclusive.effective, maxInclusive.effective) ??
-    looseningWarning(
-      "max inclusive",
-      maxInclusive.baseline,
-      maxInclusive.effective,
-      "max"
-    )
-  const totalDigitsWarn = looseningWarning(
-    "total digits",
-    totalDigits.baseline,
-    totalDigits.effective,
-    "max"
-  )
-  const fractionDigitsWarn = looseningWarning(
-    "fraction digits",
-    fractionDigits.baseline,
-    fractionDigits.effective,
-    "max"
-  )
+    loosenWarn("maxInclusive", maxInclusive)
+  const totalDigitsWarn = loosenWarn("totalDigits", totalDigits)
+  const fractionDigitsWarn = loosenWarn("fractionDigits", fractionDigits)
 
   // Base-type applicability comes from the field registry.
   const showLength = FIELDS.minLength.appliesTo(element)
@@ -224,7 +190,9 @@ export function MigElementDetail({
   const patternEffective = patternOverridden
     ? ((node.fields.pattern?.effective as string | null) ?? "")
     : (basePattern ?? "")
-  const patternWarn = patternWarning(patternEffective || null)
+  const patternWarn =
+    patternWarning(patternEffective || null) ??
+    looseningWarning("pattern", basePattern, patternEffective || null)
   const commitPattern = (text: string) => {
     const value = text === "" ? null : text
     if (value === basePattern) onClear("pattern")
@@ -245,6 +213,11 @@ export function MigElementDetail({
   const effectiveAllowed = allowedOverridden
     ? ((node.fields.allowedValues?.effective as string[] | null) ?? [])
     : baseAllowedValues
+  const allowedWarn = looseningWarning(
+    "allowedValues",
+    baseAllowedValues,
+    effectiveAllowed
+  )
   const commitAllowed = (values: string[]) => {
     if (values.length === 0 && listRemoved("allowedValues")) return
     // Empty or back-to-inherited means "no override"
@@ -481,6 +454,7 @@ export function MigElementDetail({
           overridden={allowedOverridden}
           provenance={chipFor("allowedValues", summarizeList)}
           resetTo={resetTo("allowedValues", summarizeList)}
+          warning={allowedWarn}
           onReset={() => onClear("allowedValues")}
         >
           <EditableList
@@ -670,7 +644,7 @@ function OverrideRow({
   provenance?: ReactNode
   /** The baseline a reset restores, rendered for display. */
   resetTo: string
-  /** Advisory loosening warning shown beneath the field. */
+  /** Advisory warning (loosening, empty range, bad pattern) beneath the field. */
   warning?: string | null
   onReset: () => void
   children: ReactNode

@@ -256,10 +256,12 @@ describe("validateMigConsistency", () => {
       run({ "/Doc/Purp": { allowedValues: ["CASH"], examples: ["SUPP"] } })[0]
     ).toMatchObject({ field: "Examples", kind: "consistency" })
     // Removing the list drops the restriction entirely, so there is nothing
-    // left for an example to be outside of.
+    // left for an example to be outside of — the removal itself is the finding.
     expect(
-      run({ "/Doc/Sts": { allowedValues: null, examples: ["NEW"] } })
-    ).toEqual([])
+      run({ "/Doc/Sts": { allowedValues: null, examples: ["NEW"] } }).map(
+        (d) => d.kind
+      )
+    ).toEqual(["loosening"])
   })
 
   it("blames the leaf only for what its own tightening broke", () => {
@@ -299,6 +301,54 @@ describe("validateMigConsistency", () => {
       field: "Max length",
       message: expect.stringMatching(/above 20/i),
     })
+  })
+
+  it("flags a restriction removed outright as a loosening", () => {
+    // `null` is "no limit" — the loosest value a facet can take.
+    expect(run({ "/Doc/GrpHdr": { maxLength: null } })).toEqual([
+      {
+        path: "/Doc/GrpHdr",
+        elementName: "GrpHdr",
+        field: "Max length",
+        message: expect.stringMatching(/max length limit of 35 is removed/i),
+        kind: "loosening",
+        orphan: false,
+      },
+    ])
+    expect(run({ "/Doc/GrpHdr": { maxOccurs: null } })[0]).toMatchObject({
+      field: "Max occurs",
+      message: expect.stringMatching(/max occurs limit of 1 is removed/i),
+      kind: "loosening",
+    })
+    expect(run({ "/Doc/Sts": { allowedValues: null } })[0]).toMatchObject({
+      field: "Allowed values",
+      kind: "loosening",
+    })
+    // Against an inherited restriction too: ISO sets no pattern here.
+    expect(
+      run(
+        { "/Doc/GrpHdr": { pattern: null } },
+        { "/Doc/GrpHdr": { pattern: "[A-Z]+" } }
+      )[0]
+    ).toMatchObject({
+      field: "Pattern",
+      message: expect.stringMatching(/pattern restriction is removed/i),
+      kind: "loosening",
+    })
+  })
+
+  it("is silent about removing a restriction that was never there", () => {
+    expect(run({ "/Doc/Amt": { maxInclusive: null } })).toEqual([])
+    expect(run({ "/Doc/GrpHdr": { pattern: null } })).toEqual([])
+  })
+
+  it("is silent when a limit goes back where the parent removed it", () => {
+    // Judged on the resulting value: any limit is tighter than none, however
+    // it compares with the ISO limit the parent dropped.
+    const inherited: ElementOverrides = { "/Doc/GrpHdr": { maxLength: null } }
+    expect(run({ "/Doc/GrpHdr": { maxLength: 50 } }, inherited)).toEqual([])
+    // Repeating the parent's removal adds nothing of this MIG's own.
+    expect(run({ "/Doc/GrpHdr": { maxLength: null } }, inherited)).toEqual([])
   })
 
   it("aggregates diagnostics across paths", () => {

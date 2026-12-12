@@ -20,8 +20,9 @@
 //   - `kind` is presence-level — added / removed / changed — which is what the
 //     side-by-side screens tint by.
 //   - `direction` is the registry's tighten-direction applied to the pair
-//     (tightened / loosened); only the ISO report needs it, and it is what
-//     makes "this MIG is looser than the standard" detectable.
+//     (tightened / loosened); only the ISO report needs it. What counts as
+//     looser is not decided here: `loosening.ts` owns that, for the report as
+//     for the editor's warnings and the diagnostics.
 
 import {
   FIELDS,
@@ -30,6 +31,7 @@ import {
   type FieldValue,
 } from "@/core/model/fields"
 import { lastStep } from "@/core/model/path"
+import { loosens } from "./loosening"
 import type {
   Layer,
   MigNode,
@@ -165,11 +167,16 @@ function classify(a: DiffSide, b: DiffSide): ChangeKind | null {
   return "changed"
 }
 
+/** A side's value as the loosening predicate reads it: `null` = no limit. */
+const limitOf = (side: DiffSide): FieldValue =>
+  side.state === "value" ? (side.value as FieldValue) : null
+
 /**
  * Which way the change moves against the baseline, for the fields that restrict
- * the value space. A restriction *added* where the baseline had none always
- * tightens; one taken away is a removal, not a direction. Restricting list
- * fields compare as sets — a subset tightens, anything else loosens.
+ * the value space. Looser is whatever `loosens` says. A restriction *added*
+ * where the baseline had none always tightens; one taken away is a removal, not
+ * a direction. A list tightens when it is a subset of the baseline's; any other
+ * list is just a change — like two patterns, two lists aren't ordered.
  *
  * A direction needs a baseline to move against, so a declared diff (where the
  * `a` side may simply not mention the field) yields none.
@@ -182,21 +189,18 @@ function directionOf(
   const spec = FIELDS[field]
   if (!spec.constraining) return undefined
   if (a.state === "absent" || b.state !== "value") return undefined
+  if (loosens(field, limitOf(a), limitOf(b))) return "loosened"
 
   if (spec.kind === "number") {
     if (a.state !== "value") return "tightened"
-    const av = a.value as number
-    const bv = b.value as number
-    if (av === bv) return undefined
-    const tighter = spec.tightenDir === "min" ? bv > av : bv < av
-    return tighter ? "tightened" : "loosened"
+    return a.value === b.value ? undefined : "tightened"
   }
   if (spec.kind === "stringList") {
     if (a.state !== "value") return "tightened"
     const av = a.value as string[]
     const bv = b.value as string[]
     if (sameSet(av, bv)) return undefined
-    return subsetOf(bv, av) ? "tightened" : "loosened"
+    return subsetOf(bv, av) ? "tightened" : undefined
   }
   // `pattern`: two regexes can't be ordered, so a changed one stays presence-
   // classified. Only its removal is detectable as a loosening (`isLoosening`).
@@ -226,17 +230,16 @@ function change(
 }
 
 /**
- * Does this change make the message looser than its baseline? A loosening
- * direction, or a restriction cleared away — dropping a `definition` or an
- * `examples` list restricts nothing, so it doesn't count.
+ * Does this change make the message looser than its baseline? The shared
+ * predicate's answer for the two sides: a bound moved the loose way, or a
+ * restriction cleared away. Only a change with a baseline in force on the `a`
+ * side can be one, so a declared diff's `absent`/`cleared` sides never are.
  */
 export function isLoosening(c: FieldChange): boolean {
-  if (c.direction === "loosened") return true
-  return (
-    c.kind === "removed" &&
-    c.ref.type === "field" &&
-    FIELDS[c.ref.field].constraining === true
-  )
+  if (c.ref.type !== "field") return false
+  const inForce = (s: DiffSide) => s.state === "value" || s.state === "unset"
+  if (!inForce(c.a) || !inForce(c.b)) return false
+  return loosens(c.ref.field, limitOf(c.a), limitOf(c.b))
 }
 
 // ----------------------------------------------------------------- rendering
