@@ -90,31 +90,38 @@ export async function trashMig(id: string, deletedAt: number): Promise<void> {
  * transaction. No-op if absent. If another MIG has taken its `name:version`
  * meanwhile the restored one replaces it (v2's behaviour, now explicit):
  * `name:version` stays unique, and the trash is not a place to resolve clashes.
+ *
+ * The displaced MIG's removal is announced like any other deletion: a tab with
+ * an editor open on it must hear that its MIG is gone.
  */
 export async function restoreFromTrash(id: string): Promise<void> {
-  await withStores(
+  const displacedId = await withStores(
     [STORE_MIG, STORE_REVISION, STORE_TRASH],
     "readwrite",
-    async (stores) => {
+    async (stores): Promise<string | null> => {
       const record = await request<TrashRecord | undefined>(
         stores[STORE_TRASH].get(id)
       )
-      if (!record) return
+      if (!record) return null
       const key = getMigKey(record.mig)
       const clash = await request<MigRecord | undefined>(
         stores[STORE_MIG].index(MIG_BY_KEY).get(key)
       )
-      if (clash && clash.id !== record.mig.id) {
-        stores[STORE_MIG].delete(clash.id)
-        stores[STORE_REVISION].delete(migKeyRange(clash.id))
+      const displaced = clash && clash.id !== record.mig.id ? clash.id : null
+      if (displaced !== null) {
+        stores[STORE_MIG].delete(displaced)
+        stores[STORE_REVISION].delete(migKeyRange(displaced))
       }
       stores[STORE_MIG].put(migRecord(record.mig), record.mig.id)
       stores[STORE_REVISION].delete(migKeyRange(record.mig.id))
       for (const rev of revisionRecords(record.mig.id, record.revisions))
         stores[STORE_REVISION].put(rev, [rev.migId, rev.seq])
       stores[STORE_TRASH].delete(id)
+      return displaced
     }
   )
+  if (displacedId !== null)
+    publishChange({ store: STORE_MIG, id: displacedId, deleted: true })
   publishChange({ store: STORE_MIG, id, rev: 1 })
   publishChange({ store: STORE_TRASH })
 }
