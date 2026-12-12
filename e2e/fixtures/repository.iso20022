@@ -1,0 +1,240 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A hand-written miniature of the ISO 20022 e-Repository for the browser
+     smoke suite: one business area, two messages, a handful of elements of
+     each kind the editor treats differently (text, amount, code, choice). -->
+<model xmlns:xmi="http://www.omg.org/XMI"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:iso20022="urn:iso:std:iso:20022:2013:ecore">
+    <topLevelCatalogueEntry
+            xsi:type="iso20022:BusinessArea"
+            name="Payments Clearing and Settlement"
+            code="pacs"
+            definition="Messages that support the clearing and settlement of payments."
+            registrationStatus="Registered">
+        <messageDefinition
+                xmi:id="msg-pacs008"
+                name="FIToFICustomerCreditTransferV08"
+                xmlTag="FIToFICstmrCdtTrf"
+                definition="Sent by the debtor agent to the creditor agent to move funds from a debtor account to a creditor."
+                registrationStatus="Registered">
+            <messageDefinitionIdentifier
+                    businessArea="pacs"
+                    messageFunctionality="008"
+                    flavour="001"
+                    version="08"/>
+            <messageBuildingBlock
+                    xmi:id="pacs008-bb-grphdr"
+                    name="GroupHeader"
+                    xmlTag="GrpHdr"
+                    definition="Characteristics shared by all individual transactions in the message."
+                    minOccurs="1"
+                    maxOccurs="1"
+                    complexType="cmp-grphdr"/>
+            <messageBuildingBlock
+                    xmi:id="pacs008-bb-cdttrf"
+                    name="CreditTransferTransactionInformation"
+                    xmlTag="CdtTrfTxInf"
+                    definition="Elements providing information specific to the individual credit transfer."
+                    minOccurs="1"
+                    complexType="cmp-cdttrf"/>
+        </messageDefinition>
+        <messageDefinition
+                xmi:id="msg-pacs002"
+                name="FIToFIPaymentStatusReportV10"
+                xmlTag="FIToFIPmtStsRpt"
+                definition="Sent by an instructed agent to the previous party in the payment chain to report on the status of an instruction."
+                registrationStatus="Registered">
+            <messageDefinitionIdentifier
+                    businessArea="pacs"
+                    messageFunctionality="002"
+                    flavour="001"
+                    version="10"/>
+            <messageBuildingBlock
+                    xmi:id="pacs002-bb-grphdr"
+                    name="GroupHeader"
+                    xmlTag="GrpHdr"
+                    definition="Characteristics shared by all individual transactions in the message."
+                    minOccurs="1"
+                    maxOccurs="1"
+                    complexType="cmp-grphdr"/>
+        </messageDefinition>
+    </topLevelCatalogueEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"
+            xmi:id="cmp-grphdr"
+            name="GroupHeader93"
+            definition="Set of characteristics shared by all individual transactions in the message.">
+        <messageElement
+                xmi:id="grphdr-msgid"
+                name="MessageIdentification"
+                xmlTag="MsgId"
+                definition="Point to point reference assigned by the instructing party to identify the message."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-max35"/>
+        <messageElement
+                xmi:id="grphdr-nboftxs"
+                name="NumberOfTransactions"
+                xmlTag="NbOfTxs"
+                definition="Number of individual transactions contained in the message."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-max35"/>
+    </topLevelDictionaryEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"
+            xmi:id="cmp-cdttrf"
+            name="CreditTransferTransaction39"
+            definition="Provides further details specific to the individual transaction.">
+        <messageElement
+                xmi:id="cdttrf-amt"
+                name="InterbankSettlementAmount"
+                xmlTag="IntrBkSttlmAmt"
+                definition="Amount of money moved between the instructing agent and the instructed agent."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-amount"/>
+        <messageElement
+                xmi:id="cdttrf-chrgbr"
+                name="ChargeBearer"
+                xmlTag="ChrgBr"
+                definition="Specifies which party will bear the charges associated with the processing of the transaction."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-chargebearer"/>
+        <messageElement
+                xmi:id="cdttrf-cdtr"
+                name="Creditor"
+                xmlTag="Cdtr"
+                definition="Party to which an amount of money is due."
+                minOccurs="1"
+                maxOccurs="1"
+                complexType="cmp-party"/>
+        <messageElement
+                xmi:id="cdttrf-rmtinf"
+                name="RemittanceInformation"
+                xmlTag="RmtInf"
+                definition="Information supplied to enable the matching of an entry with the items the transfer is intended to settle."
+                minOccurs="0"
+                maxOccurs="1"
+                complexType="cmp-rmtinf"/>
+        <constraint
+                name="ChargeBearerRule"
+                definition="If the charge bearer is SLEV, remittance information must be present."/>
+    </topLevelDictionaryEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"
+            xmi:id="cmp-party"
+            name="PartyIdentification135"
+            definition="Specifies the identification of a person or an organisation.">
+        <messageElement
+                xmi:id="party-nm"
+                name="Name"
+                xmlTag="Nm"
+                definition="Name by which a party is known and which is usually used to identify that party."
+                minOccurs="0"
+                maxOccurs="1"
+                simpleType="st-max140"/>
+        <messageElement
+                xmi:id="party-id"
+                name="Identification"
+                xmlTag="Id"
+                definition="Unique and unambiguous identification of a party."
+                minOccurs="0"
+                maxOccurs="1"
+                complexType="cmp-partychoice"/>
+    </topLevelDictionaryEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:ChoiceComponent"
+            xmi:id="cmp-partychoice"
+            name="Party38Choice"
+            definition="Nature or use of the account.">
+        <messageElement
+                xmi:id="partychoice-bic"
+                name="AnyBIC"
+                xmlTag="AnyBIC"
+                definition="Business identification code of the organisation."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-max35"/>
+        <messageElement
+                xmi:id="partychoice-lei"
+                name="LEI"
+                xmlTag="LEI"
+                definition="Legal entity identification as an alternate identification for a party."
+                minOccurs="1"
+                maxOccurs="1"
+                simpleType="st-max35"/>
+    </topLevelDictionaryEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"
+            xmi:id="cmp-rmtinf"
+            name="RemittanceInformation16"
+            definition="Information supplied to enable the matching of an entry with the items that the transfer is intended to settle.">
+        <messageElement
+                xmi:id="rmtinf-ustrd"
+                name="Unstructured"
+                xmlTag="Ustrd"
+                definition="Information supplied to enable the matching of an entry, in an unstructured form."
+                minOccurs="0"
+                simpleType="st-max140"/>
+    </topLevelDictionaryEntry>
+
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:Text"
+            xmi:id="st-max35"
+            name="Max35Text"
+            definition="Specifies a character string with a maximum length of 35 characters."
+            minLength="1"
+            maxLength="35"/>
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:Text"
+            xmi:id="st-max140"
+            name="Max140Text"
+            definition="Specifies a character string with a maximum length of 140 characters."
+            minLength="1"
+            maxLength="140"/>
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:Amount"
+            xmi:id="st-amount"
+            name="ActiveCurrencyAndAmount"
+            definition="A number of monetary units specified in an active currency."
+            minInclusive="0"
+            totalDigits="18"
+            fractionDigits="5"
+            currencyIdentifierSet="st-currency">
+        <example>6545.56</example>
+    </topLevelDictionaryEntry>
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:CodeSet"
+            xmi:id="st-currency"
+            name="ActiveCurrencyCode"
+            definition="A code allocated to a currency by a Maintenance Agency under ISO 4217."
+            registrationStatus="Registered"
+            pattern="[A-Z]{3,3}">
+        <example>EUR</example>
+    </topLevelDictionaryEntry>
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:CodeSet"
+            xmi:id="st-chargebearer"
+            name="ChargeBearerType1Code"
+            definition="Specifies which party will bear the charges."
+            registrationStatus="Registered">
+        <code xmi:id="cb-debt" name="BorneByDebtor" definition="All transaction charges are to be borne by the debtor." codeName="DEBT"/>
+        <code xmi:id="cb-cred" name="BorneByCreditor" definition="All transaction charges are to be borne by the creditor." codeName="CRED"/>
+        <code xmi:id="cb-shar" name="Shared" definition="Charges are shared between the debtor and the creditor." codeName="SHAR"/>
+        <code xmi:id="cb-slev" name="FollowingServiceLevel" definition="Charges are to be applied following the rules agreed in the service level." codeName="SLEV"/>
+    </topLevelDictionaryEntry>
+
+    <topLevelCatalogueEntry
+            xsi:type="iso20022:MessageSet"
+            name="Credit Transfer Scheme"
+            definition="The messages of a credit transfer scheme."
+            registrationStatus="Registered"
+            messageDefinition="msg-pacs008 msg-pacs002"/>
+</model>

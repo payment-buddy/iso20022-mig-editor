@@ -30,6 +30,7 @@ npm run typecheck  # tsc -b  (the app and the Vite config; nothing is emitted)
 npm run lint       # eslint .
 npm run format     # prettier --write, on *.ts and *.tsx only
 npm test           # vitest --run (single pass, CI-style)
+npm run test:e2e   # playwright test (browser smoke suite; builds first)
 
 npx vitest path/to/file.test.ts          # run one test file (watch)
 npx vitest --run path/to/file.test.ts    # run one test file (single pass)
@@ -42,6 +43,13 @@ config** (no `test` block in `vite.config.ts`, no `vitest.config`, no
 in. So per file, as needed: component tests start with `// @vitest-environment
 jsdom` plus `import "@testing-library/jest-dom/vitest"`, and IndexedDB tests add
 `import "fake-indexeddb/auto"`.
+
+The **browser smoke suite** lives in `e2e/` (Playwright, Chromium; first run
+needs `npx playwright install chromium`). It drives the *built* app — upload,
+create, edit, undo, export, Compare, Merge — at 1440 px and 390 px, against the
+miniature repository in `e2e/fixtures/`, and fails on any error the page logs.
+Specs are named `*.e2e.ts` so Vitest's default glob leaves them alone; find
+controls by role and accessible name, as `e2e/app.ts` does.
 
 ## Architecture
 
