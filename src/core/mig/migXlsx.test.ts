@@ -531,6 +531,14 @@ describe("buildMigXlsx", () => {
     expect(sheet).toContain('a, b and "c"')
     // The header row is frozen.
     expect(sheet).toContain('ySplit="1"')
+    // Prints landscape, one page wide, the header repeated on every page.
+    expect(sheet).toContain('<pageSetUpPr fitToPage="1"/>')
+    expect(sheet).toContain(
+      '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
+    )
+    expect(strFromU8(files["xl/workbook.xml"])).toContain(
+      `<definedName name="_xlnm.Print_Titles" localSheetId="0">'pacs.008.001.08'!$1:$1</definedName>`
+    )
     const styles = strFromU8(files["xl/styles.xml"])
     // The added constraint row is tinted green (own); the disabled rule carries
     // the gray "removed" fill and the muted text color.

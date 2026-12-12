@@ -6,8 +6,9 @@
 // Scope on purpose: one sheet, inline string cells only (no shared-string table,
 // no number/date typing), per-row solid background fills and font colors with
 // per-cell font overrides (color, strikethrough), a bold frozen header row, and
-// word-wrapped top-aligned body cells. Pure TypeScript — no DOM — so it stays
-// unit-testable in isolation.
+// word-wrapped top-aligned body cells. Every sheet prints landscape, fitted to
+// one page wide, with its header row repeated on each page. Pure TypeScript — no
+// DOM — so it stays unit-testable in isolation.
 
 import { strToU8, zipSync } from "fflate"
 
@@ -228,12 +229,16 @@ function sheetXml(sheet: XlsxSheet, styles: ReturnType<typeof buildStyles>) {
   return (
     XML_HEADER +
     '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    // Fit-to-page mode, which `pageSetup` below narrows to "one page wide".
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
     `<dimension ref="A1:${lastRef}"/>` +
     '<sheetViews><sheetView workbookViewId="0">' +
     '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
     "</sheetView></sheetViews>" +
     cols +
     `<sheetData>${header}${body.join("")}</sheetData>` +
+    // Landscape, one page wide, as many pages tall as the rows need.
+    '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
     "</worksheet>"
   )
 }
@@ -333,6 +338,17 @@ export function writeXlsxWorkbook(sheets: XlsxSheet[]): Uint8Array {
       )
       .join("") +
     "</sheets>" +
+    // Repeat each sheet's header row on every printed page.
+    "<definedNames>" +
+    names
+      .map(
+        (nm, i) =>
+          `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${escapeXml(
+            `'${nm.replace(/'/g, "''")}'!$1:$1`
+          )}</definedName>`
+      )
+      .join("") +
+    "</definedNames>" +
     "</workbook>"
 
   const workbookRels =
