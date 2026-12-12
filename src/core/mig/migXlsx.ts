@@ -12,6 +12,11 @@
 // excluded by the MIG (effective `maxOccurs: 0`). ISO rows left untouched by the
 // MIG are uncolored.
 //
+// An element row always states the ISO multiplicity and type; when the chain
+// overrides one to something else, that cell is superseded by the "Multiplicity"
+// / "Type" rule row beneath it, and is muted and struck through so the column
+// doesn't read as the value in force.
+//
 // Layout — common columns describe the element and are blank on rule rows
 // (`Path` is an indented multiline name tree, root skipped; `Annotations` holds
 // the element's own annotations as multiline `key: value`):
@@ -41,6 +46,7 @@ import {
 import {
   writeXlsx,
   writeXlsxWorkbook,
+  type XlsxCellStyle,
   type XlsxColumn,
   type XlsxSheet,
 } from "@/core/utils/xlsx"
@@ -63,6 +69,11 @@ export type RowKind =
 export interface ExportRow {
   kind: RowKind
   cells: string[]
+  /**
+   * Headers of the element-row cells whose ISO value an override replaces (the
+   * value in force is on the rule row beneath). Absent when there are none.
+   */
+  superseded?: string[]
 }
 
 // Light tints mirroring the merge/compare diff colors (added → green,
@@ -93,6 +104,12 @@ export const fillForKind = (kind: RowKind): string | null => FILL_FOR_KIND[kind]
 
 export const fontColorForKind = (kind: RowKind): string | null =>
   FONT_COLOR_FOR_KIND[kind]
+
+/** A superseded ISO cell: muted *and* struck through — never colour alone. */
+export const SUPERSEDED_STYLE: XlsxCellStyle = {
+  fontColor: MUTED_TEXT,
+  strike: true,
+}
 
 // Common (element) columns. The "Annotations" column holds the element's own
 // annotations as multiline `key: value`; it is appended only when the MIG
@@ -308,6 +325,29 @@ export function buildMigExportRows(
       maxOccursP.stack.length > 0 &&
       maxOccursP.effective === 0
 
+    // What the chain leaves in force, read from the projection — so a removed
+    // limit (`null`) prints as removed, not as the ISO value it replaced.
+    const effective = effectiveFacetOf(node)
+    const isoMultiplicity = multiplicity(iso("minOccurs"), iso("maxOccurs"))
+    const isoType = typeString(el, iso)
+    const effectiveMultiplicity = multiplicity(
+      effective("minOccurs"),
+      effective("maxOccurs")
+    )
+    const effectiveType = typeString(el, effective)
+
+    // An ISO cell is superseded only when the override really changes what it
+    // says — one that restates the ISO value leaves the cell true.
+    const superseded = [
+      ...(touched(node, MULTIPLICITY_KEYS) &&
+      effectiveMultiplicity !== isoMultiplicity
+        ? ["Multiplicity"]
+        : []),
+      ...(touched(node, TYPE_FACET_KEYS) && effectiveType !== isoType
+        ? ["Type"]
+        : []),
+    ]
+
     rows.push({
       kind: excluded ? "excluded" : "element",
       cells: [
@@ -316,12 +356,13 @@ export function buildMigExportRows(
         el.name,
         el.xmlTag,
         namePath(names),
-        multiplicity(iso("minOccurs"), iso("maxOccurs")),
-        typeString(el, iso),
+        isoMultiplicity,
+        isoType,
         ...(includeAnnotations ? [annotationsCell(node)] : []),
         ...RULE_COLUMNS.map(() => ""),
         ...blankAnnotations,
       ],
+      ...(superseded.length > 0 ? { superseded } : {}),
     })
 
     // ISO-defined constraints, with any MIG overlay (expression/definition/
@@ -357,10 +398,6 @@ export function buildMigExportRows(
       }
     }
 
-    // What the chain leaves in force, read from the projection — so a removed
-    // limit (`null`) prints as removed, not as the ISO value it replaced.
-    const effective = effectiveFacetOf(node)
-
     // Multiplicity override.
     if (touched(node, MULTIPLICITY_KEYS)) {
       const prov = provenanceOf(node.fields.minOccurs, node.fields.maxOccurs)
@@ -369,7 +406,7 @@ export function buildMigExportRows(
           prov.kind,
           prov.name,
           "Multiplicity",
-          multiplicity(effective("minOccurs"), effective("maxOccurs")),
+          effectiveMultiplicity,
           blankAnnotations
         )
       )
@@ -379,13 +416,7 @@ export function buildMigExportRows(
     if (touched(node, TYPE_FACET_KEYS)) {
       const prov = provenanceOf(...TYPE_FACET_KEYS.map((k) => node.fields[k]))
       rows.push(
-        ruleRow(
-          prov.kind,
-          prov.name,
-          "Type",
-          typeString(el, effective),
-          blankAnnotations
-        )
+        ruleRow(prov.kind, prov.name, "Type", effectiveType, blankAnnotations)
       )
     }
 
@@ -453,6 +484,16 @@ export function migXlsxSheet(
       cells: r.cells,
       fill: fillForKind(r.kind),
       fontColor: fontColorForKind(r.kind),
+      ...(r.superseded
+        ? {
+            cellStyles: Object.fromEntries(
+              r.superseded.map((header) => [
+                columns.indexOf(header),
+                SUPERSEDED_STYLE,
+              ])
+            ),
+          }
+        : {}),
     })),
   }
 }

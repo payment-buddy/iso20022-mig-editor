@@ -246,6 +246,34 @@ describe("buildMigExportRows — element rows", () => {
     expect(fontColorForKind(amt.kind)).toBe("6B7280")
   })
 
+  it("marks the ISO multiplicity and type cells an override supersedes", () => {
+    const { columns, rows } = buildMigExportRows(
+      mig("M", {
+        "/Doc/Amt": { minOccurs: 1 },
+        "/Doc/GrpHdr/MsgId": { maxLength: 20 },
+      }),
+      [],
+      MESSAGE
+    )
+    const named = (name: string) =>
+      rows.find((r) => r.cells[col(columns, "Name")] === name)!
+    // The cell still states the ISO value; the rule row carries the new one.
+    expect(named("Amt").cells[col(columns, "Multiplicity")]).toBe("[0..1]")
+    expect(named("Amt").superseded).toEqual(["Multiplicity"])
+    expect(named("MsgId").superseded).toEqual(["Type"])
+    expect(named("Ccy").superseded).toBeUndefined()
+  })
+
+  it("leaves an ISO cell alone when the override restates the ISO value", () => {
+    const { columns, rows } = buildMigExportRows(
+      mig("M", { "/Doc/Amt": { minOccurs: 0 } }),
+      [],
+      MESSAGE
+    )
+    const amt = rows.find((r) => r.cells[col(columns, "Name")] === "Amt")!
+    expect(amt.superseded).toBeUndefined()
+  })
+
   it("omits the Annotations column when no element annotation names are configured", () => {
     const { columns } = buildMigExportRows(
       mig("M", { "/Doc/Amt": { annotations: { Purpose: "Payment" } } }),
@@ -495,6 +523,30 @@ describe("buildMigXlsx", () => {
     expect(styles).toContain("FFD1FAE5")
     expect(styles).toContain("FFE5E7EB")
     expect(styles).toContain("FF6B7280")
+  })
+
+  it("mutes and strikes through a superseded ISO cell, and only that cell", () => {
+    const { content } = buildMigXlsx(
+      mig("M", { "/Doc/Amt": { minOccurs: 1 } }),
+      [],
+      MESSAGE
+    )
+    const files = unzipSync(content)
+    const styles = strFromU8(files["xl/styles.xml"])
+    expect(styles).toContain(
+      '<font><strike/><sz val="11"/><color rgb="FF6B7280"/>'
+    )
+
+    // Amt is sheet row 8 (header, five elements, one rule row above it); F is
+    // Multiplicity, C is Name.
+    const sheet = strFromU8(files["xl/worksheets/sheet1.xml"])
+    const styleOf = (ref: string) =>
+      new RegExp(`<c r="${ref}" s="(\\d+)"`).exec(sheet)![1]
+    expect(sheet).toMatch(/<c r="C8"[^>]*><is><t[^>]*>Amt</)
+    expect(styleOf("F8")).not.toBe(styleOf("C8"))
+    expect(styleOf("C8")).toBe("2") // the plain body style
+    // The row above (Val) is untouched.
+    expect(styleOf("F7")).toBe("2")
   })
 
   it("names the sheet after the message identifier", () => {
