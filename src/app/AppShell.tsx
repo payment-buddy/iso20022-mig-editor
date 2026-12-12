@@ -50,7 +50,7 @@ export function AppShell({
   route,
 }: {
   children: ReactNode
-  /** Extra controls for the header's right cluster (e.g. global search). */
+  /** The control at the centre of the header (global search). */
   headerExtra?: ReactNode
   /** The current route — marks the primary nav. */
   route?: Route | undefined
@@ -77,38 +77,53 @@ export function AppShell({
           >
             Skip to main content
           </button>
-          <header className="sticky top-0 z-10 flex h-12 items-center gap-3 border-b border-border bg-background px-4">
-            <a
-              href={hashFor({ name: "home" })}
-              className="flex items-center gap-2 font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
-            >
-              <HouseIcon className="size-4 text-muted-foreground" aria-hidden />
-              {/* The name gives way to the nav on a phone; the icon stays. */}
-              <span className="max-sm:sr-only">ISO 20022 MIG Editor</span>
-            </a>
+          {/* Three columns, the outer two equal (`1fr`), so the middle one —
+              global search — sits at the true centre of the bar whatever the
+              two clusters weigh. When the bar is too narrow for that, `1fr`
+              still never shrinks below its content: the search slides off
+              centre rather than under the nav. */}
+          <header className="sticky top-0 z-10 grid h-12 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-border bg-background px-4 sm:gap-3">
+            {/* `nowrap`, or the grid would take the name's wrapped width as
+                this column's minimum and break it over several lines. */}
+            <div className="flex items-center gap-2 whitespace-nowrap sm:gap-3">
+              <a
+                href={hashFor({ name: "home" })}
+                className="flex items-center gap-2 font-semibold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              >
+                <HouseIcon
+                  className="size-4 text-muted-foreground"
+                  aria-hidden
+                />
+                {/* The name gives way to the nav on a phone; the icon stays. */}
+                <span className="max-sm:sr-only">ISO 20022 MIG Editor</span>
+              </a>
 
-            <nav aria-label="Primary" className="flex items-center gap-1">
-              {SECTIONS.map(({ label, top, routes }) => {
-                const inSection = !!route && routes.includes(route.name)
-                // "page" only on the section's own top screen; deeper screens
-                // mark the section they belong to without claiming to be it.
-                const current =
-                  route?.name === top.name ? "page" : inSection || undefined
-                return (
-                  <a
-                    key={label}
-                    href={hashFor(top)}
-                    aria-current={current}
-                    className="rounded-md px-2 py-1 text-sm text-muted-foreground no-underline outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-[current]:bg-muted aria-[current]:font-medium aria-[current]:text-foreground"
-                  >
-                    {label}
-                  </a>
-                )
-              })}
-            </nav>
+              <nav aria-label="Primary" className="flex items-center gap-1">
+                {SECTIONS.map(({ label, top, routes }) => {
+                  const inSection = !!route && routes.includes(route.name)
+                  // "page" only on the section's own top screen; deeper screens
+                  // mark the section they belong to without claiming to be it.
+                  const current =
+                    route?.name === top.name ? "page" : inSection || undefined
+                  return (
+                    <a
+                      key={label}
+                      href={hashFor(top)}
+                      aria-current={current}
+                      className="rounded-md px-2 py-1 text-sm text-muted-foreground no-underline outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 aria-[current]:bg-muted aria-[current]:font-medium aria-[current]:text-foreground"
+                    >
+                      {label}
+                    </a>
+                  )
+                })}
+              </nav>
+            </div>
 
-            <div className="ml-auto flex items-center gap-2">
+            <div className="flex items-center justify-center">
               {headerExtra}
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
               <Tooltip>
                 <TooltipTrigger
                   render={

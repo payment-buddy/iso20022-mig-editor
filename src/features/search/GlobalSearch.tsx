@@ -212,13 +212,16 @@ export function GlobalSearch({ repo }: { repo: ERepository }) {
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="gap-2 text-muted-foreground"
+        // Centred in the header, so it grows with the room there is: an icon on
+        // a phone, a short labelled button beside the nav, and from `md` a
+        // fixed-width field-like trigger.
+        className="justify-start gap-2 text-muted-foreground md:w-64 xl:w-80"
         title={`Search (${SHORTCUT_HINT})`}
         aria-label="Search MIGs and messages"
       >
         <MagnifyingGlassIcon aria-hidden />
-        <span className="hidden sm:inline">Search</span>
-        <KeyCombo combo="mod+k" className="hidden sm:inline-flex" />
+        <span className="hidden sm:inline">Search…</span>
+        <KeyCombo combo="mod+k" className="hidden sm:inline-flex md:ml-auto" />
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
