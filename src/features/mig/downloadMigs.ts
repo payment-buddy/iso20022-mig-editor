@@ -87,7 +87,10 @@ export async function downloadMigExcel(
   allMigs: MessageImplementationGuide[],
   message: MessageDefinition
 ): Promise<void> {
-  await saveTextFile(buildMigXlsx(mig, allMigs, message), XLSX)
+  await saveTextFile(
+    buildMigXlsx(mig, allMigs, message, { exportedAt: new Date() }),
+    XLSX
+  )
 }
 
 /**
@@ -104,6 +107,6 @@ export async function downloadMigsExcel(
     const message = messageFor(mig)
     return message ? [{ mig, message }] : []
   })
-  const file = buildMigsXlsx(entries, allMigs)
+  const file = buildMigsXlsx(entries, allMigs, { exportedAt: new Date() })
   if (file) await saveTextFile(file, XLSX)
 }

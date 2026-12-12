@@ -524,7 +524,7 @@ describe("buildMigXlsx", () => {
       ])
     )
 
-    const sheet = strFromU8(files["xl/worksheets/sheet1.xml"])
+    const sheet = strFromU8(files["xl/worksheets/sheet2.xml"])
     // Header and a constraint value survive into the sheet (text keeps literal
     // quotes/commas; only & < > are escaped in inline-string content).
     expect(sheet).toContain("Multiplicity")
@@ -539,7 +539,7 @@ describe("buildMigXlsx", () => {
       '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>'
     )
     expect(strFromU8(files["xl/workbook.xml"])).toContain(
-      `<definedName name="_xlnm.Print_Titles" localSheetId="0">'pacs.008.001.08'!$1:$1</definedName>`
+      `<definedName name="_xlnm.Print_Titles" localSheetId="1">'pacs.008.001.08'!$1:$1</definedName>`
     )
     const styles = strFromU8(files["xl/styles.xml"])
     // The added constraint row is tinted green (own); the disabled rule carries
@@ -563,7 +563,7 @@ describe("buildMigXlsx", () => {
 
     // Amt is sheet row 8 (header, five elements, one rule row above it); F is
     // Multiplicity, C is Name.
-    const sheet = strFromU8(files["xl/worksheets/sheet1.xml"])
+    const sheet = strFromU8(files["xl/worksheets/sheet2.xml"])
     const styleOf = (ref: string) =>
       new RegExp(`<c r="${ref}" s="(\\d+)"`).exec(sheet)![1]
     expect(sheet).toMatch(/<c r="C8"[^>]*><is><t[^>]*>Amt</)
@@ -571,6 +571,52 @@ describe("buildMigXlsx", () => {
     expect(styleOf("C8")).toBe("2") // the plain body style
     // The row above (Val) is untouched.
     expect(styleOf("F7")).toBe("2")
+  })
+
+  it("opens on an About sheet: the MIG, its chain, the date and a legend", () => {
+    const base = mig("EPC", {})
+    const leaf = mig("Bank", {}, { parent: { kind: "id", id: "EPC" } })
+    const { content } = buildMigXlsx(leaf, [base, leaf], MESSAGE, {
+      exportedAt: new Date(2026, 11, 12),
+    })
+    const files = unzipSync(content)
+    const workbook = strFromU8(files["xl/workbook.xml"])
+    expect(workbook.indexOf('name="About"')).toBeLessThan(
+      workbook.indexOf('name="pacs.008.001.08"')
+    )
+    // A free-form sheet: nothing frozen, no repeated print title.
+    const about = strFromU8(files["xl/worksheets/sheet1.xml"])
+    expect(about).not.toContain("<pane")
+    expect(workbook).not.toContain('localSheetId="0"')
+    const texts = [...about.matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1])
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        "Message Implementation Guide",
+        "pacs.008.001.08", // the tab, and the message
+        "Bank",
+        "1.0",
+        "EPC:1.0", // inherits from
+        "Exported",
+        "2026-12-12",
+        "Legend",
+        "Own",
+        "Inherited",
+        "Removed",
+        "Superseded",
+      ])
+    )
+    // The legend rows wear the fills they explain.
+    const styles = strFromU8(files["xl/styles.xml"])
+    for (const fill of ["FFD1FAE5", "FFDBEAFE", "FFE5E7EB"])
+      expect(styles).toContain(fill)
+    expect(styles).toContain("<font><b/><sz")
+  })
+
+  it("leaves the date off the About sheet when none is given", () => {
+    const { content } = buildMigXlsx(mig("M", {}), [], MESSAGE)
+    const about = strFromU8(unzipSync(content)["xl/worksheets/sheet1.xml"])
+    expect(about).not.toContain("Exported")
+    expect(about).toContain("—") // no parent chain
   })
 
   it("names the sheet after the message identifier", () => {
@@ -592,7 +638,7 @@ describe("buildMigsXlsx", () => {
     )!
     expect(file.filename).toBe("Solo-1.0.xlsx")
     const files = unzipSync(file.content)
-    expect(files["xl/worksheets/sheet2.xml"]).toBeUndefined()
+    expect(files["xl/worksheets/sheet3.xml"]).toBeUndefined()
     // Single MIG keeps the message-identifier sheet name.
     expect(strFromU8(files["xl/workbook.xml"])).toContain(
       'name="pacs.008.001.08"'
@@ -618,9 +664,9 @@ describe("buildMigsXlsx", () => {
     expect(file.filename).toBe("MessageImplementationGuides.xlsx")
     const files = unzipSync(file.content)
     // Two worksheet parts, one shared styles part.
-    expect(files["xl/worksheets/sheet1.xml"]).toBeDefined()
     expect(files["xl/worksheets/sheet2.xml"]).toBeDefined()
-    expect(files["xl/worksheets/sheet3.xml"]).toBeUndefined()
+    expect(files["xl/worksheets/sheet3.xml"]).toBeDefined()
+    expect(files["xl/worksheets/sheet4.xml"]).toBeUndefined()
     const workbook = strFromU8(files["xl/workbook.xml"])
     expect(workbook).toContain('name="EPC"')
     expect(workbook).toContain('name="CBPR"')
@@ -659,6 +705,9 @@ describe("buildMigsXlsx", () => {
     const workbook = strFromU8(unzipSync(file.content)["xl/workbook.xml"])
     expect(workbook).toContain('name="Dup"')
     expect(workbook).toContain('name="Dup 2"')
+    // The About sheet lists the tabs as the workbook spells them.
+    const about = strFromU8(unzipSync(file.content)["xl/worksheets/sheet1.xml"])
+    expect(about).toContain(">Dup 2<")
   })
 
   it("strips the common leading words from the sheet tabs", () => {

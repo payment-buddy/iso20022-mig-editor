@@ -315,11 +315,6 @@ export function xlsxSheetNames(names: string[]): string[] {
   })
 }
 
-/** Encode one styled worksheet as an `.xlsx` byte stream. */
-export function writeXlsx(sheet: XlsxSheet): Uint8Array {
-  return writeXlsxWorkbook([sheet])
-}
-
 /**
  * Encode several styled worksheets into one `.xlsx` workbook. All sheets share a
  * single style table (so a row's fill/color resolves the same everywhere) and

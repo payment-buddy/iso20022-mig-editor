@@ -24,11 +24,16 @@
 // rule columns are blank on the element row:
 //   Provenance | Rule | Definition | <one column per constraint annotation>
 //
+// The workbook opens on an "About" sheet: which MIG each tab holds (version,
+// message, the chain it inherits from), when it was exported, and a legend of
+// the tints above — so a forwarded or printed file explains itself.
+//
 // Provenance: "ISO" (rule from the message definition) or a MIG name — this MIG's
 // own name when it set the rule, or an ancestor's when inherited. Computed from
 // the effective parent chain (ancestor→leaf, leaf = this MIG).
 
 import { resolveParentChain } from "./effectiveMig"
+import { getMigKey } from "./migKey"
 import {
   projectMig,
   type Layer,
@@ -44,10 +49,11 @@ import {
   type FieldValue,
 } from "@/core/model/fields"
 import {
-  writeXlsx,
   writeXlsxWorkbook,
+  xlsxSheetNames,
   type XlsxCellStyle,
   type XlsxColumn,
+  type XlsxRow,
   type XlsxSheet,
 } from "@/core/utils/xlsx"
 import type {
@@ -502,15 +508,158 @@ export function migXlsxSheet(
   }
 }
 
-/** Build the Excel export for one MIG (a single-sheet workbook). */
+export interface MigXlsxOptions {
+  /**
+   * When the export was made, for the About sheet. Passed in so this module
+   * stays pure; omitted → the sheet carries no date.
+   */
+  exportedAt?: Date
+}
+
+const ABOUT_SHEET = "About"
+const BOLD: XlsxCellStyle = { bold: true }
+
+/** A row of headings: every cell bold. */
+const headingRow = (...cells: string[]): XlsxRow => ({
+  cells,
+  cellStyles: Object.fromEntries(cells.map((_, i) => [i, BOLD])),
+})
+
+/** Local calendar date, `YYYY-MM-DD`. */
+const dateString = (d: Date) =>
+  [d.getFullYear(), d.getMonth() + 1, d.getDate()]
+    .map((n) => String(n).padStart(2, "0"))
+    .join("-")
+
+/** The MIGs a MIG inherits from, ancestor-first, by `name:version`. */
+function inheritsFrom(
+  mig: MessageImplementationGuide,
+  allMigs: MessageImplementationGuide[]
+): string {
+  const { chain, missingParent } = resolveParentChain(mig, allMigs)
+  const ancestors = chain.slice(0, -1).map(getMigKey)
+  if (missingParent) ancestors.unshift("(parent not found)")
+  return ancestors.length > 0 ? ancestors.join(" → ") : "—"
+}
+
+/** What each tint means, shown on a row styled exactly as the data rows are. */
+const LEGEND: { kind: RowKind; label: string; meaning: string }[] = [
+  {
+    kind: "iso",
+    label: "ISO",
+    meaning: "An element, or an ISO rule the MIG leaves untouched.",
+  },
+  {
+    kind: "own",
+    label: "Own",
+    meaning: "A rule or override set by the sheet's own MIG.",
+  },
+  {
+    kind: "inherited",
+    label: "Inherited",
+    meaning:
+      "A rule or override inherited from an ancestor MIG, named in Provenance.",
+  },
+  {
+    kind: "disabled",
+    label: "Removed",
+    meaning:
+      "A disabled rule, or an element excluded from the message (maximum 0 occurrences) and the elements beneath it.",
+  },
+]
+
+/**
+ * The workbook's cover: one line per MIG sheet, the export date, and the legend.
+ * `sheetNames` are the tabs as the workbook spells them.
+ */
+function aboutSheet(
+  entries: { mig: MessageImplementationGuide; message: MessageDefinition }[],
+  sheetNames: string[],
+  allMigs: MessageImplementationGuide[],
+  options: MigXlsxOptions
+): XlsxSheet {
+  const rows: XlsxRow[] = [
+    headingRow(
+      entries.length === 1
+        ? "Message Implementation Guide"
+        : "Message Implementation Guides"
+    ),
+    { cells: [] },
+    headingRow("Sheet", "MIG", "Version", "Message", "Inherits from"),
+    ...entries.map(({ mig, message }, i) => ({
+      cells: [
+        sheetNames[i],
+        mig.name,
+        mig.version,
+        message.identifier,
+        inheritsFrom(mig, allMigs),
+      ],
+    })),
+    { cells: [] },
+    ...(options.exportedAt
+      ? [
+          {
+            cells: ["Exported", dateString(options.exportedAt)],
+            cellStyles: { 0: BOLD },
+          },
+          { cells: [] },
+        ]
+      : []),
+    headingRow("Legend"),
+    ...LEGEND.map(({ kind, label, meaning }) => ({
+      cells: [label, meaning],
+      fill: fillForKind(kind),
+      fontColor: fontColorForKind(kind),
+    })),
+    {
+      cells: [
+        "Superseded",
+        "An ISO multiplicity or type that an override replaces; the value in force is on the rule row beneath.",
+      ],
+      cellStyles: { 0: SUPERSEDED_STYLE },
+    },
+  ]
+  return {
+    name: ABOUT_SHEET,
+    header: false,
+    columns: [18, 60, 10, 18, 44].map((width) => ({ title: "", width })),
+    rows,
+  }
+}
+
+/** The About sheet followed by one sheet per entry, named `names[i]`. */
+function migWorkbook(
+  entries: { mig: MessageImplementationGuide; message: MessageDefinition }[],
+  names: string[],
+  allMigs: MessageImplementationGuide[],
+  options: MigXlsxOptions
+): Uint8Array {
+  // Ask the writer how it will spell the tabs (sanitized, deduplicated), so
+  // the About sheet's "Sheet" column matches them.
+  const sheetNames = xlsxSheetNames([ABOUT_SHEET, ...names]).slice(1)
+  return writeXlsxWorkbook([
+    aboutSheet(entries, sheetNames, allMigs, options),
+    ...entries.map(({ mig, message }, i) =>
+      migXlsxSheet(mig, allMigs, message, names[i])
+    ),
+  ])
+}
+
+/** Build the Excel export for one MIG: the About sheet and the MIG's sheet. */
 export function buildMigXlsx(
   mig: MessageImplementationGuide,
   allMigs: MessageImplementationGuide[],
-  message: MessageDefinition
+  message: MessageDefinition,
+  options: MigXlsxOptions = {}
 ): { filename: string; content: Uint8Array } {
   return {
     filename: `${mig.name}-${mig.version}.xlsx`,
-    content: writeXlsx(migXlsxSheet(mig, allMigs, message)),
+    content: migWorkbook(
+      [{ mig, message }],
+      [message.identifier],
+      allMigs,
+      options
+    ),
   }
 }
 
@@ -536,7 +685,8 @@ export function stripCommonWordPrefix(names: string[]): string[] {
 }
 
 /**
- * Build the Excel export for several MIGs: one sheet per MIG in a single workbook.
+ * Build the Excel export for several MIGs: one sheet per MIG in a single
+ * workbook, after the About sheet.
  * Tabs are named by message identifier when those are unique across the selection;
  * otherwise (multiple MIGs share a message) they fall back to the MIG names with
  * their common leading words stripped. A single MIG falls back to
@@ -545,21 +695,19 @@ export function stripCommonWordPrefix(names: string[]): string[] {
  */
 export function buildMigsXlsx(
   entries: { mig: MessageImplementationGuide; message: MessageDefinition }[],
-  allMigs: MessageImplementationGuide[]
+  allMigs: MessageImplementationGuide[],
+  options: MigXlsxOptions = {}
 ): { filename: string; content: Uint8Array } | null {
   if (entries.length === 0) return null
   if (entries.length === 1)
-    return buildMigXlsx(entries[0].mig, allMigs, entries[0].message)
+    return buildMigXlsx(entries[0].mig, allMigs, entries[0].message, options)
   const identifiers = entries.map((e) => e.message.identifier)
   const identifiersUnique = new Set(identifiers).size === identifiers.length
   const names = identifiersUnique
     ? identifiers
     : stripCommonWordPrefix(entries.map((e) => e.mig.name))
-  const sheets = entries.map(({ mig, message }, i) =>
-    migXlsxSheet(mig, allMigs, message, names[i])
-  )
   return {
     filename: "MessageImplementationGuides.xlsx",
-    content: writeXlsxWorkbook(sheets),
+    content: migWorkbook(entries, names, allMigs, options),
   }
 }

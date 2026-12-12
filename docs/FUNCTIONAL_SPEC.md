@@ -282,7 +282,9 @@ Design values, in priority order:
 - **must** **Excel**: the whole message tree in document order, one sheet
   per MIG — level, choice, name, XML tag, path, multiplicity, type,
   annotations, provenance (ISO or contributing MIG's name), rules with
-  overlay state; fills mirror the in-app palette.
+  overlay state; fills mirror the in-app palette. The workbook opens on an
+  _About_ sheet: each sheet's MIG, version, message and inheritance chain,
+  the export date, and a legend of the fills.
 - **must** Reports are export-only (never re-imported); YAML remains the
   only round-trip format.
 
