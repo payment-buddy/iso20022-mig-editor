@@ -122,7 +122,7 @@ export async function restoreFromTrash(id: string): Promise<void> {
   )
   if (displacedId !== null)
     publishChange({ store: STORE_MIG, id: displacedId, deleted: true })
-  publishChange({ store: STORE_MIG, id, rev: 1 })
+  publishChange({ store: STORE_MIG, id })
   publishChange({ store: STORE_TRASH })
 }
 

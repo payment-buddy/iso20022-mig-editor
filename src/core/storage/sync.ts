@@ -7,17 +7,16 @@
 // react: the lists refresh, and the editor tells you its MIG changed underneath.
 //
 // A `BroadcastChannel` never delivers to the context that posted, so anything a
-// listener receives came from another tab. Each `mig` change carries the record's
-// `rev` — the monotonic stamp bumped on every save — so a listener can tell a
-// newer write from one it has already seen.
+// listener receives came from another tab.
 
 import type { STORE_MIG, STORE_REVISION, STORE_TRASH } from "./schema"
 
 export type StorageChange =
-  /** A MIG was written; `rev` is its new stamp. */
-  | { store: typeof STORE_MIG; id: string; rev: number }
-  /** A MIG record was removed (deleted outright, or trashed). */
-  | { store: typeof STORE_MIG; id: string; deleted: true }
+  /**
+   * A MIG record was written — or, with `deleted`, removed (deleted outright,
+   * trashed, or displaced by a restore from the trash).
+   */
+  | { store: typeof STORE_MIG; id: string; deleted?: true }
   /** A MIG's revision history changed. */
   | { store: typeof STORE_REVISION; migId: string }
   /** The trash changed (something moved in, out, or was purged). */

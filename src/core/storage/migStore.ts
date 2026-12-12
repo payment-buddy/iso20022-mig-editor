@@ -9,21 +9,12 @@ import { migRecord, type MigRecord } from "./schema"
 import { publishChange } from "./sync"
 
 /**
- * Save (insert or replace) a MIG under its stable id, bumping its `rev`, and
- * announce the write to the other tabs. Resolves with the new `rev`.
+ * Save (insert or replace) a MIG under its stable id, and announce the write
+ * to the other tabs.
  */
-export async function saveMig(
-  mig: MessageImplementationGuide
-): Promise<number> {
-  const rev = await withStores([STORE_MIG], "readwrite", async (stores) => {
-    const store = stores[STORE_MIG]
-    const existing = await request<MigRecord | undefined>(store.get(mig.id))
-    const next = (existing?.rev ?? 0) + 1
-    store.put(migRecord(mig, next), mig.id)
-    return next
-  })
-  publishChange({ store: STORE_MIG, id: mig.id, rev })
-  return rev
+export async function saveMig(mig: MessageImplementationGuide): Promise<void> {
+  await withStore(STORE_MIG, (s) => s.put(migRecord(mig), mig.id), "readwrite")
+  publishChange({ store: STORE_MIG, id: mig.id })
 }
 
 /** Load every stored MIG. */

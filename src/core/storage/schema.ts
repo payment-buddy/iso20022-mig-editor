@@ -45,11 +45,6 @@ export interface MigRecord {
   id: string
   /** `name:version` — indexed, so a route key resolves without a full scan. */
   key: string
-  /**
-   * Bumped on every save. Monotonic for as long as the record lives, so a tab
-   * can tell a write it hasn't seen from one it has (`core/storage/sync.ts`).
-   */
-  rev: number
   mig: MessageImplementationGuide
 }
 
@@ -72,12 +67,11 @@ export interface TrashRecord {
   deletedAt: number
 }
 
-export function migRecord(mig: MessageImplementationGuide, rev = 1): MigRecord {
+export function migRecord(mig: MessageImplementationGuide): MigRecord {
   return {
     schemaVersion: SCHEMA_VERSION,
     id: mig.id,
     key: getMigKey(mig),
-    rev,
     mig,
   }
 }

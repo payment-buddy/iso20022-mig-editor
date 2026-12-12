@@ -401,7 +401,7 @@ describe("MigEditor", () => {
     // Hold the write open so the in-flight state is deterministic.
     let fail!: (err: unknown) => void
     vi.mocked(saveMig).mockReturnValueOnce(
-      new Promise<number>((_, reject) => {
+      new Promise<void>((_, reject) => {
         fail = reject
       })
     )
@@ -2873,9 +2873,9 @@ describe("MigEditor", () => {
 
 describe("MigEditor — multi-tab safety", () => {
   /** Post a change the way another tab would (a channel never echoes to itself). */
-  const otherTabSaved = async (id: string, rev: number) => {
+  const otherTabSaved = async (id: string) => {
     const bc = new BroadcastChannel("iso20022-storage")
-    bc.postMessage({ store: "mig", id, rev })
+    bc.postMessage({ store: "mig", id })
     bc.close()
     await new Promise((r) => setTimeout(r, 0))
   }
@@ -2888,7 +2888,7 @@ describe("MigEditor — multi-tab safety", () => {
 
     // Another tab writes this MIG.
     await saveMig({ ...MIG, description: "from the other tab" })
-    await otherTabSaved(MIG.id, 2)
+    await otherTabSaved(MIG.id)
 
     const banner = await screen.findByRole("status")
     expect(banner).toHaveTextContent(/changed in another tab/i)
@@ -2907,7 +2907,7 @@ describe("MigEditor — multi-tab safety", () => {
     render(<MigEditor migKey={getMigKey(MIG)} repo={REPO} />)
     await screen.findByRole("treeitem", { name: "Document" })
 
-    await otherTabSaved("some-other-mig", 1)
+    await otherTabSaved("some-other-mig")
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
 })
