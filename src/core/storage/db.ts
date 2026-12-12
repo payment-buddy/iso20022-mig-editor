@@ -22,8 +22,50 @@ import {
 
 let dbPromise: Promise<IDBDatabase> | null = null
 
+/**
+ * What can happen to the connection because of *another tab* — the app's two
+ * stale-tab cases, seen from either side:
+ *
+ * - `blocked`: this tab needs to upgrade the schema, and a tab on an older
+ *   build still holds the database. The open stays pending and completes on
+ *   its own once that tab closes or reloads.
+ * - `upgraded`: a tab on a newer build upgraded the schema. This tab let go of
+ *   its connection so as not to block it, and can no longer use storage.
+ * - `deleted`: another tab reset the database; likewise.
+ *
+ * After `upgraded` or `deleted` only a reload helps: see {@link superseded}.
+ */
+export type ConnectionEvent = "blocked" | "upgraded" | "deleted"
+
+const listeners = new Set<(event: ConnectionEvent) => void>()
+
+/** Listen for {@link ConnectionEvent}s. Returns an unsubscribe function. */
+export function subscribeConnection(
+  listener: (event: ConnectionEvent) => void
+): () => void {
+  listeners.add(listener)
+  return () => {
+    listeners.delete(listener)
+  }
+}
+
+function announce(event: ConnectionEvent): void {
+  for (const listener of listeners) listener(event)
+}
+
+/**
+ * Set once another tab has upgraded or deleted the database: why every later
+ * `openDB()` in this tab is refused. Reopening would be wrong both ways — an
+ * upgraded database rejects this build's older version with a bare
+ * `VersionError`, and a deleted one would be silently re-created, empty, for
+ * the next autosave to write one orphaned MIG into. This tab's code and its
+ * in-memory state are stale; the page has to reload.
+ */
+let superseded: Error | null = null
+
 /** Open (and cache) the shared connection, creating/upgrading the schema. */
 export function openDB(): Promise<IDBDatabase> {
+  if (superseded) return Promise.reject(superseded)
   if (dbPromise) return dbPromise
   dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
     if (typeof indexedDB === "undefined") {
@@ -65,14 +107,43 @@ export function openDB(): Promise<IDBDatabase> {
 
       if (event.oldVersion > 0 && event.oldVersion < 3) migrateV2ToV3(tx)
     }
-    request.onsuccess = () => resolve(request.result)
+    // A tab on an older build holds the database and — being older than this
+    // handler — won't let go. Nothing to retry: the request stays pending and
+    // succeeds by itself when that tab goes away. Say so, or the app sits on
+    // its spinner with no word of why.
+    request.onblocked = () => announce("blocked")
+    request.onsuccess = () => {
+      const db = request.result
+      // Another tab wants a newer schema (or to delete the database). Holding
+      // on would leave it blocked for as long as this tab lives, so let go;
+      // `close()` still lets the transactions already running finish.
+      db.onversionchange = (event) => {
+        const deleted = event.newVersion === null
+        superseded = new Error(
+          deleted
+            ? "Local storage was reset in another tab. Reload this tab."
+            : "A newer version of the app upgraded local storage in another tab. Reload this tab."
+        )
+        db.close()
+        if (dbPromise === opening) dbPromise = null
+        announce(deleted ? "deleted" : "upgraded")
+      }
+      // The browser closed the connection underneath us (storage cleared from
+      // its settings, a disk fault). Drop it so the next call opens a new one
+      // instead of failing on this one for the rest of the session.
+      db.onclose = () => {
+        if (dbPromise === opening) dbPromise = null
+      }
+      resolve(db)
+    }
     request.onerror = () => reject(request.error)
   })
+  const opening = dbPromise
   // If opening fails, drop the cached rejection so a later call can retry.
-  dbPromise.catch(() => {
-    dbPromise = null
+  opening.catch(() => {
+    if (dbPromise === opening) dbPromise = null
   })
-  return dbPromise
+  return opening
 }
 
 /** Close the cached connection (required before deleting the database). */
@@ -188,7 +259,11 @@ export async function deleteDatabase(onBlocked?: () => void): Promise<void> {
   await closeDB()
   return new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase(DB_NAME)
-    req.onsuccess = () => resolve()
+    req.onsuccess = () => {
+      // Whatever another tab did to the old database, this is a new one.
+      superseded = null
+      resolve()
+    }
     req.onerror = () => reject(req.error)
     req.onblocked = () => onBlocked?.()
   })

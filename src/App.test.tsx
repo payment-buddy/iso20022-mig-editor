@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 import "@testing-library/jest-dom/vitest"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ReactNode } from "react"
 import type { ERepository } from "@/core/types/types"
+import type { ConnectionEvent } from "@/core/storage/db"
 import { loadERepository } from "@/core/storage/eRepositoryStore"
+import { reloadPage } from "@/lib/reload"
 import { App } from "./App"
 
 // The gate is what is under test: which screen the app shows for each state of
@@ -15,6 +17,24 @@ import { App } from "./App"
 vi.mock("@/core/storage/eRepositoryStore", () => ({
   loadERepository: vi.fn(),
 }))
+
+// The storage layer's connection events, raised by hand: `announce` reaches
+// whatever the app subscribed.
+const connection = vi.hoisted(() => ({
+  listeners: new Set<(event: ConnectionEvent) => void>(),
+}))
+vi.mock("@/core/storage/db", () => ({
+  subscribeConnection: (listener: (event: ConnectionEvent) => void) => {
+    connection.listeners.add(listener)
+    return () => connection.listeners.delete(listener)
+  },
+}))
+function announce(event: ConnectionEvent) {
+  act(() => {
+    for (const listener of connection.listeners) listener(event)
+  })
+}
+vi.mock("@/lib/reload", () => ({ reloadPage: vi.fn() }))
 
 vi.mock("@/app/AppShell", () => ({
   AppShell: ({ children }: { children: ReactNode }) => (
@@ -73,6 +93,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   load.mockReset()
+  vi.mocked(reloadPage).mockClear()
 })
 
 describe("App — the repository gate", () => {
@@ -140,5 +161,51 @@ describe("App — the repository gate", () => {
     expect(screen.getByText("reset")).toBeInTheDocument()
     expect(screen.queryByText(/recovery/)).toBeNull()
     logged.mockRestore()
+  })
+
+  it("says what it is waiting for when an older tab blocks the database", async () => {
+    let settle!: (repo: ERepository | null) => void
+    load.mockReturnValue(new Promise((resolve) => (settle = resolve)))
+    render(<App />)
+
+    announce("blocked")
+    expect(
+      screen.getByRole("heading", { name: "Waiting for another tab" })
+    ).toBeInTheDocument()
+    // A wait, not a fault: there is nothing to press.
+    expect(screen.queryByRole("button")).toBeNull()
+
+    // The other tab closed, so the queued read came through.
+    settle(repoOf("pacs"))
+    expect(await screen.findByText("ready: pacs")).toBeInTheDocument()
+    expect(screen.queryByText("Waiting for another tab")).toBeNull()
+  })
+
+  it.each([
+    ["upgraded", "This tab is out of date"],
+    ["deleted", "Storage was reset in another tab"],
+  ] as const)(
+    "replaces the app with a reload prompt once storage is %s elsewhere",
+    async (event, title) => {
+      load.mockResolvedValue(repoOf("pacs"))
+      render(<App />)
+      expect(await screen.findByText("ready: pacs")).toBeInTheDocument()
+
+      announce(event)
+      expect(screen.getByRole("heading", { name: title })).toBeInTheDocument()
+      // The screens that would go on trying to save are gone.
+      expect(screen.queryByText("ready: pacs")).toBeNull()
+
+      await userEvent.click(screen.getByRole("button", { name: "Reload" }))
+      expect(reloadPage).toHaveBeenCalledOnce()
+    }
+  )
+
+  it("stops listening for connection events when it unmounts", async () => {
+    load.mockResolvedValue(null)
+    const { unmount } = render(<App />)
+    await screen.findByText("upload")
+    unmount()
+    expect(connection.listeners.size).toBe(0)
   })
 })

@@ -1,8 +1,11 @@
 import "fake-indexeddb/auto"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import {
+  type ConnectionEvent,
   deleteDatabase,
+  openDB,
   request,
+  subscribeConnection,
   STORE_MIG,
   STORE_REVISION,
   STORE_TRASH,
@@ -125,5 +128,130 @@ describe("deleteDatabase", () => {
     foreign.close()
     await deleting
     expect(await withStore(STORE_MIG, (s) => s.getAllKeys())).toEqual([])
+  })
+})
+
+describe("openDB — a database another tab holds or takes", () => {
+  /** The events `openDB` announces while the returned `stop` isn't called. */
+  function recordEvents(): { events: ConnectionEvent[]; stop: () => void } {
+    const events: ConnectionEvent[] = []
+    return { events, stop: subscribeConnection((e) => events.push(e)) }
+  }
+
+  /** What a tab on an *older* build holds: a v2 connection that never lets go. */
+  function openOldBuildConnection(): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, 2)
+      req.onupgradeneeded = () => {
+        for (const name of ["eRepository", "mig", "revision", "trash"]) {
+          req.result.createObjectStore(name)
+        }
+      }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+  }
+
+  /** What a tab on a *newer* build does: open the next schema version. */
+  function openNewBuildConnection(
+    onBlocked: () => void = () => {}
+  ): Promise<IDBDatabase> {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open(DB_NAME, DB_VERSION + 1)
+      req.onblocked = onBlocked
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+  }
+
+  it("says it is blocked by an older tab, then opens once that tab closes", async () => {
+    const old = await openOldBuildConnection()
+    const { events, stop } = recordEvents()
+
+    const opening = openDB()
+    await vi.waitFor(() => expect(events).toEqual(["blocked"]))
+
+    old.close()
+    const db = await opening
+    expect(db.version).toBe(DB_VERSION)
+    stop()
+  })
+
+  it("lets a newer tab upgrade instead of blocking it", async () => {
+    await withStore(STORE_MIG, (s) => s.put({ name: "A" }, "A"), "readwrite")
+    const { events, stop } = recordEvents()
+
+    let blocked = false
+    const newer = await openNewBuildConnection(() => {
+      blocked = true
+    })
+
+    expect(blocked).toBe(false)
+    expect(events).toEqual(["upgraded"])
+    newer.close()
+    stop()
+  })
+
+  it("refuses storage in the tab a newer build has superseded", async () => {
+    await openDB()
+    const newer = await openNewBuildConnection()
+
+    // Not a `VersionError` from asking for a version the database has left
+    // behind — and no request at all, so nothing can queue behind the upgrade.
+    const open = vi.spyOn(indexedDB, "open")
+    await expect(withStore(STORE_MIG, (s) => s.getAllKeys())).rejects.toThrow(
+      /newer version/i
+    )
+    expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
+    newer.close()
+  })
+
+  it("lets another tab's reset through, and doesn't re-create what it deleted", async () => {
+    await withStore(STORE_MIG, (s) => s.put({ name: "A" }, "A"), "readwrite")
+    const { events, stop } = recordEvents()
+
+    // The other tab's delete: a raw request, since ours would close first.
+    await request(indexedDB.deleteDatabase(DB_NAME))
+
+    expect(events).toEqual(["deleted"])
+    await expect(
+      withStore(STORE_MIG, (s) => s.put({ name: "A" }, "A"), "readwrite")
+    ).rejects.toThrow(/reset in another tab/i)
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain(
+      DB_NAME
+    )
+    stop()
+  })
+
+  it("opens afresh once this tab resets the database itself", async () => {
+    await openDB()
+    await request(indexedDB.deleteDatabase(DB_NAME))
+
+    await deleteDatabase()
+    expect(await withStore(STORE_MIG, (s) => s.getAllKeys())).toEqual([])
+  })
+
+  it("reopens after the browser closes the connection underneath it", async () => {
+    const first = await openDB()
+    // What the browser fires when it drops a connection on its own (storage
+    // cleared from the settings, a failing disk). The fake never does, and
+    // refuses a dispatched event, so call the handler as the browser would.
+    first.onclose?.(new Event("close"))
+    first.close()
+
+    const second = await openDB()
+    expect(second).not.toBe(first)
+    expect(await withStore(STORE_MIG, (s) => s.getAllKeys())).toEqual([])
+  })
+
+  it("stops announcing to a listener that unsubscribed", async () => {
+    await openDB()
+    const { events, stop } = recordEvents()
+    stop()
+
+    const newer = await openNewBuildConnection()
+    expect(events).toEqual([])
+    newer.close()
   })
 })

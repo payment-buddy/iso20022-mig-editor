@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { SpinnerGapIcon } from "@phosphor-icons/react"
 import { AppShell } from "@/app/AppShell"
+import { ConnectionScreen } from "@/app/ConnectionScreen"
 import { ErrorBoundary } from "@/app/ErrorBoundary"
 import { RecoveryScreen } from "@/app/RecoveryScreen"
 import { ResetScreen } from "@/app/ResetScreen"
@@ -8,6 +9,7 @@ import { RouteView } from "@/app/RouteView"
 import { useRoute } from "@/app/useRoute"
 import { GlobalSearch } from "@/features/search/GlobalSearch"
 import { RepositoryUpload } from "@/features/repository/RepositoryUpload"
+import { subscribeConnection, type ConnectionEvent } from "@/core/storage/db"
 import { loadERepository } from "@/core/storage/eRepositoryStore"
 import type { ERepository } from "@/core/types/types"
 
@@ -23,10 +25,14 @@ type Gate =
 
 export function App() {
   const [gate, setGate] = useState<Gate>({ phase: "loading" })
+  // What another tab has done to the database connection, if anything.
+  const [connection, setConnection] = useState<ConnectionEvent | null>(null)
   const route = useRoute()
 
   useEffect(() => {
     let active = true
+    // Before the first read, so the wait it may run into is announced.
+    const unsubscribe = subscribeConnection(setConnection)
     loadERepository()
       .then((repo) => {
         if (!active) return
@@ -38,6 +44,7 @@ export function App() {
       })
     return () => {
       active = false
+      unsubscribe()
     }
   }, [])
 
@@ -48,7 +55,15 @@ export function App() {
     return <ResetScreen />
   }
 
+  // A newer tab took the database: this one can't save any more, whatever it
+  // was showing. Ahead of every other screen — none of them works now.
+  if (connection === "upgraded" || connection === "deleted") {
+    return <ConnectionScreen event={connection} />
+  }
+
   if (gate.phase === "loading") {
+    // The read is queued behind an older tab; it finishes when that tab goes.
+    if (connection === "blocked") return <ConnectionScreen event="blocked" />
     return (
       <div className="flex min-h-svh items-center justify-center">
         <SpinnerGapIcon
