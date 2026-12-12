@@ -222,6 +222,18 @@ describe("validateMessageInstance", () => {
     )
   })
 
+  it("flags an empty amount instead of reading it as zero", () => {
+    // Zero is inside Amt's 0..1000, so the empty element used to pass.
+    expect(
+      run(node("Doc", { children: [leaf("GrpHdr", "x"), leaf("Amt", " ")] }))
+    ).toEqual([
+      expect.objectContaining({
+        path: "/Doc/Amt",
+        message: expect.stringMatching(/empty value is not a number/i),
+      }),
+    ])
+  })
+
   it("accepts a value beyond the snapshot for an external code set", () => {
     // ExternalPurpose1Code is open-ended — SUPP isn't in the snapshot but is valid.
     expect(

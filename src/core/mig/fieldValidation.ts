@@ -136,10 +136,17 @@ export function createLeafValidator(
 ): (value: string) => string[] {
   const facets = createValueValidator(element, override)
   const allowed = enforcedAllowedValues(element, override)
-  const num = (f: "minInclusive" | "maxInclusive") =>
-    fieldValue(f, element, override) as number | null
+  const num = (
+    f: "minInclusive" | "maxInclusive" | "totalDigits" | "fractionDigits"
+  ) => fieldValue(f, element, override) as number | null
   const minInclusive = num("minInclusive")
   const maxInclusive = num("maxInclusive")
+  // Any of the four numeric facets in force makes the value a number.
+  const isNumeric =
+    minInclusive != null ||
+    maxInclusive != null ||
+    num("totalDigits") != null ||
+    num("fractionDigits") != null
 
   return (value: string): string[] => {
     const errors: string[] = []
@@ -147,6 +154,13 @@ export function createLeafValidator(
     if (facet) errors.push(facet)
     if (allowed && !allowed.includes(value))
       errors.push(`"${value}" is not an allowed value.`)
+    // An empty value is no number at all. It is said here because nothing below
+    // would: `Number("")` is 0, which a range may well admit, and the digit
+    // facets pass over whatever isn't a decimal.
+    if (isNumeric && value.trim() === "") {
+      errors.push("An empty value is not a number.")
+      return errors
+    }
     if (minInclusive != null || maxInclusive != null) {
       const n = Number(value)
       if (Number.isFinite(n)) {

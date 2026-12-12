@@ -229,6 +229,26 @@ describe("createLeafValidator", () => {
     ])
   })
 
+  it("calls an empty value under a numeric facet not a number, never zero", () => {
+    const empty = [expect.stringMatching(/empty value is not a number/i)]
+    // Zero would sit inside this range, and below the next one's minimum.
+    const around = el({ baseType: "Amount", minInclusive: -5, maxInclusive: 5 })
+    expect(createLeafValidator(around, undefined)("")).toEqual(empty)
+    const above = el({ baseType: "Amount", minInclusive: 1 })
+    expect(createLeafValidator(above, undefined)("  ")).toEqual(empty)
+    // The digit facets mark a number as well as a range does.
+    const digits = el({ baseType: "Amount", totalDigits: 18 })
+    expect(createLeafValidator(digits, undefined)("")).toEqual(empty)
+    expect(createLeafValidator(el(), { fractionDigits: 2 })("")).toEqual(empty)
+  })
+
+  it("lets an empty value be once the chain removed the numeric facets", () => {
+    const e = el({ baseType: "Amount", minInclusive: 1, totalDigits: 18 })
+    const removed = { minInclusive: null, totalDigits: null }
+    expect(createLeafValidator(e, removed)("")).toEqual([])
+    expect(createLeafValidator(el(), undefined)("")).toEqual([])
+  })
+
   it("says nothing about a value that satisfies everything", () => {
     const e = el({ baseType: "Amount", minInclusive: 1, fractionDigits: 2 })
     expect(createLeafValidator(e, undefined)("12.34")).toEqual([])
