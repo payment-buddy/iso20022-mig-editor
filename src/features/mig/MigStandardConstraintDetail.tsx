@@ -36,7 +36,7 @@ export interface OverlayEdit {
  * The kebab menu of a standard (ISO) or inherited constraint, shown in the
  * rule's header in the constraint list. One action — Disable / Enable — and no
  * Delete: a rule this MIG didn't add can't be removed. There's no separate
- * "reset to inherited" either: the toggle is tri-state and drops the override
+ * "Reset" either: the toggle is tri-state and drops the override
  * when it returns to the inherited baseline.
  */
 export function StandardConstraintActions({
@@ -74,7 +74,7 @@ export function StandardConstraintActions({
  * The name is read-only (the rule's identity, shown in its header along with
  * its state and `StandardConstraintActions`), but the MIG can overlay its
  * **definition** and a formal **expression** — tri-state like every other
- * override (absent = inherit, value = set), each with a "Reset to inherited"
+ * override (absent = inherit, value = set), each with a "Reset"
  * affordance naming the MIG the baseline comes from, and the expression with
  * the same advisory syntax/path warnings as MIG-added constraints.
  */
@@ -273,7 +273,7 @@ function OverrideField({
             className="flex items-center gap-1 rounded-sm text-[0.625rem] text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             <ArrowCounterClockwiseIcon className="size-3" aria-hidden />
-            Reset to inherited
+            Reset
           </button>
         )}
       </div>

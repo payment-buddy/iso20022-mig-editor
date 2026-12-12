@@ -219,7 +219,7 @@ export function MigElementDetail({
 
   // A stored explicit `null` list ("remove the restriction", MIG_FORMAT §5) —
   // shown as an empty list; an empty-list commit must PRESERVE it rather than
-  // clear back to inheriting. "Reset to inherited" is the way out of it.
+  // clear back to inheriting. "Reset" is the way out of it.
   const listRemoved = (field: "allowedValues" | "examples") =>
     has(field) && node.fields[field]?.state === "removed"
 
@@ -658,7 +658,7 @@ function OverrideRow({
             className="flex items-center gap-1 rounded-sm text-[0.625rem] text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/30"
           >
             <ArrowCounterClockwiseIcon className="size-3" aria-hidden />
-            Reset to inherited
+            Reset
           </button>
         )}
       </div>

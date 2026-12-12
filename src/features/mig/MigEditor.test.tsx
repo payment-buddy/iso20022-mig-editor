@@ -325,9 +325,7 @@ describe("MigEditor", () => {
     expect(within(panel).getByLabelText(/overridden/i)).toBeInTheDocument()
 
     // Reset removes the override entirely.
-    await user.click(
-      within(panel).getByRole("button", { name: /reset to inherited/i })
-    )
+    await user.click(within(panel).getByRole("button", { name: /^reset$/i }))
     expect(
       (await loadMigByKey(getMigKey(MIG)))?.elementOverrides["/DocumentTag"]
     ).toBeUndefined()
@@ -641,7 +639,7 @@ describe("MigEditor", () => {
 
     // Both fields are now overridden → two reset actions; the first resets Min occurs.
     const resets = within(panel).getAllByRole("button", {
-      name: /reset to inherited/i,
+      name: /^reset$/i,
     })
     await user.click(resets[0])
     expect(
@@ -1186,7 +1184,7 @@ describe("MigEditor", () => {
     )
     const enable = await screen.findByRole("menuitem", { name: /enable/i })
     expect(
-      screen.queryByRole("menuitem", { name: /reset to inherited/i })
+      screen.queryByRole("menuitem", { name: /^reset$/i })
     ).not.toBeInTheDocument()
     await user.click(enable)
 
@@ -1220,10 +1218,10 @@ describe("MigEditor", () => {
     await user.click(
       screen.getByRole("button", { name: /constraint actions/i })
     )
-    // No "Reset to inherited" — the toggle handles reverting to the baseline.
+    // No "Reset" — the toggle handles reverting to the baseline.
     const enable = await screen.findByRole("menuitem", { name: /enable/i })
     expect(
-      screen.queryByRole("menuitem", { name: /reset to inherited/i })
+      screen.queryByRole("menuitem", { name: /^reset$/i })
     ).not.toBeInTheDocument()
     await user.click(enable)
 
@@ -1612,9 +1610,7 @@ describe("MigEditor", () => {
     expect(ownChip).toHaveTextContent("★")
 
     // Reset drops the own override → back to inheriting the parent's 20.
-    await user.click(
-      within(panel).getByRole("button", { name: /reset to inherited/i })
-    )
+    await user.click(within(panel).getByRole("button", { name: /^reset$/i }))
     expect(
       (await loadMigByKey(getMigKey(child)))?.elementOverrides[
         "/DocumentTag/GrpHdrTag"
