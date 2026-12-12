@@ -79,9 +79,12 @@ export function tokenize(src: string): Token[] {
       continue
     }
 
-    // Number literal.
-    if (isDigit(c)) {
+    // Number literal, optionally negative. The grammar has no subtraction, and
+    // a `-` inside a name is consumed by the name branch, so a `-` that starts
+    // a token can only be a sign.
+    if (isDigit(c) || (c === "-" && isDigit(src[i + 1] ?? ""))) {
       const start = i
+      if (c === "-") i++
       while (i < n && isDigit(src[i])) i++
       if (src[i] === "." && isDigit(src[i + 1])) {
         i++

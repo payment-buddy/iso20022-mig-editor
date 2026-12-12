@@ -55,6 +55,17 @@ describe("tokenize", () => {
     expect(values("3.14")).toEqual(["3.14"])
   })
 
+  it("reads a leading minus as the sign of a number", () => {
+    expect(tokenize("A > -3.5")[2]).toMatchObject({
+      type: "number",
+      value: "-3.5",
+    })
+  })
+
+  it("keeps a hyphen inside a name", () => {
+    expect(values("Ab-1")).toEqual(["Ab-1"])
+  })
+
   it("records source offsets", () => {
     const toks = tokenize("A = 'b'")
     expect(toks[2]).toMatchObject({

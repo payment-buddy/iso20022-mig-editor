@@ -8,7 +8,8 @@
 //   • In boolean context a node-set is true iff non-empty (existence).
 //   • A comparison `A op B` is true iff some value of A and some value of B
 //     satisfy `op` (XPath "general comparison"); `=`/`!=` compare numerically
-//     when both atoms look numeric, else as strings; `< <= > >=` are numeric.
+//     when both atoms look numeric and neither is a quoted literal, else as
+//     strings; `< <= > >=` are numeric.
 //   • not / matches / count behave as their XPath namesakes.
 //
 // Anything the evaluator can't compute (an unsupported function, a bad regex)
@@ -62,17 +63,27 @@ function toBool(v: Value): boolean {
   }
 }
 
-/** The atoms (string forms) a value contributes to a comparison. */
-function atoms(v: Value): string[] {
+/**
+ * One value taking part in a comparison. `quoted` marks a string literal: it
+ * is text however it looks, so `'01'` never equals `1` (codes keep their
+ * leading zeros).
+ */
+interface Atom {
+  text: string
+  quoted: boolean
+}
+
+/** The atoms a value contributes to a comparison. */
+function atoms(v: Value): Atom[] {
   switch (v.kind) {
     case "nodes":
-      return v.nodes.map((n) => n.value)
+      return v.nodes.map((n) => ({ text: n.value, quoted: false }))
     case "num":
-      return [String(v.value)]
+      return [{ text: String(v.value), quoted: false }]
     case "str":
-      return [v.value]
+      return [{ text: v.value, quoted: true }]
     case "bool":
-      return [v.value ? "true" : "false"]
+      return [{ text: v.value ? "true" : "false", quoted: false }]
   }
 }
 
@@ -84,9 +95,13 @@ function toStr(v: Value): string {
   return v.nodes[0]?.value ?? ""
 }
 
-function compareAtom(op: string, a: string, b: string): boolean {
+function compareAtom(op: string, left: Atom, right: Atom): boolean {
+  const a = left.text
+  const b = right.text
   if (op === "=" || op === "!=") {
-    const eq = isNumeric(a) && isNumeric(b) ? Number(a) === Number(b) : a === b
+    const numeric =
+      !left.quoted && !right.quoted && isNumeric(a) && isNumeric(b)
+    const eq = numeric ? Number(a) === Number(b) : a === b
     return op === "=" ? eq : !eq
   }
   // Ordering is numeric; non-numeric atoms never satisfy it.

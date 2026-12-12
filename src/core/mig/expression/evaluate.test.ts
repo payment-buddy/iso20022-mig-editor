@@ -64,6 +64,21 @@ describe("evaluateExpression — comparison", () => {
     expect(evalOk("Amt < 9", othr)).toBe(false)
   })
 
+  it("compares a quoted literal as text, keeping leading zeros", () => {
+    const code = node("Doc", { children: [node("Cd", { text: "01" })] })
+    expect(evalOk("Cd = '01'", code)).toBe(true)
+    expect(evalOk("Cd = '1'", code)).toBe(false)
+    expect(evalOk("Cd != '1'", code)).toBe(true)
+    expect(evalOk("Cd = 1", code)).toBe(true) // unquoted: numeric
+  })
+
+  it("compares against a negative number", () => {
+    const n = node("Doc", { children: [node("V", { text: "-2" })] })
+    expect(evalOk("V = -2", n)).toBe(true)
+    expect(evalOk("V < -1", n)).toBe(true)
+    expect(evalOk("V > -1", n)).toBe(false)
+  })
+
   it("ordering against a non-numeric value is false", () => {
     expect(evalOk("SchmeNm/Prtry > 5", othr)).toBe(false)
   })
