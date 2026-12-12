@@ -11,7 +11,12 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import {
+  deleteMig,
+  loadAllMigs,
+  loadMigByKey,
+  saveMig,
+} from "@/core/storage/migStore"
 import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import { appendRevision } from "@/core/mig/revisions"
 import type {
@@ -154,6 +159,34 @@ describe("MigHistory", () => {
     const revs = await loadRevisions("epc")
     expect(revs[revs.length - 1].summary).toBe("Reverted")
     expect(window.location.hash).toBe("#mig/EPC%3A1.0")
+  })
+
+  it("does not re-create a MIG deleted elsewhere by reverting", async () => {
+    await seedHistory()
+    render(<MigHistory migKey="EPC:1.0" repo={emptyRepo} />)
+    await screen.findByText("Initial")
+
+    // "Another tab" deletes the MIG while its history is open.
+    await deleteMig("epc")
+
+    const baselineRow = screen.getByText("Initial").closest("li")!
+    await userEvent.click(
+      within(baselineRow).getByRole("button", { name: /revert/i })
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: "Revert" })
+    )
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /deleted in another tab/i
+    )
+    // Nothing written — no MIG, no "Reverted" revision — and no re-route.
+    expect(await loadAllMigs()).toEqual([])
+    expect((await loadRevisions("epc")).map((r) => r.summary)).not.toContain(
+      "Reverted"
+    )
+    expect(window.location.hash).toBe("")
   })
 
   it("orders the diff by message schema order, not alphabetically", async () => {

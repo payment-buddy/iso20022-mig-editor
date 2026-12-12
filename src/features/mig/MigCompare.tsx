@@ -18,7 +18,7 @@ import {
   type FieldChange,
   type PathDiff,
 } from "@/core/mig/diff"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, updateMig } from "@/core/storage/migStore"
 import type {
   ERepository,
   MessageImplementationGuide,
@@ -62,6 +62,9 @@ export function MigCompare({
   const [saved, setSaved] = useState<Loaded>({ a: null, b: null })
   const [draft, setDraft] = useState<Loaded>({ a: null, b: null })
   const [confirmNavOpen, setConfirmNavOpen] = useState(false)
+  // MIGs (by label) that a Save found gone from storage — deleted, trashed or
+  // displaced by a trash restore in another tab — and so did not write.
+  const [deletedElsewhere, setDeletedElsewhere] = useState<string[]>([])
 
   // Reference inequality is enough: only applyFieldCopy produces new objects.
   // Computed before the early returns so the unload guard's deps stay stable.
@@ -151,13 +154,24 @@ export function MigCompare({
     setDraft(dir === "a-to-b" ? { a, b: next } : { a: next, b })
   }
 
-  const save = () => {
-    const writes: Promise<unknown>[] = []
-    if (draft.a && draft.a !== saved.a) writes.push(saveMig(draft.a))
-    if (draft.b && draft.b !== saved.b) writes.push(saveMig(draft.b))
-    Promise.all(writes)
-      .then(() => setSaved(draft))
-      .catch((err) => console.error("Failed to save MIGs:", err))
+  // Each side is written on its own, and only as an update: a MIG that is no
+  // longer stored must not come back because this screen still held a copy.
+  // The other side is saved regardless; the refused one stays unsaved.
+  const save = async () => {
+    const next = { ...saved }
+    const gone: string[] = []
+    try {
+      for (const side of ["a", "b"] as const) {
+        const mig = draft[side]
+        if (!mig || mig === saved[side]) continue
+        if (await updateMig(mig)) next[side] = mig
+        else gone.push(`${mig.name} ${mig.version}`)
+      }
+    } catch (err) {
+      console.error("Failed to save MIGs:", err)
+    }
+    setSaved(next)
+    setDeletedElsewhere(gone)
   }
 
   const discard = () => setDraft(saved)
@@ -202,7 +216,7 @@ export function MigCompare({
               Discard
             </Button>
           )}
-          <Button size="sm" disabled={!dirty} onClick={save}>
+          <Button size="sm" disabled={!dirty} onClick={() => void save()}>
             <FloppyDiskIcon data-icon="inline-start" aria-hidden />
             Save
           </Button>
@@ -218,6 +232,18 @@ export function MigCompare({
         destructive
         onConfirm={() => navigate({ name: "home" })}
       />
+
+      {deletedElsewhere.length > 0 && (
+        <Alert variant="warning">
+          <WarningIcon aria-hidden />
+          <AlertTitle>
+            {deletedElsewhere.join(" and ")}{" "}
+            {deletedElsewhere.length === 1 ? "was" : "were"} deleted in another
+            tab. Changes copied into{" "}
+            {deletedElsewhere.length === 1 ? "it" : "them"} were not saved.
+          </AlertTitle>
+        </Alert>
+      )}
 
       {!sameMessage && (
         <Alert variant="warning">

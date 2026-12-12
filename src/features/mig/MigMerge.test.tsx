@@ -11,7 +11,12 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import {
+  deleteMig,
+  loadAllMigs,
+  loadMigByKey,
+  saveMig,
+} from "@/core/storage/migStore"
 import { loadRevisions } from "@/core/storage/revisionStore"
 import { getMigKey } from "@/core/mig/migKey"
 import { serializeMigStream } from "@/core/mig/serializeMig"
@@ -145,6 +150,31 @@ describe("MigMerge", () => {
     const revs = await loadRevisions("Target")
     expect(revs.map((r) => r.summary)).toEqual(["Initial", "Merged"])
     expect(revs[1].mig.elementOverrides["/Doc/Amt"].maxLength).toBe(12)
+  })
+
+  it("does not re-create a target deleted elsewhere", async () => {
+    await renderMerge(mig("Target", { "/Doc/Amt": { maxLength: 18 } }))
+    await screen.findByRole("button", { name: /upload mig to merge/i })
+    await userEvent.upload(
+      screen.getByLabelText("MIG to merge"),
+      migFile(mig("Incoming", { "/Doc/Amt": { maxLength: 12 } }))
+    )
+    const card = await screen.findByRole("region", { name: /Amt/i })
+    await userEvent.click(
+      within(card).getByRole("button", { name: /take incoming max length/i })
+    )
+
+    // "Another tab" deletes the target while the screen is open.
+    await deleteMig("Target")
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /deleted in another tab/i
+    )
+    // Nothing written — no MIG, no history under the dead id — and no re-route.
+    expect(await loadAllMigs()).toEqual([])
+    expect(await loadRevisions("Target")).toEqual([])
+    expect(window.location.hash).toBe("")
   })
 
   it("consumes an incoming MIG handed off from the import flow (no upload)", async () => {

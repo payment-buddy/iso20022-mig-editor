@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState, type ReactNode } from "react"
 import {
   ArrowCounterClockwiseIcon,
   ClockCounterClockwiseIcon,
+  WarningIcon,
 } from "@phosphor-icons/react"
 import { diffOverrides, renderSide, type PathDiff } from "@/core/mig/diff"
 import { appendRevision, type Revision } from "@/core/mig/revisions"
 import { resolveMessage } from "@/core/erepository/resolveMessage"
 import { elementAtPath } from "@/core/erepository/elementPath"
 import { buildPathOrder } from "@/core/mig/serializeMig"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, updateMig } from "@/core/storage/migStore"
 import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import type {
   ERepository,
@@ -16,6 +17,7 @@ import type {
 } from "@/core/types/types"
 import { hashFor, navigate } from "@/app/routes"
 import { PageBreadcrumb } from "@/components/page-breadcrumb"
+import { Alert, AlertTitle } from "@/components/ui/alert"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   Empty,
@@ -46,6 +48,9 @@ export function MigHistory({
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [revertTarget, setRevertTarget] = useState<Revision | null>(null)
+  // A revert found the MIG gone from storage — deleted, trashed or displaced by
+  // a trash restore in another tab — and wrote nothing.
+  const [deletedElsewhere, setDeletedElsewhere] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -116,7 +121,12 @@ export function MigHistory({
       name: mig.name,
       version: mig.version,
     }
-    await saveMig(restored)
+    // An update, never an insert: a MIG that is no longer stored must not come
+    // back because its history was still open here.
+    if (!(await updateMig(restored))) {
+      setDeletedElsewhere(true)
+      return
+    }
     await appendRevisions(mig.id, [
       appendRevision(revisions, restored, Date.now(), "Reverted").at(-1)!,
     ])
@@ -144,6 +154,15 @@ export function MigHistory({
           Revision history
         </h1>
       </div>
+
+      {deletedElsewhere && (
+        <Alert variant="warning">
+          <WarningIcon aria-hidden />
+          <AlertTitle>
+            This MIG was deleted in another tab. It was not reverted.
+          </AlertTitle>
+        </Alert>
+      )}
 
       {revisions.length === 0 ? (
         <Empty>

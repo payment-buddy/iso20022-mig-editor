@@ -11,7 +11,12 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { deleteDatabase } from "@/core/storage/db"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import {
+  deleteMig,
+  loadAllMigs,
+  loadMigByKey,
+  saveMig,
+} from "@/core/storage/migStore"
 import { getMigKey } from "@/core/mig/migKey"
 import type {
   ERepository,
@@ -209,6 +214,42 @@ describe("MigCompare", () => {
           .maxLength
       ).toBe(12)
     )
+  })
+
+  it("does not re-create a MIG deleted elsewhere, and saves the other", async () => {
+    const a = mig("A", {
+      "/Doc/Amt": { maxLength: 18 },
+      "/Doc/Ccy": { maxLength: 3 },
+    })
+    const b = mig("B", { "/Doc/Amt": { maxLength: 12 } })
+    await renderCompare(a, b)
+
+    // One copy each way, so Save has both MIGs to write.
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: /Amt/ })).getByRole(
+        "button",
+        { name: /Copy Max length to B 1\.0/i }
+      )
+    )
+    await userEvent.click(
+      within(await screen.findByRole("region", { name: /Ccy/ })).getByRole(
+        "button",
+        { name: /Copy Max length to A 1\.0/i }
+      )
+    )
+
+    // "Another tab" deletes A while the screen is open; nothing announces it.
+    await deleteMig(a.id)
+    await userEvent.click(screen.getByRole("button", { name: /^save$/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /A 1\.0 was deleted in another tab/i
+    )
+    // B took its copy; A stayed deleted, and its copy is still unsaved.
+    const stored = await loadAllMigs()
+    expect(stored.map((m) => m.id)).toEqual(["B"])
+    expect(stored[0].elementOverrides["/Doc/Amt"].maxLength).toBe(18)
+    expect(screen.getByText(/unsaved changes/i)).toBeInTheDocument()
   })
 
   it("disables Save until there are edits and reverts them with Discard", async () => {

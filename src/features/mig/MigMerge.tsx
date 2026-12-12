@@ -13,7 +13,7 @@ import { buildPathOrder } from "@/core/mig/serializeMig"
 import { diffOverrides, type FieldChange, type PathDiff } from "@/core/mig/diff"
 import { applyFieldCopy } from "@/core/mig/copyChange"
 import { appendRevision } from "@/core/mig/revisions"
-import { loadMigByKey, saveMig } from "@/core/storage/migStore"
+import { loadMigByKey, updateMig } from "@/core/storage/migStore"
 import { appendRevisions, loadRevisions } from "@/core/storage/revisionStore"
 import type {
   ERepository,
@@ -56,6 +56,9 @@ export function MigMerge({
     peekPendingMerge(targetKey)
   )
   const [uploadError, setUploadError] = useState<string | null>(null)
+  // Save found the target gone from storage — deleted, trashed or displaced by
+  // a trash restore in another tab — and wrote nothing.
+  const [deletedElsewhere, setDeletedElsewhere] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   // Clear the one-shot handoff now that the initializer has captured it (a module
@@ -141,7 +144,13 @@ export function MigMerge({
 
   const save = async () => {
     try {
-      await saveMig(draft)
+      // An update, never an insert: a target that is no longer stored must not
+      // come back (with a history under its dead id) because this screen still
+      // held a copy.
+      if (!(await updateMig(draft))) {
+        setDeletedElsewhere(true)
+        return
+      }
       // Record the merge in the target's history (when something was actually
       // taken). Seed the pre-merge state as a baseline if there's no history yet,
       // so the "Merged" revision diffs against it.
@@ -220,6 +229,12 @@ export function MigMerge({
           e.target.value = ""
         }}
       />
+
+      {deletedElsewhere && (
+        <Alert>
+          This MIG was deleted in another tab. The merge was not saved.
+        </Alert>
+      )}
 
       {uploadError && <Alert>{uploadError}</Alert>}
 
