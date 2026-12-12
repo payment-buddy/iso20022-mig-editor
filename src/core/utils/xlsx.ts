@@ -4,9 +4,10 @@
 // fflate (already a dependency, so no meaningful bundle cost and fully offline).
 //
 // Scope on purpose: one sheet, inline string cells only (no shared-string table,
-// no number/date typing), per-row solid background fills and font colors, a bold
-// frozen header row, and word-wrapped top-aligned body cells. Pure TypeScript —
-// no DOM — so it stays unit-testable in isolation.
+// no number/date typing), per-row solid background fills and font colors with
+// per-cell font overrides (color, strikethrough), a bold frozen header row, and
+// word-wrapped top-aligned body cells. Pure TypeScript — no DOM — so it stays
+// unit-testable in isolation.
 
 import { strToU8, zipSync } from "fflate"
 
@@ -16,6 +17,14 @@ export interface XlsxColumn {
   width?: number
 }
 
+/** A font override for one cell; the cell keeps its row's fill. */
+export interface XlsxCellStyle {
+  /** Font color as a 6-digit RGB hex (no `#`); omitted → the row's color. */
+  fontColor?: string
+  /** Strike the cell's text through. */
+  strike?: boolean
+}
+
 export interface XlsxRow {
   /** One string per column (short rows are padded, long rows truncated). */
   cells: string[]
@@ -23,6 +32,8 @@ export interface XlsxRow {
   fill?: string | null
   /** Font color as a 6-digit RGB hex (no `#`); omitted → default text color. */
   fontColor?: string | null
+  /** Per-cell font overrides, keyed by 0-based column index. */
+  cellStyles?: Record<number, XlsxCellStyle>
 }
 
 export interface XlsxSheet {
@@ -31,13 +42,26 @@ export interface XlsxSheet {
   rows: XlsxRow[]
 }
 
-/** A distinct (fill, fontColor) combination a row can carry. */
+/** A distinct (fill, fontColor, strike) combination a cell can carry. */
 interface StyleSpec {
   fill: string | null
   fontColor: string | null
+  strike: boolean
 }
 
-const specKey = (s: StyleSpec) => `${s.fill ?? ""} ${s.fontColor ?? ""}`
+const fontKey = (s: StyleSpec) => `${s.fontColor ?? ""}${s.strike ? " s" : ""}`
+const specKey = (s: StyleSpec) => `${s.fill ?? ""} ${fontKey(s)}`
+const isPlain = (s: StyleSpec) => !s.fill && !s.fontColor && !s.strike
+
+/** The style of one cell: its row's, under the cell's own font override. */
+function cellSpec(row: XlsxRow, column: number): StyleSpec {
+  const own = row.cellStyles?.[column]
+  return {
+    fill: row.fill ?? null,
+    fontColor: own?.fontColor ?? row.fontColor ?? null,
+    strike: own?.strike ?? false,
+  }
+}
 
 /** Background fill of the (bold, frozen) header row. */
 const HEADER_FILL = "D9D9D9"
@@ -77,26 +101,32 @@ const solidFill = (rgb: string) =>
   )}"/></patternFill></fill>`
 
 /**
- * Build `styles.xml` plus a lookup from a row's (fill, fontColor) to its cellXf
+ * Build `styles.xml` plus a lookup from a cell's style spec to its cellXf
  * index. Reserved Excel slots come first — fonts: 0 = default, 1 = bold (header);
- * fills: 0 = none, 1 = gray125, 2 = header. Then one font per distinct font color
- * and one fill per distinct background, and one cellXf per distinct spec.
+ * fills: 0 = none, 1 = gray125, 2 = header. Then one font per distinct
+ * (color, strike) pair and one fill per distinct background, and one cellXf per
+ * distinct spec.
  */
 function buildStyles(specs: StyleSpec[]): {
   xml: string
-  styleIndexFor: (fill?: string | null, fontColor?: string | null) => number
+  styleIndexFor: (spec: StyleSpec) => number
 } {
   const fillColors = [...new Set(specs.map((s) => s.fill).filter(Boolean))]
-  const fontColors = [...new Set(specs.map((s) => s.fontColor).filter(Boolean))]
   const fillToId = new Map(fillColors.map((c, i) => [c, 3 + i]))
-  const fontToId = new Map(fontColors.map((c, i) => [c, 2 + i]))
+  // Non-default fonts, one per distinct (color, strike) pair.
+  const fonts = new Map<string, StyleSpec>()
+  for (const s of specs) if (s.fontColor || s.strike) fonts.set(fontKey(s), s)
+  const fontToId = new Map([...fonts.keys()].map((key, i) => [key, 2 + i]))
 
+  // Children in the order Excel itself writes them: strike, sz, color, name.
   const fontXml = [
     '<font><sz val="11"/><name val="Calibri"/></font>',
     '<font><b/><sz val="11"/><name val="Calibri"/></font>',
-    ...fontColors.map(
-      (c) =>
-        `<font><color rgb="${argb(c!)}"/><sz val="11"/><name val="Calibri"/></font>`
+    ...[...fonts.values()].map(
+      (s) =>
+        `<font>${s.strike ? "<strike/>" : ""}<sz val="11"/>${
+          s.fontColor ? `<color rgb="${argb(s.fontColor)}"/>` : ""
+        }<name val="Calibri"/></font>`
     ),
   ]
   const fillXml = [
@@ -116,7 +146,7 @@ function buildStyles(specs: StyleSpec[]): {
   const specToXf = new Map<string, number>()
   const specXfs = specs.map((s, i) => {
     specToXf.set(specKey(s), baseXfs.length + i)
-    const fontId = s.fontColor ? fontToId.get(s.fontColor)! : 0
+    const fontId = fontToId.get(fontKey(s)) ?? 0
     const fillId = s.fill ? fillToId.get(s.fill)! : 0
     const applyFont = fontId ? ' applyFont="1"' : ""
     const applyFill = fillId ? ' applyFill="1"' : ""
@@ -137,12 +167,8 @@ function buildStyles(specs: StyleSpec[]): {
 
   return {
     xml,
-    styleIndexFor: (fill, fontColor) =>
-      !fill && !fontColor
-        ? 2
-        : (specToXf.get(
-            specKey({ fill: fill ?? null, fontColor: fontColor ?? null })
-          ) ?? 2),
+    styleIndexFor: (spec) =>
+      isPlain(spec) ? 2 : (specToXf.get(specKey(spec)) ?? 2),
   }
 }
 
@@ -157,12 +183,12 @@ function rowXml(
   rowNumber: number,
   cells: string[],
   columnCount: number,
-  style: number
+  styleFor: (column: number) => number
 ): string {
   const out: string[] = []
   for (let c = 0; c < columnCount; c++) {
     const ref = `${columnLetter(c)}${rowNumber}`
-    out.push(cellXml(ref, style, cells[c] ?? ""))
+    out.push(cellXml(ref, styleFor(c), cells[c] ?? ""))
   }
   return `<row r="${rowNumber}">${out.join("")}</row>`
 }
@@ -191,10 +217,12 @@ function sheetXml(sheet: XlsxSheet, styles: ReturnType<typeof buildStyles>) {
     1,
     sheet.columns.map((c) => c.title),
     colCount,
-    1
+    () => 1
   )
   const body = sheet.rows.map((r, i) =>
-    rowXml(i + 2, r.cells, colCount, styles.styleIndexFor(r.fill, r.fontColor))
+    rowXml(i + 2, r.cells, colCount, (c) =>
+      styles.styleIndexFor(cellSpec(r, c))
+    )
   )
 
   return (
@@ -216,22 +244,23 @@ function sanitizeSheetName(name: string): string {
   return cleaned.slice(0, 31)
 }
 
-/** Distinct (fill, fontColor) style specs used across every sheet's rows. */
+/** Distinct non-plain style specs used across every sheet's cells. */
 function collectSpecs(sheets: XlsxSheet[]): StyleSpec[] {
   const seen = new Set<string>()
   const specs: StyleSpec[] = []
+  const add = (spec: StyleSpec) => {
+    const key = specKey(spec)
+    if (isPlain(spec) || seen.has(key)) return
+    seen.add(key)
+    specs.push(spec)
+  }
   for (const sheet of sheets)
     for (const r of sheet.rows) {
-      if (!r.fill && !r.fontColor) continue
-      const spec: StyleSpec = {
-        fill: r.fill ?? null,
-        fontColor: r.fontColor ?? null,
-      }
-      const key = specKey(spec)
-      if (!seen.has(key)) {
-        seen.add(key)
-        specs.push(spec)
-      }
+      // The row's own style (any column without an override), then each
+      // overridden cell's.
+      add(cellSpec(r, -1))
+      for (const column of Object.keys(r.cellStyles ?? {}))
+        add(cellSpec(r, Number(column)))
     }
   return specs
 }
