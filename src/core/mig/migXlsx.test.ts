@@ -463,6 +463,38 @@ describe("buildMigExportRows — overrides", () => {
     expect(rule?.cells[col(columns, "Definition")]).toBe("Amount[18.2]")
   })
 
+  it("prints a value range beside the digits when a number has both", () => {
+    const message: MessageDefinition = {
+      ...MESSAGE,
+      rootElement: el("Doc", {}, [
+        el("Amt", {
+          baseType: "Amount",
+          type: "ActiveCurrencyAndAmount",
+          totalDigits: 18,
+          fractionDigits: 5,
+          minInclusive: 0,
+        }),
+      ]),
+    }
+    const { columns, rows } = buildMigExportRows(
+      mig("M", {
+        "/Doc/Amt": {
+          minInclusive: 0.01,
+          maxInclusive: 99999,
+          fractionDigits: 2,
+        },
+      }),
+      [],
+      message
+    )
+    const element = rows.find((r) => r.cells[col(columns, "Name")] === "Amt")
+    expect(element?.cells[col(columns, "Type")]).toBe("Amount[18.5, 0..]")
+    const rule = rows.find((r) => r.cells[col(columns, "Rule")] === "Type")
+    expect(rule?.cells[col(columns, "Definition")]).toBe(
+      "Amount[18.2, 0.01..99999]"
+    )
+  })
+
   it("prints an exact length once, on the element and on its Type rule", () => {
     const message: MessageDefinition = {
       ...MESSAGE,

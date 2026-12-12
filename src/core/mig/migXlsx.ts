@@ -181,7 +181,11 @@ function rangeString(min: FieldValue, max: FieldValue): string | null {
   return min === max ? String(min) : `${min ?? ""}..${max ?? ""}`
 }
 
-/** The bracketed facet, e.g. `1..35`, `EUR|USD`, `[A-Z]+`, `18.4`. */
+/**
+ * The bracketed facets, e.g. `1..35`, `EUR|USD`, `[A-Z]+`, `18.4`. A code list
+ * or a pattern says it all; digits and a value range are separate limits, so a
+ * number that has both prints both: `18.2, 0.01..99999`.
+ */
 function facetString(facet: FacetOf): string | null {
   const codes = facet("allowedValues") as string[] | null
   if (codes && codes.length > 0) return codes.join("|")
@@ -189,12 +193,14 @@ function facetString(facet: FacetOf): string | null {
   if (pattern) return String(pattern)
   const totalDigits = facet("totalDigits")
   const fractionDigits = facet("fractionDigits")
-  if (totalDigits !== null || fractionDigits !== null)
-    return `${totalDigits ?? ""}.${fractionDigits ?? ""}`
-  return (
-    rangeString(facet("minLength"), facet("maxLength")) ??
-    rangeString(facet("minInclusive"), facet("maxInclusive"))
-  )
+  const parts = [
+    totalDigits !== null || fractionDigits !== null
+      ? `${totalDigits ?? ""}.${fractionDigits ?? ""}`
+      : null,
+    rangeString(facet("minLength"), facet("maxLength")),
+    rangeString(facet("minInclusive"), facet("maxInclusive")),
+  ].filter((part) => part !== null)
+  return parts.length > 0 ? parts.join(", ") : null
 }
 
 /** ISO data type with simple constraints, e.g. `Text[1..35]`. Blank for complex elements. */
