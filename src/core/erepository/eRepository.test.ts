@@ -542,3 +542,39 @@ describe("parseRepository — obsolete definitions among live ones", () => {
     expect(root.constraints).toEqual([])
   })
 })
+
+describe("parseRepository — line ends", () => {
+  const definitionOf = (repo: ERepository) =>
+    repo.businessAreas[0]!.messages[0]!.rootElement.definition
+
+  it("turns a carriage return on its own into a line feed", async () => {
+    const xml = MINIMAL_XML.replace(
+      'definition="FI to FI credit transfer"',
+      'definition="FI to FI&#xD;credit&#13;transfer&#xD;&#xD;&#xA;end"'
+    )
+    const repo = await parseRepository(makeFile(xml))
+    expect(definitionOf(repo)).toBe("FI to FI\ncredit\ntransfer\n\nend")
+  })
+
+  it("normalises a CR LF pair wherever the chunks split it", async () => {
+    const xml = MINIMAL_XML.replace(
+      'definition="FI to FI credit transfer"',
+      'definition="FI to FI&#xD;&#xA;credit transfer"'
+    )
+    for (let size = 1; size <= 13; size++) {
+      const repo = await parseRepository(makeChunkedFile(xml, size))
+      expect(definitionOf(repo)).toBe("FI to FI\ncredit transfer")
+    }
+  })
+
+  it("normalises line ends in example text", async () => {
+    const xml = MINIMAL_XML.replace(
+      "<example>6545.56</example>",
+      "<example>line one&#xD;line two</example>"
+    )
+    const repo = await parseRepository(makeFile(xml))
+    const amount =
+      repo.businessAreas[0]!.messages[0]!.rootElement.elements[0]!.elements[1]!
+    expect(amount.examples).toEqual(["line one\nline two"])
+  })
+})

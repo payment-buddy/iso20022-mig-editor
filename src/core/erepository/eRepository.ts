@@ -94,6 +94,12 @@ export async function parseRepository(
   let exampleText: string | null = null
   const num = (v: string | undefined) => (v != null ? Number(v) : null)
   const int = (v: string | undefined) => (v != null ? parseInt(v, 10) : null)
+  // XML normalises the line ends it reads literally, but not a carriage
+  // return written as a character reference (`&#xD;`), which is how the
+  // repository spells them. Done on the decoded value, not on the raw text,
+  // so it holds for every spelling and wherever the chunks fall.
+  const lineEnds = (v: string) =>
+    v.includes("\r") ? v.replace(/\r\n?/g, "\n") : v
 
   parser.onopentag = (node: sax.Tag) => {
     if (node.name === "example") {
@@ -102,6 +108,7 @@ export async function parseRepository(
     }
 
     const attrs = node.attributes
+    for (const key in attrs) attrs[key] = lineEnds(attrs[key])
     const xsiType = attrs["xsi:type"]
 
     if (node.name === "topLevelCatalogueEntry") {
@@ -291,7 +298,7 @@ export async function parseRepository(
 
   parser.onclosetag = (name) => {
     if (name === "example") {
-      const value = exampleText?.trim()
+      const value = exampleText === null ? "" : lineEnds(exampleText).trim()
       if (value) {
         if (messageElement) {
           messageElement.examples.push(value)
@@ -329,9 +336,7 @@ export async function parseRepository(
     if (done) break
     readBytes += value.byteLength
     onProgress?.(totalBytes ? Math.min(readBytes / totalBytes, 1) : null)
-    parser.write(
-      decoder.decode(value, { stream: true }).replace(/&#xD;&#xA;/g, "&#xA;")
-    )
+    parser.write(decoder.decode(value, { stream: true }))
   }
   parser.close()
 
