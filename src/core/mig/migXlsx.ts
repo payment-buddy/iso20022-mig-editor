@@ -476,11 +476,16 @@ export function migXlsxSheet(
   name: string = message.identifier
 ): XlsxSheet {
   const { columns, rows } = buildMigExportRows(mig, allMigs, message)
+  const level = columns.indexOf("Level")
   return {
     name,
     columns: exportColumns(columns),
     rows: rows.map((r) => ({
-      cells: r.cells,
+      // Level goes out as a number so it sorts and filters as one; a rule row
+      // has none.
+      cells: r.cells.map((cell, i) =>
+        i === level && cell !== "" ? Number(cell) : cell
+      ),
       fill: fillForKind(r.kind),
       fontColor: fontColorForKind(r.kind),
       ...(r.superseded

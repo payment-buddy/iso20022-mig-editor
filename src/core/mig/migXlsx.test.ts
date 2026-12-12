@@ -531,6 +531,8 @@ describe("buildMigXlsx", () => {
     expect(sheet).toContain('a, b and "c"')
     // The header row is frozen.
     expect(sheet).toContain('ySplit="1"')
+    // Level is a numeric cell (the root's 0), not text.
+    expect(sheet).toContain('<c r="A2" s="2"><v>0</v></c>')
     // Prints landscape, one page wide, the header repeated on every page.
     expect(sheet).toContain('<pageSetUpPr fitToPage="1"/>')
     expect(sheet).toContain(

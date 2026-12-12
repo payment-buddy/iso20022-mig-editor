@@ -3,8 +3,8 @@
 // is a zip of XML parts, so we build the parts as strings and zip them with
 // fflate (already a dependency, so no meaningful bundle cost and fully offline).
 //
-// Scope on purpose: one sheet, inline string cells only (no shared-string table,
-// no number/date typing), per-row solid background fills and font colors with
+// Scope on purpose: inline string cells (no shared-string table) and plain
+// numbers (no date typing or number formats), per-row solid background fills and font colors with
 // per-cell font overrides (color, strikethrough), a bold frozen header row, and
 // word-wrapped top-aligned body cells. Every sheet prints landscape, fitted to
 // one page wide, with its header row repeated on each page. Pure TypeScript — no
@@ -27,8 +27,11 @@ export interface XlsxCellStyle {
 }
 
 export interface XlsxRow {
-  /** One string per column (short rows are padded, long rows truncated). */
-  cells: string[]
+  /**
+   * One value per column (short rows are padded, long rows truncated). A number
+   * is written as a numeric cell, so the column sorts and filters numerically.
+   */
+  cells: (string | number)[]
   /** Solid background fill as a 6-digit RGB hex (no `#`); omitted → no fill. */
   fill?: string | null
   /** Font color as a 6-digit RGB hex (no `#`); omitted → default text color. */
@@ -173,8 +176,10 @@ function buildStyles(specs: StyleSpec[]): {
   }
 }
 
-function cellXml(ref: string, style: number, value: string): string {
+function cellXml(ref: string, style: number, value: string | number): string {
   if (value === "") return `<c r="${ref}" s="${style}"/>`
+  if (typeof value === "number")
+    return `<c r="${ref}" s="${style}"><v>${value}</v></c>`
   return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(
     value
   )}</t></is></c>`
@@ -182,7 +187,7 @@ function cellXml(ref: string, style: number, value: string): string {
 
 function rowXml(
   rowNumber: number,
-  cells: string[],
+  cells: (string | number)[],
   columnCount: number,
   styleFor: (column: number) => number
 ): string {
