@@ -74,7 +74,11 @@ export function ProvenanceChip<T>({
           render={
             <Popover.Trigger
               aria-label={`${label} provenance: ${title}`}
-              className="cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
+              // `flex`, so the chip is the trigger's whole height: as inline
+              // content it sat in a line box of the panel's line height, and
+              // the taller trigger pushed its field out of line with the
+              // neighbouring one.
+              className="flex cursor-help rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/30"
             >
               <LayerChip identity={chip} title={null} className="size-3.5" />
             </Popover.Trigger>

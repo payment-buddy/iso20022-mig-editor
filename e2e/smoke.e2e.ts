@@ -105,6 +105,20 @@ test("a MIG is created, edited, undone, exported and still there after a reload"
   ).toBeVisible()
 })
 
+test("an override leaves its field in line with the one beside it", async ({
+  page,
+}) => {
+  // Max length is overridden, Min length beside it is not: only one of the
+  // two carries a provenance chip and a Reset.
+  await uploadMig(page, migYaml("Scheme", "1.0", { maxLength: 20 }))
+  await selectMsgId(page)
+  await expect(overridden(page, "Max length")).toBeVisible()
+
+  const top = async (label: string) =>
+    (await value(page, label).boundingBox())?.y
+  expect(await top("Max length")).toBe(await top("Min length"))
+})
+
 test("the repository browser leads to a read-only message", async ({
   page,
 }) => {

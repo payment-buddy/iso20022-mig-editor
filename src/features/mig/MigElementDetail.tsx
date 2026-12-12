@@ -651,7 +651,9 @@ function OverrideRow({
 }) {
   return (
     <div>
-      <div className="flex items-center gap-1.5">
+      {/* One height with or without the chip and Reset, so an override
+          never moves a field out of line with its neighbour in a pair. */}
+      <div className="flex min-h-4 items-center gap-1.5">
         <span className="text-[0.625rem] tracking-wide text-muted-foreground uppercase">
           {label}
         </span>
