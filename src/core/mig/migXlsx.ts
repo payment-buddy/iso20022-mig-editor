@@ -199,7 +199,9 @@ function facetString(facet: FacetOf): string | null {
 
 /** ISO data type with simple constraints, e.g. `Text[1..35]`. Blank for complex elements. */
 function typeString(el: MessageElement, facet: FacetOf): string {
-  if (el.elements.length > 0) return "" // complex type — no simple data type
+  // Complex type — no simple data type. Attributes don't make one: an amount
+  // is still a simple type under its synthetic `Ccy` attribute child.
+  if (el.elements.some((child) => !child.isAttribute)) return ""
   const base = (el.baseType ?? el.type ?? "").replace(/^ISO/, "")
   const bracketed = facetString(facet)
   return bracketed ? `${base}[${bracketed}]` : base

@@ -434,6 +434,35 @@ describe("buildMigExportRows — overrides", () => {
     })
   })
 
+  it("types a simple element that carries an attribute, e.g. an amount's Ccy", () => {
+    const message: MessageDefinition = {
+      ...MESSAGE,
+      rootElement: el("Doc", {}, [
+        el(
+          "Amt",
+          {
+            baseType: "Amount",
+            type: "ActiveCurrencyAndAmount",
+            totalDigits: 18,
+            fractionDigits: 5,
+          },
+          [el("Ccy", { isAttribute: true, baseType: "Text", type: "Code" })]
+        ),
+      ]),
+    }
+    const { columns, rows } = buildMigExportRows(
+      mig("M", { "/Doc/Amt": { fractionDigits: 2 } }),
+      [],
+      message
+    )
+    const type = col(columns, "Type")
+    const element = rows.find((r) => r.cells[col(columns, "Name")] === "Amt")
+    expect(element?.cells[type]).toBe("Amount[18.5]")
+    expect(element?.superseded).toEqual(["Type"])
+    const rule = rows.find((r) => r.cells[col(columns, "Rule")] === "Type")
+    expect(rule?.cells[col(columns, "Definition")]).toBe("Amount[18.2]")
+  })
+
   it("prints an exact length once, on the element and on its Type rule", () => {
     const message: MessageDefinition = {
       ...MESSAGE,
