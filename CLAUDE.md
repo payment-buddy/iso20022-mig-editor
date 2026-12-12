@@ -28,7 +28,7 @@ npm run dev        # Vite dev server
 npm run build      # tsc -b && vite build  (production typecheck + bundle)
 npm run typecheck  # tsc -b  (the app and the Vite config; nothing is emitted)
 npm run lint       # eslint .
-npm run format     # prettier --write, on *.ts and *.tsx only
+npm run format     # prettier --write, on *.ts, *.tsx and public/sw.js
 npm test           # vitest --run (single pass, CI-style)
 npm run test:e2e   # playwright test (browser smoke suite; builds first)
 

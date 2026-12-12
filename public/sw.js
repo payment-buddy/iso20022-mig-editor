@@ -22,7 +22,11 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))),
+      .then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))
+        )
+      )
   )
   self.clients.claim()
   // A tab left open on an older build keeps running it: tell every tab which
@@ -30,7 +34,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     self.clients
       .matchAll({ type: "window", includeUncontrolled: true })
-      .then((clients) => clients.forEach(announceBuild)),
+      .then((clients) => clients.forEach(announceBuild))
   )
 })
 
@@ -51,12 +55,19 @@ self.addEventListener("fetch", (event) => {
     fetch(request)
       .then((response) => {
         // Keep same-origin responses fresh in the cache for offline use.
-        if (response.ok && new URL(request.url).origin === self.location.origin) {
+        if (
+          response.ok &&
+          new URL(request.url).origin === self.location.origin
+        ) {
           const copy = response.clone()
           caches.open(CACHE).then((cache) => cache.put(request, copy))
         }
         return response
       })
-      .catch(() => caches.match(request).then((cached) => cached || caches.match("./index.html"))),
+      .catch(() =>
+        caches
+          .match(request)
+          .then((cached) => cached || caches.match("./index.html"))
+      )
   )
 })

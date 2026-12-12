@@ -36,6 +36,13 @@ export default defineConfig([
     },
   },
   {
+    // The service worker: a static script the build copies as it is (bar the
+    // build id), so it is plain JavaScript with a worker's globals.
+    files: ['public/sw.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // core/ is pure TypeScript: no React, no UI layer. It may use the DOM
     // globals a browser gives every script (IndexedDB, BroadcastChannel).
     files: ['src/core/**/*.ts'],
