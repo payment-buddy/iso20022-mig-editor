@@ -466,3 +466,79 @@ describe("parseRepository from a zip", () => {
     expect(fractions.at(-1)).toBe(1)
   })
 })
+
+/** A file whose stream hands the parser `size` bytes at a time. */
+function makeChunkedFile(content: string, size: number): File {
+  const bytes = new TextEncoder().encode(content)
+  const file = makeFile(content)
+  file.stream = () =>
+    new ReadableStream<Uint8Array<ArrayBuffer>>({
+      start(controller) {
+        for (let at = 0; at < bytes.length; at += size) {
+          controller.enqueue(bytes.slice(at, at + size))
+        }
+        controller.close()
+      },
+    })
+  return file
+}
+
+/** A second, Obsolete message after the live one in the same business area. */
+const OBSOLETE_MESSAGE = `<messageDefinition
+                xmi:id="message-definition-2"
+                name="RetiredMessage"
+                xmlTag="RtrdMsg"
+                definition="Withdrawn"
+                registrationStatus="Obsolete">
+            <messageDefinitionIdentifier
+                    businessArea="pacs"
+                    messageFunctionality="099"
+                    flavour="001"
+                    version="01"/>
+            <messageBuildingBlock
+                    xmi:id="bb-retired"
+                    name="RetiredBlock"
+                    xmlTag="RtrdBlck"
+                    definition="A block of the withdrawn message"
+                    minOccurs="1"
+                    maxOccurs="1"
+                    complexType="message-component-1"/>
+            <constraint name="RetiredRule" definition="A withdrawn rule"/>
+        </messageDefinition>`
+
+describe("parseRepository — obsolete definitions among live ones", () => {
+  it("keeps an obsolete message's blocks and rules out of the message before it", async () => {
+    const xml = MINIMAL_XML.replace(
+      "</messageDefinition>",
+      `</messageDefinition>\n        ${OBSOLETE_MESSAGE}`
+    )
+    for (const file of [makeFile(xml), makeChunkedFile(xml, 64)]) {
+      const repo = await parseRepository(file)
+      const messages = repo.businessAreas[0]!.messages
+      expect(messages.map((m) => m.name)).toEqual([
+        "FIToFICustomerCreditTransfer",
+      ])
+      const root = messages[0]!.rootElement
+      expect(root.elements.map((e) => e.name)).toEqual(["GroupHeader"])
+      expect(root.constraints).toEqual([])
+    }
+  })
+
+  it("keeps an obsolete business area's messages out of the area before it", async () => {
+    const xml = MINIMAL_XML.replace(
+      `<topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"`,
+      `<topLevelCatalogueEntry xsi:type="iso20022:BusinessArea" name="Retired"
+            code="old" definition="Gone" registrationStatus="Obsolete">
+        ${OBSOLETE_MESSAGE.replace('"Obsolete"', '"Registered"')}
+    </topLevelCatalogueEntry>
+    <topLevelDictionaryEntry
+            xsi:type="iso20022:MessageComponent"`
+    )
+    const repo = await parseRepository(makeFile(xml))
+    expect(repo.businessAreas).toHaveLength(1)
+    const root = repo.businessAreas[0]!.messages[0]!.rootElement
+    expect(root.elements.map((e) => e.name)).toEqual(["GroupHeader"])
+    expect(root.constraints).toEqual([])
+  })
+})

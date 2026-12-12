@@ -192,6 +192,10 @@ export async function parseRepository(
         complexType.elements.push(messageElement)
       }
     } else if (node.name === "messageDefinition") {
+      // A definition we skip (Obsolete, or in an Obsolete area) must not leave
+      // the previous one current: its blocks and rules would land there.
+      complexType = null
+      messageElement = null
       if (businessArea && attrs["registrationStatus"] !== "Obsolete") {
         complexType = {
           name: attrs["name"],
@@ -302,6 +306,8 @@ export async function parseRepository(
       codeSet = null
     } else if (name === "messageDefinition") {
       messageDefinition = null
+      complexType = null
+      messageElement = null
     } else if (name === "messageElement" || name === "messageBuildingBlock") {
       messageElement = null
     } else if (name === "topLevelCatalogueEntry" && businessArea) {
