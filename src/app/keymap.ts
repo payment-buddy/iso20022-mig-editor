@@ -11,8 +11,8 @@ export interface KeyBinding {
   /**
    * Key combo: a bare key ("/", "n", "F8", "?") or modifier chords with
    * "mod+" (⌘ on Mac, Ctrl elsewhere — both accepted), "shift+", "alt+"
-   * (e.g. "mod+k", "mod+shift+z"). Punctuation that requires Shift on common
-   * layouts ("?", "*", "+") matches by the produced character, so no
+   * (e.g. "mod+k", "mod+shift+z"). Punctuation that requires Shift on some
+   * layouts ("?", "*", "+", "/") matches by the produced character, so no
    * "shift+" prefix is needed.
    */
   combo: string
@@ -37,7 +37,8 @@ interface ParsedCombo {
   anyShift: boolean
 }
 
-const SHIFTED_CHARS = new Set(["?", "*", "+", "_", "~", "!"])
+// "/" is here because it is a shifted key on QWERTZ, Nordic and AZERTY layouts.
+const SHIFTED_CHARS = new Set(["?", "*", "+", "_", "~", "!", "/"])
 
 function parseCombo(combo: string): ParsedCombo {
   const parts = combo.split("+")
@@ -75,6 +76,25 @@ export function isTextEditing(target: EventTarget | null): boolean {
 
 type Registered = KeyBinding & { parsed: ParsedCombo }
 
+/**
+ * Popups that own the keyboard while they are open. A docked sheet
+ * (`data-docked`) is the exception: it sits beside the work, not over it.
+ */
+const OPEN_POPUP = ['[role="dialog"]', '[role="alertdialog"]', '[role="menu"]']
+  .map((r) => `${r}[data-open]:not([data-docked])`)
+  .join(",")
+
+/**
+ * Whether a plain-key binding (no ⌘/Ctrl/Alt) should stay quiet: another
+ * handler already took the key, an IME is composing, or a dialog or menu is
+ * open — a bare `n` or `d` must not act on the screen behind it.
+ */
+function isSuppressed(e: KeyboardEvent, c: ParsedCombo): boolean {
+  if (c.mod || c.alt) return false
+  if (e.defaultPrevented || e.isComposing) return true
+  return document.querySelector(OPEN_POPUP) !== null
+}
+
 let registry: Registered[] = []
 let listening = false
 
@@ -85,6 +105,7 @@ function onKeydown(e: KeyboardEvent) {
     const b = registry[i]
     if (!matches(e, b.parsed)) continue
     if (inText && !b.allowInInput) continue
+    if (isSuppressed(e, b.parsed)) continue
     if (b.onTrigger(e) === false) continue
     e.preventDefault()
     return

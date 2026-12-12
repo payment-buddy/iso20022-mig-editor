@@ -41,6 +41,54 @@ describe("keymap registry", () => {
     expect(onTrigger).toHaveBeenCalledTimes(1)
   })
 
+  it("matches / when the layout needs Shift for it", () => {
+    const onTrigger = vi.fn()
+    const off = registerBindings([
+      { combo: "/", description: "d", group: "g", onTrigger },
+    ])
+    press("/", { shiftKey: true })
+    expect(onTrigger).toHaveBeenCalledTimes(1)
+    off()
+  })
+
+  it("keeps plain keys quiet while a dialog or menu is open", () => {
+    const plain = vi.fn()
+    const chord = vi.fn()
+    const off = registerBindings([
+      { combo: "n", description: "n", group: "g", onTrigger: plain },
+      { combo: "mod+z", description: "z", group: "g", onTrigger: chord },
+    ])
+    for (const role of ["dialog", "menu"]) {
+      const popup = document.createElement("div")
+      popup.setAttribute("role", role)
+      popup.setAttribute("data-open", "")
+      document.body.append(popup)
+      press("n")
+      press("z", { ctrlKey: true })
+      popup.remove()
+    }
+    expect(plain).not.toHaveBeenCalled()
+    expect(chord).toHaveBeenCalledTimes(2)
+    press("n")
+    expect(plain).toHaveBeenCalledTimes(1)
+    off()
+  })
+
+  it("ignores plain keys during IME composition or when already handled", () => {
+    const plain = vi.fn()
+    const off = registerBindings([
+      { combo: "n", description: "n", group: "g", onTrigger: plain },
+    ])
+    press("n", { isComposing: true })
+    window.addEventListener("keydown", (e) => e.preventDefault(), {
+      once: true,
+      capture: true,
+    })
+    press("n")
+    expect(plain).not.toHaveBeenCalled()
+    off()
+  })
+
   it("matches mod/shift chords (mod = ⌘ or Ctrl)", () => {
     const undo = vi.fn()
     const redo = vi.fn()
