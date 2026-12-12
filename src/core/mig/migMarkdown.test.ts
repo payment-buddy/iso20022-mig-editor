@@ -118,6 +118,19 @@ describe("migMarkdown", () => {
     expect(md).toContain("  - Severity: high")
   })
 
+  it("leaves a pipe in an expression code span unescaped", () => {
+    const md = render([
+      mig({
+        "/Doc/GrpHdr": {
+          additionalConstraints: {
+            R: { definition: "d", expression: "A | B" },
+          },
+        },
+      }),
+    ])
+    expect(md).toContain("  - Expression: `A | B`")
+  })
+
   it("tags an overlaid standard constraint and a disabled one", () => {
     const md = render([
       mig({

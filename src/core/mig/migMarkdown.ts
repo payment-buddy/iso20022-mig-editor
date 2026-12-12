@@ -36,6 +36,12 @@ export type MigReport = {
 /** Collapse whitespace and escape `|` so a string is safe inside a table cell. */
 const cell = (s: string) => s.replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")
 
+/**
+ * Collapse whitespace for text inside a code span. A code span is literal, so
+ * a `|` must not be escaped there — the backslash would show up in the text.
+ */
+const code = (s: string) => s.replace(/\s+/g, " ").trim()
+
 /** A rendered side, with `—` standing in for "this side says nothing". */
 const side = (rendered: string | null) => cell(rendered ?? "—")
 
@@ -95,7 +101,7 @@ function renderElement(e: PathDiff, self: string, layered: boolean): string[] {
           : `- **${con.name}**${tag}${inherited}`
       )
       if (con.expression)
-        lines.push(`  - Expression: \`${cell(con.expression)}\``)
+        lines.push(`  - Expression: \`${code(con.expression)}\``)
       for (const a of con.annotations)
         lines.push(`  - ${cell(a.name)}: ${cell(a.value)}`)
     }
